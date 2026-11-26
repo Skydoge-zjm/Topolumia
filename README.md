@@ -37,7 +37,7 @@ npm start
 
 保存配置后分别运行 `npm start` 和 `npm run dev:frontend` 即可。
 
-应用数据库、资产、项目设置和会话保存在 `~/.topolumia/data/`，缓存放 `cache/`，默认科研工作区放 `workspaces/<项目ID>/`。创建项目时显示完整保存路径，也可关联本机或 SSH 上的已有科研目录。软件源码和安装目录不存放默认用户数据。
+缓存位于 `~/.topolumia/cache/`，默认科研工作区位于 `~/.topolumia/workspaces/<项目 ID>/`。创建项目时显示完整保存路径，也可关联本机或 SSH 上的已有科研目录。软件源码和安装目录不存放默认用户数据。
 
 「Agent 配置」支持常用设置、完整配置项及原生文件编辑。各项目的 Codex `config.toml`、Claude Code `settings.json`、OpenCode `opencode.jsonc` 保存在项目 `.topolumia/agent-config` 中，启动时按各自方式加载；运行中的会话保留配置快照。
 

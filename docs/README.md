@@ -10,6 +10,7 @@
 | 报告问题、提交贡献或安全报告 | [贡献指南](../CONTRIBUTING.md) · [安全报告](../SECURITY.md) | 开发与验证复用下面的专题入口 |
 | 了解产品、用户与范围 | [产品总览](product/overview.md) | 需要具体规则时进入业务；准备验收时进入需求 |
 | 理解整个系统 | [技术总览](technical/overview.md) | 按数据流进入相关模块，不必遍历目录 |
+| 设计桌面与服务器部署 | [部署需求](product/requirements/agent-workbench.md#客户端与运行端) · [运行端设计](technical/architecture/agent-integration.md#运行端与部署模式) | 查看[项目与工作区验收](product/requirements/tools-and-environments.md#项目数据与工作区分离)、[桌面外壳](../DESIGN.md#客户端外壳)和[前端装配](technical/architecture/frontend-state.md#网页与桌面外壳) |
 | 设计科研节点 | [科研模型](product/business/research-model.md) → [工作区需求](product/requirements/research-workspace.md) | 修改实现时读 [节点模块](technical/modules/research-nodes/README.md) |
 | 开发节点组、组关系与展开收起 | [节点组业务](product/business/node-groups.md) → [节点组需求](product/requirements/node-groups.md) | 从 [组模块](technical/modules/node-groups/README.md) 进入投影、接口与统一提交；按需进入接口与投影专题 |
 | 做好文献节点与阅读成果 | [文献业务](product/business/literature-node.md) → [文献需求](product/requirements/literature-node.md) | 查看节点模块与 [内容块模块](technical/modules/content-blocks/README.md) |
@@ -37,6 +38,7 @@
 
 - [数据与存储](technical/architecture/data-and-storage.md)、[权限边界](technical/architecture/authorization.md)、[Agent 接入](technical/architecture/agent-integration.md)、[前端状态](technical/architecture/frontend-state.md)。
 - [MCP 与 CLI 分工](technical/decisions/001-mcp-cli-boundary.md)、[类型核心与自由内容](technical/decisions/002-typed-core-and-content.md)、[科研记录与执行日志分离](technical/decisions/003-research-history-boundary.md)。
+- [服务统一管理项目数据](technical/decisions/005-service-managed-project-storage.md)。
 
 ## 公开范围与维护
 

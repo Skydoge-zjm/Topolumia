@@ -6,6 +6,12 @@
 
 [shared/lib/api.ts](../../../frontend/src/shared/lib/api.ts) 统一请求与项目绑定。跨项目查询键必须包含项目身份；项目切换不能复用其他项目的结果。
 
+## 网页与桌面外壳
+
+桌面版目标设计复用 React 业务组件、查询键和会话事件合并逻辑。网页和桌面分别装配导航与外壳。两端通过 HTTP 和 SSE 接入同一个项目服务，桌面窗口状态与项目、会话的持久数据各自管理。 [界面约定](../../../DESIGN.md#客户端外壳)
+
+Windows x64 首版使用 Electron，通过 electron-builder 生成 NSIS 安装包，随包交付 Node.js 24 LTS、工作台构建和服务运行依赖。主进程负责窗口、系统操作、托盘与本机服务启停。渲染端经 preload 调用桌面所需的系统能力，通过共用客户端读取与提交科研数据。 [服务和运行器的启动与退出](agent-integration.md#服务和运行器的启动与退出)
+
 ## 页面加载
 
 导航与页面外壳先挂载，项目上下文、路由模块和业务数据分别提供等待反馈。路由的 Suspense 与 [PageBoundary](../../../frontend/src/shared/layout/PageBoundary.tsx) 放在正文区域内，页面模块等待或失败都不卸载导航和账号区域。
