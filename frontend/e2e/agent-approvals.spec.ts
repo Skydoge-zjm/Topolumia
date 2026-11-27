@@ -63,7 +63,7 @@ test.beforeAll(async () => {
     { id: "claude-approval", label: "Claude Code", provider: "claude", driver: "claude-cli-stream", command: process.execPath, launcherArgs: [path.resolve("dist/fixtures/native/claude-cli.js")], model: "gpt-6-luna" },
     { id: "opencode-approval", label: "OpenCode", provider: "opencode", driver: "acp-stdio", command: process.execPath, model: "gpt-6-luna", models: [{ id: "fixture/gpt-6-luna", label: "Luna" }] },
   ] } } });
-  const registry = app.agentSessionGateway.profileRegistry, original = registry.createAdapter.bind(registry);
+  const registry = app.agentProfileRegistry, original = registry.createAdapter.bind(registry);
   registry.createAdapter = async (id, options) => id === "opencode-approval" ? new OpenCodeAgentAdapter(registry.profiles.get(id), { ...options, serverFactory: () => ({ start: async () => nativeClient, close: async () => {} }) }) : original(id, options);
   await fetch(`${app.url}/api/auth/bootstrap`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "approvals", displayName: "Approval Tester", password: "Approval-Fixture-Only-2026!" }) });
 });

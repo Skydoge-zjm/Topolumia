@@ -10,7 +10,7 @@ const rootFiles = new Set([
   "tsconfig.backend.check.json", "eslint.backend.config.js",
 ]);
 const sourceDirectories = new Set([
-  ".github", "bin", "config", "fixtures", "frontend", "managed-wrappers",
+  ".github", "bin", "config", "desktop", "fixtures", "frontend", "managed-wrappers",
   "requirements", "scripts", "src", "tests", "docs",
 ]);
 const documentationSections = new Set(["product", "technical", "playbooks"]);

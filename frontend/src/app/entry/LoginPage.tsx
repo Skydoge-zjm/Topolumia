@@ -4,6 +4,7 @@ import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 
 import { api } from "@/shared/lib/api";
 import { useUiStore } from "@/shared/state/ui";
+import { desktop } from "@/shared/lib/desktop";
 import { TopologyIllustration } from "./TopologyIllustration";
 import styles from "./entry.module.css";
 
@@ -34,13 +35,13 @@ export function LoginPage({ setupMode = false, onLoggedIn }: { setupMode?: boole
   };
   const title = setupMode ? (en ? "Set up the research workbench" : "初始化研究工作台") : (en ? "Sign in to the research workbench" : "登录研究工作台");
   return (
-    <div className={styles.login}>
-      <aside className={styles.loginArt} aria-hidden="true">
+    <div className={desktop ? styles.desktopLogin : styles.login}>
+      {!desktop && <aside className={styles.loginArt} aria-hidden="true">
         <div className={styles.brandLockup}><img className={styles.brandIcon} src="/brand/topolumia-logo-variant-5.svg" alt="" /><span>Topolumia</span></div>
         <TopologyIllustration />
-      </aside>
+      </aside>}
       <main className={styles.loginMain}>
-        <Link className={styles.back} to="/"><ArrowLeft size={15} aria-hidden="true" />{en ? "Home" : "首页"}</Link>
+        {!desktop && <Link className={styles.back} to="/"><ArrowLeft size={15} aria-hidden="true" />{en ? "Home" : "首页"}</Link>}
         <form className={styles.form} onSubmit={submit} aria-busy={pending}>
           <img className={styles.formMark} src="/brand/topolumia-logo-variant-5.svg" alt="Topolumia" />
           <h1>{title}</h1>

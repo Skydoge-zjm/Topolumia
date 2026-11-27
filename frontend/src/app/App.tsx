@@ -33,6 +33,8 @@ import { LoadingSkeleton, Skeleton } from "@/shared/ui/LoadingSkeleton";
 import { PageBoundary, PageReady } from "@/shared/layout/PageBoundary";
 import { EntryPage } from "./entry/EntryPage";
 import { LoginPage } from "./entry/LoginPage";
+import { desktop } from "@/shared/lib/desktop";
+import { DesktopToolbar } from "./DesktopToolbar";
 const ProjectsPage = lazy(() =>
   import("@/features/projects/ProjectsPage").then((module) => ({
     default: module.ProjectsPage,
@@ -268,6 +270,7 @@ function ProjectShell() {
         <button className="button" onClick={logout}>
           <LogOut size={15} /> {locale === "en" ? "Sign out" : "退出"}
         </button>
+        {desktop && <DesktopToolbar en={locale === "en"} loading={context.isPending} disconnected={context.isError} />}
       </header>
       <main className="project-main">
         {context.isPending ? <RouteLoading en={locale === "en"} /> : context.error && !context.data ? <ContextError error={context.error} retry={() => void context.refetch()} en={locale === "en"} /> : <PageBoundary key={location.pathname} en={locale === "en"}><Suspense fallback={<RouteLoading en={locale === "en"} />}><PageReady><Routes>
@@ -288,6 +291,9 @@ function Workspace() {
   const location = useLocation();
   const isAgentPage = location.pathname === "/agents";
   const project = context.data?.project ?? context.data?.projects?.[0];
+  const workspace = context.data?.project?.workspace;
+  const workspaceDirectory = workspace?.directory ?? project?.root;
+  const workspaceHost = workspace?.kind === "ssh" ? workspace.hostLabel ?? "SSH" : locale === "en" ? "Local" : "本机";
   useEffect(() => {
     if (context.data && !context.data.project) {
       window.localStorage.removeItem("research-workbench-project");
@@ -311,6 +317,16 @@ function Workspace() {
             <strong>Topolumia</strong>
           </span>
         </Link>
+        {desktop && project && (
+          <div className="desktop-project">
+            <strong className="desktop-project-name" title={project.name}>{project.name}</strong>
+            {isAgentPage && workspaceDirectory && (
+              <span className="desktop-project-path" title={`${workspaceHost} · ${workspaceDirectory}`}>
+                {workspaceHost} · {workspaceDirectory}
+              </span>
+            )}
+          </div>
+        )}
         <span className="topbar-spacer" />
         <SelectMenu
           className="topbar-locale-select"
@@ -374,6 +390,7 @@ function Workspace() {
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
+        {desktop && <DesktopToolbar en={locale === "en"} loading={context.isPending} disconnected={context.isError} />}
       </header>
       <div
         className={`shell ${sidebarCollapsed || (isAgentPage && agentFocus) ? "is-collapsed" : ""}`}
@@ -397,7 +414,12 @@ function Workspace() {
             </button>
           </div>
           <nav>
-            <p className="sidebar-section-label">科研控制面</p>
+            {desktop ? (
+              <NavLink className="nav-item desktop-agent-nav" to="/agents" aria-label={locale === "en" ? "Agent sessions" : "Agent 会话"}>
+                <Sparkles size={16} />
+                <span>{locale === "en" ? "Agent sessions" : "Agent 会话"}</span>
+              </NavLink>
+            ) : <p className="sidebar-section-label">科研控制面</p>}
             <NavLink className="nav-item" to="/overview">
               <LayoutDashboard size={16} />
               <span>研究总览</span>
@@ -414,14 +436,14 @@ function Workspace() {
               <FlaskConical size={16} />
               <span>实验与复核</span>
             </NavLink>
-            <NavLink className="nav-item" to="/agents">
+            {!desktop && <NavLink className="nav-item" to="/agents">
               <Sparkles size={16} />
               <span>Agent 会话</span>
-            </NavLink>
-            <p className="sidebar-section-label sidebar-section-label--lower">
+            </NavLink>}
+            {!desktop && <p className="sidebar-section-label sidebar-section-label--lower">
               配置与运行
-            </p>
-            <NavLink className="nav-item" to="/agent-settings">
+            </p>}
+            <NavLink className={desktop ? "nav-item desktop-settings-nav" : "nav-item"} to="/agent-settings">
               <Settings size={16} />
               <span>Agent 配置</span>
             </NavLink>
@@ -434,10 +456,10 @@ function Workspace() {
               <span>工作区设置</span>
             </NavLink>
           </nav>
-          <div className="sidebar-footer">
+          {!desktop && <div className="sidebar-footer">
             <small>当前研究线</small>
             <strong>{project?.name ?? <Skeleton width={120} />}</strong>
-          </div>
+          </div>}
         </aside>
         <main className={`main ${isAgentPage ? "agent-workspace-main" : ""}`}>
           {context.isPending ? <RouteLoading en={locale === "en"} /> : context.error && !context.data ? <ContextError error={context.error} retry={() => void context.refetch()} en={locale === "en"} /> : <PageBoundary key={location.pathname} en={locale === "en"}><Suspense fallback={<RouteLoading en={locale === "en"} />}><PageReady><Routes>

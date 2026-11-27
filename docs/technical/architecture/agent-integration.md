@@ -27,7 +27,7 @@
 
 ## 服务和运行器的启动与退出
 
-Node 服务支持父进程以 `--desktop` 启动。服务打开账号与项目数据前取得独占锁，初始化并绑定回环端口后通过 IPC 发送 `{ type: "ready", url }`。父进程发送 `{ type: "shutdown" }` 或断开 IPC 后，服务停止接收请求，停止 Agent 以释放正在等待它的请求，再等待在途请求结束并保存会话。保存和资源关闭成功时向父进程发送 `{ type: "stopped" }`，关闭失败时发送 `{ type: "shutdown-error", message }` 并以非零状态退出。桌面窗口和托盘由后续桌面主进程接入。 [服务入口](../../../src/server.ts) · [子进程回归](../../../tests/platform/service-process.test.ts)
+Electron 主进程以 `--desktop` 启动 Node 服务。服务打开账号与项目数据前取得独占锁，初始化并绑定回环端口后通过 IPC 发送 `{ type: "ready", url }`，桌面据此加载工作台。主动退出时，主进程发送 `{ type: "shutdown" }` 并等待确认。收到指令或 IPC 断开后，服务停止接收请求，停止 Agent，再等待在途请求结束并保存会话。保存和资源关闭成功时发送 `{ type: "stopped" }`，关闭失败时发送 `{ type: "shutdown-error", message }` 并以非零状态退出。 [服务入口](../../../src/server.ts) · [桌面进程控制](../../../desktop/local-service.mjs) · [子进程回归](../../../tests/platform/service-process.test.ts)
 
 模式 3 将同一运行器实现作为独立进程部署。运行器使用分配的系统身份与工作区，服务和运行器各自负责资源释放。模式 2 复用独立运行器，在个人电脑和服务器之间加入设备配对与连接恢复。 [存储权限](data-and-storage.md#数据布局) · [用户验收](../../product/requirements/agent-workbench.md#客户端与运行端)
 

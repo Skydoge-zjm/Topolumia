@@ -1,0 +1,257 @@
+:root[data-desktop] {
+  color-scheme: light;
+  --color-ink: #232428;
+  --color-ink-soft: #414249;
+  --color-muted: #5e6069;
+  --color-line: #d9d9dd;
+  --color-line-soft: #e8e8eb;
+  --color-panel: #fff;
+  --color-canvas: #f8f8f9;
+  --color-paper: #f1f1f3;
+  --color-mint: #167457;
+  --color-green: #126247;
+  --color-green2: #14694c;
+  --color-mint-soft: #e9e9ec;
+  --color-mint-pale: #f2f2f4;
+  --desktop-rail: #f0f0f2;
+  --desktop-hover: #e5e5e8;
+  --desktop-accent: #14694c;
+  --shadow-float: 0 8px 22px rgb(0 0 0 / 15%);
+  color: var(--color-ink);
+  background: var(--color-canvas);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-desktop] {
+    color-scheme: dark;
+    --color-ink: #f0f0f2;
+    --color-ink-soft: #d2d2d8;
+    --color-muted: #aaaab3;
+    --color-line: #42434b;
+    --color-line-soft: #35363d;
+    --color-panel: #26272c;
+    --color-canvas: #1d1e22;
+    --color-paper: #202126;
+    --color-mint: #79d9b5;
+    --color-green: #91e4c5;
+    --color-green2: #79d9b5;
+    --color-mint-soft: #3a3b42;
+    --color-mint-pale: #2b2c32;
+    --color-alert: #ff9e95;
+    --color-alert-soft: #3c2529;
+    --color-warn: #f0c173;
+    --color-warn-soft: #372e23;
+    --kind-paper: #e8bd70;
+    --kind-experiment: #9abaff;
+    --kind-note: #dea6da;
+    --kind-group: #79d9b5;
+    --status-succeeded: #79d9b5;
+    --status-failed: #ff9e95;
+    --status-running: #f0c173;
+    --status-queued: #aaaab3;
+    --status-cancelled: #b5b5bf;
+    --status-unknown: #aaaab3;
+    --chart-1: #79d9b5;
+    --chart-2: #86b4ff;
+    --chart-3: #efbb76;
+    --chart-4: #d2a8ff;
+    --chart-5: #ff9e95;
+    --chart-6: #77d9de;
+    --chart-7: #abd28c;
+    --chart-8: #ec9dc2;
+    --desktop-rail: #24252a;
+    --desktop-hover: #37383f;
+    --desktop-accent: #207251;
+    --shadow-float: 0 8px 24px rgb(0 0 0 / 32%);
+  }
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) {
+  min-height: 52px;
+  padding-inline: 16px;
+  gap: 12px;
+  background: var(--desktop-rail);
+  color: var(--color-ink);
+  border-color: var(--color-line-soft);
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) .brand {
+  min-width: 0;
+  color: var(--color-ink);
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) :is(.brand-copy strong, .account-chip, .account-chip b, .topbar-account-trigger, .topbar-account-trigger strong),
+:root[data-desktop] .project-topbar > strong {
+  color: var(--color-ink);
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) :is(small, svg, .select-menu-trigger) {
+  color: var(--color-muted);
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) :is(.select-menu-trigger, .button, .topbar-account-trigger) {
+  border-color: var(--color-line-soft);
+  background: transparent;
+  color: var(--color-ink);
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) :is(.select-menu-trigger, .button, .topbar-account-trigger):hover {
+  background: var(--desktop-hover);
+  border-color: var(--color-line);
+  color: var(--color-ink);
+}
+
+.desktop-project {
+  display: grid;
+  gap: 2px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--color-line);
+  min-width: 0;
+}
+
+.desktop-project-name,
+.desktop-project-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-project-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.desktop-project-path {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.desktop-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+:root[data-desktop] .topbar .desktop-tray-button,
+.desktop-tray-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted);
+}
+
+:root[data-desktop] .topbar .desktop-tray-button:hover,
+.desktop-tray-button:hover { background: var(--desktop-hover); }
+
+:root[data-desktop] .sidebar { background: var(--desktop-rail); }
+:root[data-desktop] .nav-item { min-height: 34px; }
+:root[data-desktop] .nav-item svg { color: var(--color-muted); }
+:root[data-desktop] .nav-item:hover { background: var(--desktop-hover); }
+:root[data-desktop] .nav-item.active { background: var(--desktop-hover); }
+:root[data-desktop] .nav-item.active::before { display: none; }
+.desktop-agent-nav { margin-bottom: 6px; }
+.desktop-settings-nav { margin-top: 16px; }
+
+:root[data-desktop] .agent-workspace-main {
+  height: 100%;
+  padding: 0;
+}
+
+:root[data-desktop] .agent-workbench .agent-grid {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root[data-desktop] .agent-workbench :is(.agent-grid, .conversation, .conversation-scroll, .composer) {
+  background: var(--color-canvas);
+}
+
+:root[data-desktop] :is(.agent-panel, .conversation-head, .panel-head, .composer-frame, .transcript-search, .select-menu-popover, .topbar-account-menu, .reference-project-table, .reference-project-row, .create-form, .setting-card, .record-workspace, .record-stream-row, .dialog, .research-dialog, .research-group-card) {
+  background-color: var(--color-panel);
+  border-color: var(--color-line);
+}
+
+:root[data-desktop] .agent-workbench :is(.conversation-head, .composer-frame, .tool-content-scroll) {
+  background: var(--color-panel);
+  border-color: var(--color-line);
+  box-shadow: none;
+}
+
+:root[data-desktop] :is(.agent-workbench .session-rail, .session-rail-head, .transcript-controls, .agent-workbench .composer-model-control, .record-stream-head) {
+  background: var(--desktop-rail);
+  border-color: var(--color-line);
+  box-shadow: none;
+}
+
+:root[data-desktop] :is(.session:hover, .session.active, .reference-project-row:hover, .reference-project-row.is-current, .session-filters button[aria-pressed="true"], .select-menu-option:hover, .select-menu-option.is-selected, .agent-workbench .composer-setting-menu .select-menu-trigger:hover, .agent-workbench .composer-setting-menu.is-open .select-menu-trigger) {
+  background: var(--desktop-hover);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+
+:root[data-desktop] .agent-workbench .composer-frame:focus-within {
+  border-color: var(--color-muted);
+  box-shadow: none;
+}
+
+:root[data-desktop] .agent-workbench .composer-frame textarea::placeholder { color: var(--color-muted); }
+:root[data-desktop] .agent-workbench .composer-setting-divider { background: var(--color-line); }
+:root[data-desktop] .agent-workbench .session-approval-count { color: var(--color-warn); }
+
+:root[data-desktop] .agent-page .message.user {
+  border-color: var(--color-line);
+  background: var(--color-mint-pale);
+  box-shadow: none;
+}
+
+:root[data-desktop] .agent-page :is(.tool-group, .tool-group[open], .reasoning-detail) {
+  background-color: var(--color-mint-pale);
+  border-color: var(--color-line);
+}
+
+:root[data-desktop] :is(.pending-approval-link, .agent-connection-warning, .composer-recovery) {
+  border-color: var(--color-line);
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
+}
+
+:root[data-desktop] :is(.form-error, .topbar-account-item--danger) { color: var(--color-alert); }
+:root[data-desktop] :is(input, textarea, select, .select-menu-trigger, .button:not(.primary)) {
+  border-color: var(--color-line);
+  background-color: var(--color-panel);
+  color: var(--color-ink);
+}
+
+:root[data-desktop] :is(.composer-frame textarea, .session-search input, .transcript-search input, .composer-model-control .select-menu-trigger) {
+  background: transparent;
+}
+
+:root[data-desktop] :is(.button.primary, .agent-workbench .composer-send:not(:disabled)) {
+  color: white;
+  background: var(--desktop-accent);
+  border-color: var(--desktop-accent);
+  box-shadow: none;
+}
+
+:root[data-desktop] :is(.button.primary, .agent-workbench .composer-send:not(:disabled)):hover {
+  background: color-mix(in srgb, var(--desktop-accent) 86%, black);
+}
+
+:root[data-desktop] :is(.select-menu-popover, .topbar-account-menu) { box-shadow: var(--shadow-float); }
+:root[data-desktop] :is(.scrollbar-theme, .agent-page, .agent-page *) { scrollbar-color: var(--color-line) transparent; }
+
+@media (max-width: 760px) {
+  .desktop-status { display: none; }
+  :root[data-desktop] :is(.topbar, .project-topbar) { gap: 8px; }
+}

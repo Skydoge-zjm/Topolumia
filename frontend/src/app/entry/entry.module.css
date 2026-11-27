@@ -341,3 +341,33 @@
   width: 16px;
   height: 16px;
 }
+.desktopLogin {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+  background: var(--color-canvas);
+}
+
+.desktopLogin .loginMain {
+  width: min(100%, 380px);
+  min-height: unset;
+  padding: 0;
+}
+
+.desktopLogin .formMark {
+  background: var(--color-panel);
+}
+
+.desktopLogin .submit {
+  background: var(--desktop-accent);
+}
+
+.desktopLogin .submit:hover {
+  background: color-mix(in srgb, var(--desktop-accent) 86%, black);
+}
+
+.desktopLogin .error {
+  color: var(--color-alert);
+  background: var(--color-alert-soft);
+}

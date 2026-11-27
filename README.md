@@ -12,6 +12,14 @@
 
 ## 启动
 
+### Windows 桌面版
+
+在 Windows x64 运行 Topolumia 安装包，安装后从开始菜单或桌面打开。首次打开创建管理员账号。在「Agent 配置」选择本机已安装并完成认证的 Agent CLI。关闭窗口后，托盘里的 Topolumia 可以重新打开当前会话。主动退出使用托盘菜单的「退出 Topolumia」。
+
+从源码启动或构建安装包见[桌面开发](docs/playbooks/development.md#windows-桌面版)。
+
+### 浏览器版
+
 需要 **Node.js 26 LTS**、npm 和 Git。开发和 CI 使用[版本文件](.node-version)指定的 Node.js 版本。
 
 ```sh

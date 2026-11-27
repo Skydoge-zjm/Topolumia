@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ProjectWorkspace } from "@domain/projects/workspace";
 import { api, projectId } from "@/shared/lib/api";
+import { desktop } from "@/shared/lib/desktop";
 import { SelectMenu } from "@/shared/ui/SelectMenu";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
 import { ConnectionEditor } from "@/features/environments/ssh/ConnectionEditor";
@@ -160,6 +161,23 @@ export function ProjectWorkspaceFields({
       setConnectionError((cause as Error).message);
     } finally {
       setConnectionBusy(false);
+    }
+  };
+  const selectDirectory = (directory: string) => {
+    const next = value.kind === "local" ? { ...value, localDirectory: directory } : { ...value, sshDirectory: directory };
+    change(next);
+    void check(next);
+  };
+  const browse = async () => {
+    if (!desktop || value.kind !== "local") {
+      setBrowser(true);
+      return;
+    }
+    try {
+      const selectedDirectory = await desktop.selectDirectory(value.localDirectory);
+      if (selectedDirectory) selectDirectory(selectedDirectory);
+    } catch {
+      setValidation({ key, status: "error", message: en ? "Could not open the folder picker." : "无法打开目录选择窗口。" });
     }
   };
   const cancelConnection = async () => {
@@ -369,7 +387,7 @@ export function ProjectWorkspaceFields({
                 type="button"
                 className="button"
                 disabled={disabled || !ready}
-                onClick={() => setBrowser(true)}
+                onClick={() => void browse()}
               >
                 <FolderOpen size={16} aria-hidden />
                 {en ? "Browse" : "浏览"}
@@ -447,16 +465,7 @@ export function ProjectWorkspaceFields({
           connectionId={value.connectionId}
           initialPath={directory}
           onClose={() => setBrowser(false)}
-          onSelect={(path) => {
-            const next = {
-              ...value,
-              ...(value.kind === "local"
-                ? { localDirectory: path }
-                : { sshDirectory: path }),
-            };
-            change(next);
-            void check(next);
-          }}
+          onSelect={selectDirectory}
         />
       )}
       {newHost && (
