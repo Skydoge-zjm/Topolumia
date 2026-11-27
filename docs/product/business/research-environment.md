@@ -6,7 +6,7 @@ Topolumia 自身的 Node.js 是应用运行环境，不能被当成科研 Python
 
 ## 项目工作目录
 
-项目有稳定的 ID。以下为桌面客户端与服务器部署采用的目标业务规则。当前存储位置见[数据与存储](../../technical/architecture/data-and-storage.md)。
+项目有稳定的 ID。项目数据和 Agent 工作区分别由服务和运行器管理。 [数据与存储](../../technical/architecture/data-and-storage.md)
 
 | 位置 | 含义 | 归属 |
 | --- | --- | --- |

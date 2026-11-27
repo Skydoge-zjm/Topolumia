@@ -19,6 +19,7 @@ import { ResearchState } from "../services/research/research-state.js";
 import { TopologyService } from "../services/topology/topology-service.js";
 import { TopologyCuratorService } from "../services/topology/topology-curator.js";
 import { AgentProfileRegistry } from "../services/agents/agent-profile-registry.js";
+import { LocalAgentRunner } from "../services/agents/agent-runner.js";
 import { AgentSessionGateway } from "../services/agents/agent-session-gateway.js";
 import { SourceRefreshCoordinator } from "../services/platform/source-refresh-coordinator.js";
 import { MlflowRecordImporter } from "../services/research/experiments/mlflow-importer.js";
@@ -41,11 +42,12 @@ import { ResearchHistoryStore } from "../services/research/history/history-store
 import { ResearchHistoryTracker } from "../services/research/history/history-tracker.js";
 import { sqliteTransaction } from "../lib/sqlite-transaction.js";
 import { AgentAttachmentStore } from "../services/agents/agent-attachment-service.js";
-import { ProjectDataStore, projectDataPaths } from "../services/platform/project-data-store.js";
-import { initializeProjectData, preserveProjectData, readProjectManifest } from "../services/platform/project-data-directory.js";
+import { ProjectDataStore, projectDataDirectory, projectDataPaths, projectDirectoryName } from "../services/platform/project-data-store.js";
+import { adoptProjectData, initializeProjectData, preserveProjectData, readProjectManifest } from "../services/platform/project-data-directory.js";
 
 export type ApplicationOptions = {
   config?: DeepPartial<AppConfig>; port?: number; host?: string; testMode?: boolean;
+  stateDirectory?: string;
   collaborationFile?: string; userSettingsFile?: string; sshRoot?: string;
   sshOptions?: Omit<ConstructorParameters<typeof SshConnectionService>[0], "root">;
   topologyCuratorDriver?: CuratorDriver; recordCollectorDataDirectory?: string;
@@ -77,6 +79,7 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
   const runtimes = new Map<string, ProjectRuntime>();
   const runtimePromises = new Map<string, Promise<ProjectRuntime>>();
   const removingProjects = new Set<string>();
+  let stopping = false;
   const actorContext = new AsyncLocalStorage<CollaborationActor | null>();
   function configForProject(project: RuntimeProject) {
     const projectConfig = structuredClone(config);
@@ -89,17 +92,18 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
     };
     if (project.id !== config.project.id || path.resolve(project.root) !== path.resolve(config.project.root))
       projectConfig.filesystem.roots = [project.root];
-    const paths = projectDataPaths(project.root), runtimeRoot = paths.directory;
+    const paths = projectDataPaths(projectDataDirectory(config.project.dataRoot, project.id));
     projectConfig.userSettings.file = paths.settings;
     projectConfig.agentSessions.historyFile = paths.history;
     projectConfig.agentSessions.managedWrappersRoot =
       config.agentSessions.managedWrappersRoot;
-    projectConfig.curator.runtimeRoot = path.join(runtimeRoot, "curator");
+    projectConfig.curator.runtimeRoot = path.join(paths.directory, "curator");
     projectConfig.filesystem.excludedRoots = [
       ...(config.filesystem.excludedRoots ?? []),
-      ...(!isPathInside(path.dirname(options.userSettingsFile ?? config.userSettings.file), project.root)
-        ? [path.dirname(options.userSettingsFile ?? config.userSettings.file)] : []),
-      runtimeRoot,
+      ...(!isPathInside(path.dirname(config.userSettings.file), project.root)
+        ? [path.dirname(config.userSettings.file)] : []),
+      config.project.dataRoot,
+      config.agentSessions.runnerRoot,
     ];
     return projectConfig;
   }
@@ -173,34 +177,49 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
     return state;
   }
   async function prepareProjectStorage(project: RuntimeProject) {
-    if (!project.workspace.storageVersion) {
-      try {
-      await mkdir(project.root, { recursive: true });
-      const previousRoot = path.join(path.dirname(options.userSettingsFile ?? config.userSettings.file), "projects", project.id);
-      const previousSettings = config.collaboration.allowDevIdentity && project.id === config.project.id
-        ? options.userSettingsFile ?? config.userSettings.file : path.join(previousRoot, "settings.json");
-      await initializeProjectData(project, directory => preserveProjectData(project, directory, collaboration.db, previousSettings, path.join(previousRoot, "agent-sessions")));
-      collaboration.markProjectStorage(project.id);
-      project.workspace.storageVersion = 1;
-      } catch (cause) {
-        if (cause instanceof AppError) throw cause;
-        throw new AppError("PROJECT_DATA_UNAVAILABLE", "无法准备完整项目数据，请检查项目目录及应用数据的访问权限。", { status: 409, cause });
+    const dataDirectory = projectDataDirectory(config.project.dataRoot, project.id);
+    const paths = projectDataPaths(dataDirectory);
+    try {
+      const manifest = await readProjectManifest(dataDirectory);
+      if (manifest?.id === project.id && project.data_initialized) return paths;
+      if ((manifest && manifest.id !== project.id) || (!manifest && project.data_initialized))
+        throw new AppError("PROJECT_DATA_UNAVAILABLE", "找不到与项目 ID 匹配的数据，请检查服务的项目数据目录。", { status: 409 });
+
+      const target = { id: project.id, name: project.name, dataDirectory };
+      if (manifest) {
+        await initializeProjectData(target);
+      } else {
+        const source = path.join(project.root, ".topolumia");
+        if (project.workspace.storageVersion || (await readProjectManifest(source))?.id === project.id) {
+          await adoptProjectData(target, source);
+        } else {
+          const settingsFile = config.userSettings.file;
+          const previousRoot = path.join(path.dirname(settingsFile), "projects", project.id);
+          const previousSettings = config.collaboration.allowDevIdentity && project.id === config.project.id
+            ? settingsFile : path.join(previousRoot, "settings.json");
+          await initializeProjectData(target, directory =>
+            preserveProjectData(project, directory, collaboration.db, previousSettings, path.join(previousRoot, "agent-sessions")));
+        }
       }
+      collaboration.markProjectStorage(project.id);
+      return paths;
+    } catch (cause) {
+      if (cause instanceof AppError) throw cause;
+      throw new AppError("PROJECT_DATA_UNAVAILABLE", "无法准备完整项目数据，请检查服务数据目录和原始数据的访问权限。", { status: 409, cause });
     }
-    const manifest = await readProjectManifest(project.root);
-    if (!manifest || manifest.id !== project.id) throw new AppError("PROJECT_DATA_UNAVAILABLE", "找不到完整的项目数据，请重新关联包含原 .topolumia 的项目目录。", { status: 409 });
   }
   async function buildRuntime(project: RuntimeProject): Promise<ProjectRuntime> {
     const dispose: Array<() => unknown> = [];
     try {
-    await prepareProjectStorage(project);
-    const projectData = new ProjectDataStore(projectDataPaths(project.root).database, project.id);
+    const paths = await prepareProjectStorage(project);
+    const projectData = new ProjectDataStore(paths.database, project.id);
     dispose.push(() => projectData.close());
     const historyStore = new ResearchHistoryStore(projectData.db, project.id);
     const history = new ResearchHistoryTracker(historyStore);
     const projectConfig = configForProject(project);
     const topologyService = baseTopologyService;
-    await mkdir(projectConfig.project.root, { recursive: true });
+    if (project.workspace.kind !== "local" || !project.workspace.revision)
+      await mkdir(projectConfig.project.root, { recursive: true });
     const userSettings = new UserSettingsStore({
       filePath: projectConfig.userSettings.file,
       config: projectConfig,
@@ -210,6 +229,10 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
     const nativeConfigs = new NativeAgentConfigStore(path.join(path.dirname(projectConfig.userSettings.file), "agent-config"));
     await nativeConfigs.initialize(projectConfig.agentSessions.profiles);
     const agentProfileRegistry = new AgentProfileRegistry(projectConfig, { nativeConfigs });
+    const agentRunner = new LocalAgentRunner(agentProfileRegistry, {
+      cwd: projectConfig.project.root,
+      filesRoot: path.join(projectConfig.agentSessions.runnerRoot, projectDirectoryName(project.id)),
+    });
     const registry = new AdapterRegistry(projectConfig);
     const topologyCurator = new TopologyCuratorService({
       config: projectConfig.curator,
@@ -253,7 +276,7 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
     const agentMedia = new AgentAttachmentStore(projectConfig.agentSessions.historyFile);
     dispose.push(() => agentMedia.close());
     const agentSessionGateway = new AgentSessionGateway({
-      profileRegistry: agentProfileRegistry,
+      runner: agentRunner,
       projectRoot: projectConfig.project.root,
       maxSessions: projectConfig.agentSessions.maxSessions,
       maxEventsPerSession: projectConfig.agentSessions.maxEventsPerSession,
@@ -332,6 +355,7 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
     const researchNodes = new ResearchNodeService(core);
     const agentConfiguration = new AgentConfigurationService({
       config: projectConfig,
+      agentRunner,
       profileRegistry: agentProfileRegistry,
       userSettings,
       applySettings: () => applyRuntimeSettings(userSettings.settings, runtime),
@@ -394,15 +418,22 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
           .catch(() => {});
       },
     });
-    const disposeRuntime = async () => {
+    let disposal: Promise<void> | undefined;
+    const disposeRuntime = () => disposal ??= (async () => {
       runtime.sourceRefresh.stop();
       runtime.curatorTriggerCoordinator.stop();
       await runtime.sourceRefresh.inFlight?.catch(() => {});
-      for (const close of dispose.slice().reverse()) await Promise.resolve().then(close).catch(() => {});
-    };
+      const errors: unknown[] = [];
+      for (const close of dispose.slice().reverse()) {
+        try { await close(); }
+        catch (error) { errors.push(error); }
+      }
+      if (errors.length) throw new AggregateError(errors, "项目运行时关闭失败。");
+    })();
     const runtime: ProjectRuntime = { ...core, mlflowRecords, updateWorkspaceDirectory, notebook, groups, records, researchNodes, agentConfiguration, toolEnvironment, sourceRefresh, dispose: disposeRuntime };
     await toolEnvironment.initialize();
     runtimes.set(project.id, runtime);
+    if (stopping) void agentSessionGateway.stopAgents();
     return runtime;
     } catch (error) {
       for (const close of dispose.reverse()) await Promise.resolve().then(close).catch(() => {});
@@ -430,8 +461,9 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
     if (current && (current.activeRequests || current.activeCriticalOperations || current.curatorTriggerCoordinator.statusView().running || current.agentSessionGateway.list({ summary: true }).some(session => ["starting", "running", "awaiting_permission", "closing"].includes(session.status)))) throw new AppError("PROJECT_WORKSPACE_BUSY", "项目仍有运行中的任务，请结束后再更换工作目录。", { status: 409 });
     if (current) current.retired = true;
     const pending = Promise.resolve().then(async () => {
-      if (current) await current.dispose();
-      runtimes.delete(projectId);
+      try { await current?.dispose(); }
+      finally { runtimes.delete(projectId); }
+      requireAvailableRuntime(projectId);
       await update();
       const project = collaboration.projectById(projectId);
       if (!project) throw new AppError("PROJECT_NOT_FOUND", "项目不存在。", { status: 404 });
@@ -441,10 +473,20 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
     try { return await pending; } finally { if (runtimePromises.get(projectId) === pending) runtimePromises.delete(projectId); }
   }
   function requireAvailableRuntime(projectId: string) {
+    if (stopping)
+      throw new AppError("SERVICE_STOPPING", "服务正在停止。", { status: 503 });
     if (removingProjects.has(projectId))
       throw new AppError("PROJECT_DELETING", "项目正在删除，请稍后返回项目列表。", { status: 409 });
     if (collaboration.projectById(projectId)?.status === "deleted")
       throw new AppError("PROJECT_NOT_FOUND", "项目不存在。", { status: 404 });
+  }
+  function stopAgents() {
+    stopping = true;
+    for (const runtime of runtimes.values()) {
+      runtime.sourceRefresh.stop();
+      runtime.curatorTriggerCoordinator.stop();
+      void runtime.agentSessionGateway.stopAgents();
+    }
   }
   async function removeRuntime(projectId: string, remove: (runtime?: ProjectRuntime) => Promise<void>) {
     requireAvailableRuntime(projectId);
@@ -459,8 +501,8 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
       current?.curatorTriggerCoordinator.stop();
       stoppedRuntime = current;
       await remove(current);
-      if (current) await current.dispose();
-      runtimes.delete(projectId);
+      try { await current?.dispose(); }
+      finally { runtimes.delete(projectId); }
     } catch (error) {
       if (collaboration.projectById(projectId)?.status !== "deleted") {
         stoppedRuntime?.sourceRefresh.start();
@@ -557,6 +599,7 @@ export async function createProjectRuntimeRegistry({ config, collaboration, opti
     actorContext,
     runtimes,
     getRuntime,
+    stopAgents,
     replaceRuntime,
     removeRuntime,
     requireAvailableRuntime,

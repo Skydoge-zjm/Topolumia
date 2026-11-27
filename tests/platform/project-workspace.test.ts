@@ -96,14 +96,16 @@ test("project names generate unique IDs and isolated workspaces without a direct
   );
   const project = app.collaboration.projectById(first.data.project.id);
   assert.equal(project.workspace.directory, project.root);
-  assert.deepEqual(await readdir(project.root), [".topolumia"]);
+  assert.deepEqual(await readdir(project.root), []);
+  const locations = await request("/api/project-workspaces", { project: project.id });
+  assert.equal(locations.data.dataDirectory, preview.data.dataDirectory);
   assert.equal(
     app.collaboration.membership(project.id, actor.user.id).role,
     "p-admin",
   );
 });
 
-test("existing local directories receive project data while original files remain intact", async (t) => {
+test("existing local directories are linked without writing the project store into them", async (t) => {
   const { app, root, request } = await fixture(t);
   const directory = path.join(root, "existing-code");
   await mkdir(directory);
@@ -124,7 +126,7 @@ test("existing local directories receive project data while original files remai
   assert.deepEqual(runtime.config.filesystem.roots, [
     await realpath(directory),
   ]);
-  assert.deepEqual((await readdir(directory)).sort(), [".topolumia", "keep.py"]);
+  assert.deepEqual(await readdir(directory), ["keep.py"]);
   assert.equal(
     await readFile(path.join(directory, "keep.py"), "utf8"),
     "print('original')\n",

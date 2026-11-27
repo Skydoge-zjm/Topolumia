@@ -1,6 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { isPathInside } from "../../adapters/sources/filesystem-adapter.js";
 import {
   access,
   mkdir,
@@ -12,9 +13,10 @@ import {
 import { AppError } from "../../lib/errors.js";
 import * as z from "zod/v4";
 import type { AppConfig } from "../../config.js";
-import type {
-  CollaborationStore,
-  CollaborationActor,
+import {
+  workspaceDirectoryKey,
+  type CollaborationStore,
+  type CollaborationActor,
 } from "./collaboration-store.js";
 import type { AuthenticatedResearchActor } from "../../domain/research/types.js";
 import type { SshConnectionService } from "../../ssh/ssh-connection-service.js";
@@ -23,6 +25,7 @@ type WorkspaceOptions = {
   config: AppConfig;
   collaboration: CollaborationStore;
   sshConnections: SshConnectionService;
+  prepareProjectStorage: (project: NonNullable<ReturnType<CollaborationStore["projectById"]>>) => Promise<unknown>;
   replaceRuntime: (
     projectId: string,
     operation: () => void | Promise<void>,
@@ -39,16 +42,26 @@ import {
   createProjectSchema,
   projectWorkspaceSchema,
 } from "../../domain/projects/workspace.js";
-import {
-  initializeProjectData,
-  readProjectManifest,
-  relocateProjectData,
-} from "./project-data-directory.js";
-import { projectDataPaths } from "./project-data-store.js";
+import { initializeProjectData } from "./project-data-directory.js";
+import { projectDataDirectory } from "./project-data-store.js";
 
 export class ProjectWorkspaceService {
   creations = new Set<string>();
+  private readonly directoryChanges = new Set<string>();
   constructor(public options: WorkspaceOptions) {}
+  private reserveDirectory(directory: string, projectId: string) {
+    this.options.collaboration.assertWorkspaceAvailable(directory, projectId);
+    const key = workspaceDirectoryKey(directory);
+    if (this.directoryChanges.has(key))
+      throw new AppError("PROJECT_WORKSPACE_BUSY", "该目录正在关联，请稍后重试。", {
+        status: 409, detail: { field: "workspace.directory" },
+      });
+    this.directoryChanges.add(key);
+    return () => this.directoryChanges.delete(key);
+  }
+  dataDirectory(projectId: string) {
+    return projectDataDirectory(this.options.config.project.dataRoot, projectId);
+  }
   requireAdministrator(
     actor: CollaborationActor | null | undefined,
   ): asserts actor is CollaborationActor & AuthenticatedResearchActor {
@@ -71,7 +84,7 @@ export class ProjectWorkspaceService {
       name: project.name,
       workspace: project.workspace,
       localHost: os.hostname(),
-      dataDirectory: projectDataPaths(project.root).directory,
+      dataDirectory: this.dataDirectory(project.id),
       defaultDirectory:
         this.options.collaboration.projectRootFactory?.(project.id) ??
         this.options.config.project.workspacesRoot,
@@ -82,6 +95,7 @@ export class ProjectWorkspaceService {
     const id = "project_" + randomUUID().replaceAll("-", "");
     return {
       id,
+      dataDirectory: this.dataDirectory(id),
       directory:
         this.options.collaboration.projectRootFactory?.(id) ??
         path.join(this.options.config.project.workspacesRoot, id),
@@ -224,13 +238,16 @@ export class ProjectWorkspaceService {
       );
     const value = parsed.data;
     if (value.kind === "managed") return value;
-    if (value.kind === "local")
-      return {
-        ...value,
-        directory: (await this.localDirectory(value.directory, { list: false }))
-          .directory,
-        hostLabel: os.hostname(),
-      };
+    if (value.kind === "local") {
+      const { directory } = await this.localDirectory(value.directory, { list: false });
+      const dataRoot = this.options.config.project.dataRoot;
+      const canonicalDataRoot = await realpath(dataRoot).catch(() => dataRoot);
+      if (isPathInside(canonicalDataRoot, directory))
+        throw new AppError("PROJECT_DIRECTORY_INVALID", "请选择服务数据目录以外的工作区。", {
+          status: 422, detail: { field: "workspace.directory" },
+        });
+      return { ...value, directory, hostLabel: os.hostname() };
+    }
     const profile = await this.options.sshConnections.profile(
         actor.user.id,
         value.connectionId,
@@ -264,15 +281,7 @@ export class ProjectWorkspaceService {
     choice: unknown,
     actor: CollaborationActor | null | undefined,
   ) {
-    const workspace = await this.prepare(choice, actor);
-    const project =
-      workspace.kind === "local"
-        ? await readProjectManifest(workspace.directory)
-        : null;
-    return {
-      workspace,
-      project: project ? { id: project.id, name: project.name } : null,
-    };
+    return { workspace: await this.prepare(choice, actor) };
   }
   async create(input: unknown, actor: CollaborationActor | null | undefined) {
     this.requireAdministrator(actor);
@@ -294,66 +303,26 @@ export class ProjectWorkspaceService {
         },
       );
     const workspace = await this.prepare(parsed.data.workspace, actor);
-    let id = parsed.data.id ?? "project_" + randomUUID().replaceAll("-", "");
-    const root =
-      workspace.kind === "local"
-        ? workspace.directory
-        : (this.options.collaboration.projectRootFactory?.(id) ??
-          this.options.collaboration.defaultProject.root);
-    const lock = process.platform === "win32" ? root.toLowerCase() : root;
-    if (this.creations.has(lock))
+    const id = parsed.data.id ?? "project_" + randomUUID().replaceAll("-", "");
+    if (this.creations.has(id))
       throw new AppError(
         "PROJECT_CREATION_BUSY",
-        "该目录正在创建或打开项目，请稍后重试。",
+        "该项目正在创建，请稍后重试。",
         { status: 409 },
       );
-    this.creations.add(lock);
+    const existing = this.options.collaboration.projectById(id);
+    if (existing?.status === "deleted")
+      throw new AppError("PROJECT_DELETED", "该项目已删除。", { status: 409 });
+    if (existing)
+      throw new AppError("PROJECT_EXISTS", "项目 ID 已存在。", { status: 409 });
+    const directory = workspace.kind === "local" ? workspace.directory
+      : this.options.collaboration.projectRootFactory?.(id) ?? this.options.collaboration.defaultProject.root;
+    const releaseDirectory = this.reserveDirectory(directory, id);
+    this.creations.add(id);
     try {
-      const manifest =
-        workspace.kind === "local" ? await readProjectManifest(root) : null;
-      if (manifest) {
-        id = manifest.id;
-        const registered = this.options.collaboration.projectById(id);
-        if (registered?.status === "deleted")
-          throw new AppError(
-            "PROJECT_DELETED",
-            "这个项目已从当前应用删除，不能通过创建入口恢复。",
-            { status: 409 },
-          );
-        if (registered) {
-          if (path.resolve(registered.root) === path.resolve(root))
-            return this.options.collaboration.projectView(id);
-          if (await readProjectManifest(registered.root))
-            throw new AppError(
-              "PROJECT_ALREADY_REGISTERED",
-              "该项目已在其他位置打开，请先更换原项目的工作目录。",
-              { status: 409 },
-            );
-          return await this.update(
-            id,
-            parsed.data.workspace,
-            registered.workspace.revision,
-            actor,
-          );
-        }
-      }
-      const atRoot = this.options.collaboration.projectAtRoot(root);
-      if (atRoot && atRoot.id !== id)
-        throw new AppError(
-          "PROJECT_DIRECTORY_REGISTERED",
-          "该目录已关联其他项目，请打开原项目或选择另一个目录。",
-          { status: 409 },
-        );
-      if (this.options.collaboration.projectById(id))
-        throw new AppError("PROJECT_EXISTS", "项目 ID 已存在。", {
-          status: 409,
-        });
       let createdDirectory: string | null = null;
       try {
         if (workspace.kind !== "local") {
-          const directory =
-            this.options.collaboration.projectRootFactory?.(id) ??
-            this.options.collaboration.defaultProject.root;
           await mkdir(path.dirname(directory), { recursive: true });
           try {
             await mkdir(directory);
@@ -370,15 +339,15 @@ export class ProjectWorkspaceService {
         }
         await initializeProjectData({
           id,
-          name: manifest?.name ?? parsed.data.name,
-          root,
+          name: parsed.data.name,
+          dataDirectory: this.dataDirectory(id),
         });
         return this.options.collaboration.createProject(
           {
             ...parsed.data,
             id,
-            name: manifest?.name ?? parsed.data.name,
-            workspace: { ...workspace, storageVersion: 1 },
+            workspace,
+            dataInitialized: true,
           },
           actor,
         );
@@ -393,7 +362,8 @@ export class ProjectWorkspaceService {
         );
       }
     } finally {
-      this.creations.delete(lock);
+      this.creations.delete(id);
+      releaseDirectory();
     }
   }
   async update(
@@ -435,23 +405,24 @@ export class ProjectWorkspaceService {
         status: project.status,
         workspace: project.workspace,
       };
-    let result;
-    await this.options.replaceRuntime(projectId, async () => {
-      const destination =
-        workspace.kind === "local"
-          ? workspace.directory
-          : (this.options.collaboration.projectRootFactory?.(projectId) ??
-            project.root);
-      if (workspace.kind !== "local")
-        await mkdir(destination, { recursive: true });
-      await relocateProjectData(project, destination);
-      result = this.options.collaboration.updateProjectWorkspace(
-        projectId,
-        workspace,
-        expectedRevision,
-        actor,
-      );
-    });
-    return result;
+    const destination = workspace.kind === "local" ? workspace.directory
+      : this.options.collaboration.projectRootFactory?.(projectId) ?? project.root;
+    const releaseDirectory = this.reserveDirectory(destination, projectId);
+    try {
+      let result;
+      await this.options.replaceRuntime(projectId, async () => {
+        if (!project.data_initialized) await this.options.prepareProjectStorage(project);
+        if (workspace.kind !== "local") await mkdir(destination, { recursive: true });
+        result = this.options.collaboration.updateProjectWorkspace(
+          projectId,
+          workspace,
+          expectedRevision,
+          actor,
+        );
+      });
+      return result;
+    } finally {
+      releaseDirectory();
+    }
   }
 }

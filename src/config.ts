@@ -9,7 +9,7 @@ export interface AppConfig {
   applicationPaths: ReturnType<typeof appPaths>;
   publicRoot: string;
   server: { host: string; port: number };
-  project: { id: string; name: string; root: string; workspacesRoot: string; workspace?: ProjectWorkspace };
+  project: { id: string; name: string; root: string; workspacesRoot: string; dataRoot: string; workspace?: ProjectWorkspace };
   remoteExecution?: boolean;
   sourceRefresh: { enabled: boolean; intervalMs: number; freshForMs: number; foregroundThresholdMs: number };
   git: { command: string; timeoutMs: number; maxOutputBytes: number };
@@ -28,7 +28,7 @@ export interface AppConfig {
   };
   userSettings: { file: string };
   collaboration: { databaseFile: string; allowDevIdentity: boolean; adminPassword: string; sessionTtlMs: number };
-  agentSessions: { maxSessions: number; maxEventsPerSession: number; historyFile: string; managedWrappersRoot: string; requestTimeoutMs?: number; profiles: AgentProfile[] };
+  agentSessions: { maxSessions: number; maxEventsPerSession: number; historyFile: string; managedWrappersRoot: string; runnerRoot: string; requestTimeoutMs?: number; profiles: AgentProfile[] };
 }
 export type DeepPartial<T> = T extends readonly (infer Item)[] ? Item[] : T extends object ? { [Key in keyof T]?: DeepPartial<T[Key]> } : T;
 
@@ -69,8 +69,8 @@ async function readOptionalJson(filePath: string): Promise<unknown> {
   }
 }
 
-export async function loadConfig(overrides: DeepPartial<AppConfig> = {}): Promise<AppConfig> {
-  const locations = appPaths();
+export async function loadConfig(overrides: DeepPartial<AppConfig> = {}, stateDirectory?: string, { useUserConfig = true } = {}): Promise<AppConfig> {
+  const locations = appPaths({ stateDirectory });
   const defaultProjectRoot = path.join(locations.workspacesRoot, "research-project");
   const defaults: AppConfig = {
     applicationPaths: locations,
@@ -84,6 +84,7 @@ export async function loadConfig(overrides: DeepPartial<AppConfig> = {}): Promis
       name: "DiffusionSR Reproduction",
       root: defaultProjectRoot,
       workspacesRoot: locations.workspacesRoot,
+      dataRoot: path.join(locations.root, "projects"),
     },
     sourceRefresh: {
       enabled: true,
@@ -174,6 +175,7 @@ export async function loadConfig(overrides: DeepPartial<AppConfig> = {}): Promis
       maxEventsPerSession: 1_000,
       historyFile: path.join(locations.dataRoot, "agent-sessions/history.sqlite"),
       managedWrappersRoot: path.resolve(bundledRoot, "managed-wrappers"),
+      runnerRoot: path.join(locations.cacheRoot, "agent"),
       profiles: [
         {
           id: "codex-acp",
@@ -256,12 +258,14 @@ export async function loadConfig(overrides: DeepPartial<AppConfig> = {}): Promis
   };
 
   let config = defaults;
-  for (const configPath of configurationFiles()) config = deepMerge(config, await readOptionalJson(configPath));
+  if (useUserConfig) {
+    for (const configPath of configurationFiles(process.env, locations)) config = deepMerge(config, await readOptionalJson(configPath));
+  }
   config = deepMerge(config, overrides);
   config.applicationPaths = locations;
 
   config.server.host = String(config.server.host || "127.0.0.1");
-  config.server.port = Number(config.server.port || 5510);
+  config.server.port = Number(config.server.port ?? 5510);
   config.experimentRecords.pythonCommand = String(config.experimentRecords.pythonCommand || "python");
   if (!path.isAbsolute(config.experimentRecords.pythonCommand) && /[\\/]/.test(config.experimentRecords.pythonCommand)) config.experimentRecords.pythonCommand = path.resolve(mvpRoot, config.experimentRecords.pythonCommand);
   config.mlflow.baseUrl = process.env.MLFLOW_TRACKING_URI || config.mlflow.baseUrl;
@@ -275,12 +279,14 @@ export async function loadConfig(overrides: DeepPartial<AppConfig> = {}): Promis
   config.collaboration.adminPassword = process.env.MVP_ADMIN_PASSWORD || config.collaboration.adminPassword;
   config.project.root = resolveFromMvp(config.project.root);
   config.project.workspacesRoot = resolveFromMvp(config.project.workspacesRoot);
+  config.project.dataRoot = resolveFromMvp(config.project.dataRoot);
   config.filesystem.roots = config.filesystem.roots.map((root) => (
     path.isAbsolute(root) ? root : path.resolve(config.project.root, root)
   ));
   if (config.tensorboard.logdir) config.tensorboard.logdir = resolveFromMvp(config.tensorboard.logdir);
   config.agentSessions.historyFile = resolveFromMvp(config.agentSessions.historyFile);
   config.agentSessions.managedWrappersRoot = resolveFromMvp(config.agentSessions.managedWrappersRoot);
+  config.agentSessions.runnerRoot = resolveFromMvp(config.agentSessions.runnerRoot);
   config.userSettings.file = resolveFromMvp(config.userSettings.file);
   config.collaboration.databaseFile = resolveFromMvp(config.collaboration.databaseFile);
   config.curator.runtimeRoot = resolveFromMvp(config.curator.runtimeRoot);

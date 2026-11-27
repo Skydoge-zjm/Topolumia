@@ -1,28 +1,29 @@
 # 数据权威来源与存储
 
-本文描述当前实现。下一节说明已采纳、待实施的数据布局。 [项目数据存放决策](../decisions/005-service-managed-project-storage.md)
+Topolumia 服务按项目 ID 定位项目数据，内置 Runner 根据工作区绑定确定 Agent 的启动目录。 [项目数据存放决策](../decisions/005-service-managed-project-storage.md)
 
-## 目标数据布局
+## 数据布局
 
-服务根据项目 ID 定位项目数据目录，运行器根据工作区绑定确定 Agent 的启动目录。服务器本机的数据根与运行器工作区使用不同的系统权限，服务账号独占项目数据，运行器按项目权限经科研 API 访问。数据切换、备份范围及验证见[项目数据存放决策](../decisions/005-service-managed-project-storage.md)。
+本机默认项目数据根是 `~/.topolumia/projects/`，默认工作区根是 `~/.topolumia/workspaces/`。两者由 `project.dataRoot` 和 `project.workspacesRoot` 分别配置。服务器独立 Runner 的目标部署使用独立系统身份，服务账号持有项目数据，运行器按项目权限经科研 API 访问。
 
 ## 数据归属
 
 | 数据 | 当前存储与责任 |
 | --- | --- |
 | 账号、登录、项目位置注册、成员与权限、协作审计 | 用户目录的 collaboration SQLite；[CollaborationStore](../../../src/services/platform/collaboration-store.ts) |
-| 节点与组核心、块、对象/块版本、资产元数据、候选、读取回执、任务、拓扑投影与 MCP 调用审计 | 项目根/.topolumia/research.sqlite；[ProjectDataStore](../../../src/services/platform/project-data-store.ts) 和 [ResearchRepository](../../../src/services/research/objects/repository.ts) |
+| 节点与组核心、块、对象/块版本、资产元数据、候选、读取回执、任务、拓扑投影与 MCP 调用审计 | 项目数据目录的 `research.sqlite`。[ProjectDataStore](../../../src/services/platform/project-data-store.ts) 和 [ResearchRepository](../../../src/services/research/objects/repository.ts) |
 | 纪要、周期活动及其版本 | 项目科研库 research_documents / versions；[NotebookStore](../../../src/services/research/notebook-store.ts) |
 | 科研历程 | 同一项目科研库；[ResearchHistoryStore](../../../src/services/research/history/history-store.ts) |
-| Agent 会话 | .topolumia/agent-sessions/history.sqlite；[AgentHistoryStore](../../../src/services/agents/agent-history-store.ts) |
-| 科研文件字节及派生预览 | .topolumia/research-assets；[资产服务](../../../src/services/research/assets/asset-service.ts) |
+| Agent 会话 | 项目数据目录的 `agent-sessions/history.sqlite`。[AgentHistoryStore](../../../src/services/agents/agent-history-store.ts) |
+| 科研文件字节及派生预览 | 项目数据目录的 `research-assets/`。[资产服务](../../../src/services/research/assets/asset-service.ts) |
 | 实验记录块、run 与材料对应 | 实验记录块的独立记录集合、块/集合版本和材料引用；连续事件、运行目录、索引、水位、快照与附件由记录接收表维护，静态导入的富事件索引与曲线索引均可从归档原件重建 |
 | 会话图片与原生 imageView 快照 | history.sqlite 同级 attachments；[会话媒体](../../../src/services/agents/agent-attachment-service.ts) |
-| 项目设置、原生 Agent 配置、Skill 快照与文件交接 | .topolumia/settings.json、agent-config、agent-skills、transfers；[项目装配](../../../src/application/project-runtime.ts) 决定路径 |
+| 项目设置与原生 Agent 配置 | 项目数据目录的 `settings.json` 和 `agent-config/`。[项目装配](../../../src/application/project-runtime.ts) |
+| Agent Skill 快照与会话文件交接 | Skill 快照存放在 Runner 缓存中，交接文件按运行实例存放在工作区的 `.topolumia-transfer/` 下。 [Runner](../../../src/services/agents/agent-runner.ts) |
 
-[app-paths.ts](../../../src/lib/app-paths.ts)在所有平台统一使用用户主目录下的 ~/.topolumia 保存账号、登录、全局配置和缓存，独立于源码和安装目录。全局配置为 ~/.topolumia/topolumia.config.json，账号库位于 data；默认科研工作区为 workspaces/<projectId>，每个工作区内部也有自己的 .topolumia。用户选择本机已有目录时，完整项目数据直接存入该目录/.topolumia。前后端共用全局配置解析，TOPOLUMIA_CONFIG 仅作为显式实例覆盖。
+默认实例在 `~/.topolumia` 保存账号、登录、全局配置和缓存。全局配置为 `topolumia.config.json`，账号库位于 `data/`。从外部启动时可以指定整个实例的状态目录。 [实例路径](../../../src/lib/app-paths.ts) · [运行维护](../../playbooks/operations.md)
 
-项目的 project.json 保存稳定 ID 和名称，research.sqlite 保存科研数据，其他相邻目录保存配置、会话和资产；项目数据不依赖原安装位置。移动或复制完整项目目录后，使用创建页的“本机已有目录”校验并打开已有项目，保留其身份和内容。账号权限与登录凭据由当前实例重新授予，不从项目副本导入。检测到损坏数据、异项目或两个已有副本时拒绝覆盖；已登记的数据目录消失时报告不可用，不重建空库。实现和回归见[项目目录](../../../src/services/platform/project-data-directory.ts)及[完整存储测试](../../../tests/platform/project-storage.test.ts)。
+项目目录的 `project.json` 保存 ID 和名称。对旧版已登记的项目，首次加载时将原目录内的 `.topolumia/` 复制到服务数据根，在发布前核对项目身份和 SQLite 完整性，并保留原文件。已完成接管的项目由账号库记录初始化状态，缺失或损坏时报告数据不可用。 [项目目录](../../../src/services/platform/project-data-directory.ts) · [存储回归](../../../tests/platform/project-storage.test.ts)
 
 Python 记录读取器在所在主机使用同一根下 data/record-readers 保存私有凭据、依赖和队列；测试或受控部署可显式覆盖其数据位置。用户选择的现有本机或 SSH 科研目录保持原位置，应用默认工作区与其分别表达。
 
@@ -68,7 +69,7 @@ MLflow 读取导入复用相同项目来源、事件 ledger 和查询索引：�
 
 训练机的[持久队列](../../../scripts/runtime/topolumia_collector/spool.py) 使用独立 SQLite WAL/FULL。事件、必要文件和原生游标一起提交，ACK 后独立推进远端确认点；丢 ACK 重传相同身份。默认待发额度 128 MiB，附件 64 MiB，原件分段 4 MiB；背压暂停读取，停止保留队列。覆盖/截断建立新 generation，完整坏校验不跳过；无法恢复读取前已被外部删除的源文件。
 
-备份覆盖完整项目 .topolumia，包含科研 SQLite/WAL、会话库、资产与 record-blobs；未发送队列仍在训练机另行保留。凭据撤销和块归档不删除数据。初始化复制既有应用数据时先完整复制和校验，再发布项目目录，保留原件；之后只有项目库参与科研读写，不维持双写。
+备份覆盖服务管理的完整项目目录，包含科研库、会话库、资产与 `record-blobs/`。训练机未发送队列单独备份。凭据撤销和块归档保留已持久化数据。 [备份操作](../../playbooks/operations.md#备份)
 
 ## 节点组归属
 
@@ -87,6 +88,6 @@ MLflow 读取导入复用相同项目来源、事件 ledger 和查询索引：�
 
 ## 项目工作目录
 
-账号库的位置注册记录本机/SSH/默认工作区选择及独立修订，项目 manifest 决定数据身份。目录浏览与校验只读；实际创建才写入 .topolumia，原代码和研究文件保持原样。新项目自动生成 ID；已有 manifest 的目录使用原 ID 和名称，不覆盖原配置或内容。账号库的项目注册、位置和创建者成员身份在同一事务保存。
+账号库记录本机、SSH 或默认工作区及其独立修订。创建时服务为预分配的项目 ID 初始化数据目录，项目注册、位置和创建者成员身份在同一事务保存。目录浏览、校验及关联保留原代码和研究文件。
 
-更换本机工作目录使用观察修订并检查运行状态，先暂停后台协调、关闭运行时和数据库，再复制完整 .topolumia、校验并切换位置，原位置保留副本；目标已有另一份数据时不覆盖。项目整体移走后可从新位置重新关联，旧目录不会被自动重建。SSH 项目的远端目录用于科研工作，项目数据保存在独立的本机项目根，服务在本机打开 SQLite。目录修订变化时重新确认 Python 选择与文件范围，科研内容和会话保留。机制见[环境模块](../modules/tools-and-environments/README.md#项目创建与工作目录)。
+更换工作区时校验修订和运行状态，关闭旧项目运行时后更新绑定，再从同一数据目录加载项目。SSH 项目将选定的远端目录提供给科研任务，内置 Runner 使用项目的本机默认工作区。目录修订变化时重新确认 Python 选择与文件范围。 [环境模块](../modules/tools-and-environments/README.md#项目创建与工作目录)

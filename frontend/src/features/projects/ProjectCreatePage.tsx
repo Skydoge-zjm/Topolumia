@@ -20,10 +20,6 @@ export function ProjectCreatePage() {
     retry: false,
   });
   const [name, setName] = useState(""),
-    [existingProject, setExistingProject] = useState<{
-      id: string;
-      name: string;
-    } | null>(null),
     [workspace, setWorkspace] = useState(workspaceDraft),
     [directoryReady, setDirectoryReady] = useState(true),
     [nameError, setNameError] = useState(""),
@@ -39,7 +35,7 @@ export function ProjectCreatePage() {
     queryKey: ["new-project-directory", context.data?.actor?.id],
     enabled: Boolean(canCreate),
     queryFn: ({ signal }) =>
-      api<{ id: string; directory: string; hostLabel: string }>(
+      api<{ id: string; directory: string; hostLabel: string; dataDirectory: string }>(
         "/api/project-workspaces/defaults",
         { signal },
       ),
@@ -69,7 +65,7 @@ export function ProjectCreatePage() {
         method: "POST",
         body: JSON.stringify({
           name: name.trim(),
-          id: existingProject?.id ?? defaults.data.id,
+          id: defaults.data.id,
           workspace: workspaceChoice(workspace),
         }),
       });
@@ -96,15 +92,7 @@ export function ProjectCreatePage() {
           <ArrowLeft size={14} aria-hidden />
           {en ? "Projects" : "项目列表"}
         </Link>
-        <h1>
-          {existingProject
-            ? en
-              ? "Open research project"
-              : "打开研究项目"
-            : en
-              ? "Create research project"
-              : "创建研究项目"}
-        </h1>
+        <h1>{en ? "Create research project" : "创建研究项目"}</h1>
       </header>
       {context.isPending && (
         <LoadingSkeleton
@@ -149,7 +137,7 @@ export function ProjectCreatePage() {
               maxLength={120}
               autoFocus
               autoComplete="off"
-              disabled={busy || Boolean(existingProject)}
+              disabled={busy}
               aria-invalid={Boolean(nameError)}
               aria-describedby={
                 nameError ? "new-project-name-error" : undefined
@@ -167,8 +155,8 @@ export function ProjectCreatePage() {
               }}
               placeholder={
                 en
-                  ? "e.g. Efficient model fine-tuning"
-                  : "例如：模型高效微调研究"
+                  ? "e.g. Climate literature review"
+                  : "例如：城市气候文献综述"
               }
             />
             {nameError && (
@@ -188,14 +176,8 @@ export function ProjectCreatePage() {
             actorId={context.data?.actor?.id ?? ""}
             defaultDirectory={defaults.data?.directory}
             defaultHost={defaults.data?.hostLabel}
+            dataDirectory={defaults.data?.dataDirectory}
             onReadinessChange={setDirectoryReady}
-            onExistingProject={(project) => {
-              setExistingProject(project);
-              if (project) {
-                setName(project.name);
-                setNameError("");
-              }
-            }}
             onChange={(next) => {
               setWorkspace(next);
               setError("");
@@ -249,19 +231,11 @@ export function ProjectCreatePage() {
               )}
               {busy
                 ? en
-                  ? existingProject
-                    ? "Opening…"
-                    : "Creating…"
-                  : existingProject
-                    ? "正在打开…"
-                    : "正在创建…"
+                  ? "Creating…"
+                  : "正在创建…"
                 : en
-                  ? existingProject
-                    ? "Open project"
-                    : "Create project"
-                  : existingProject
-                    ? "打开项目"
-                    : "创建项目"}
+                  ? "Create project"
+                  : "创建项目"}
               {!busy && <ArrowRight size={16} aria-hidden />}
             </button>
           </footer>

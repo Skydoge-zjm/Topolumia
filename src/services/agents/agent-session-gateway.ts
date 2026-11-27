@@ -13,7 +13,7 @@ import { AppError } from "../../lib/errors.js";
 import { AgentHistoryStore } from "./agent-history-store.js";
 import { redactAgentSecrets } from "../../agent/redact-secrets.js";
 import { RESEARCH_INTERFACE } from "../../domain/research/research-interface.js";
-import { verifyResearchMcp } from "../../mcp/research-probe.js";
+import { LocalAgentRunner, type AgentRunner } from "./agent-runner.js";
 import { appendConversationEvent, reasoningStreamKey, contentBlockId, actorKey, isConversationContentRemoved } from "../../domain/agents/agent-conversation.js";
 import { restoreConversationEvents } from "./agent-conversation-history.js";
 import { codexReasoningParts } from "../../adapters/agents/codex/codex-reasoning.js";
@@ -72,7 +72,8 @@ function contextPrompt(context: SessionContext): AgentPromptPart {
 }
 
 interface GatewayOptions {
-  profileRegistry: Pick<AgentProfileRegistry, "createAdapter" | "descriptors">;
+  runner?: AgentRunner;
+  profileRegistry?: Pick<AgentProfileRegistry, "createAdapter" | "descriptors">;
   projectRoot?: string; maxSessions?: number; maxEventsPerSession?: number; historyFile?: string | null;
   onResearchEvent?: ((event: Partial<ResearchEvent> & { type: string }) => void) | null;
   onSessionClosed?: ((runtimeInstanceId: string) => void) | null;
@@ -88,15 +89,17 @@ const snapshotSchema = z.looseObject({
 });
 type NativeSnapshot = z.infer<typeof snapshotSchema>;
 export class AgentSessionGateway {
-  projectRoot: string; profileRegistry: GatewayOptions["profileRegistry"]; maxSessions: number; maxEventsPerSession: number;
+  projectRoot: string; runner: AgentRunner; maxSessions: number; maxEventsPerSession: number;
   onResearchEvent: GatewayOptions["onResearchEvent"]; onSessionClosed: GatewayOptions["onSessionClosed"]; captureImage: GatewayOptions["captureImage"];
   sessions = new Map<string, AgentRuntimeSession>(); historyStore: AgentHistoryStore | null; persistence: AgentSessionPersistence;
   resumptions = new Map<string, Promise<PublicAgentSessionSnapshot>>(); startups = new Map<string, Promise<PublicAgentSessionSnapshot>>(); initialized = false;
   shuttingDown = false; shutdownPromise?: Promise<void>;
+  private stoppingAgents?: Promise<unknown[]>;
+  private readonly shutdownSignal = new AbortController();
 
-  constructor({ profileRegistry, projectRoot = process.cwd(), maxSessions = 12, maxEventsPerSession = 1_000, historyFile = null, onResearchEvent = null, onSessionClosed = null, captureImage = null }: GatewayOptions) {
+  constructor({ profileRegistry, runner = new LocalAgentRunner(profileRegistry), projectRoot = process.cwd(), maxSessions = 12, maxEventsPerSession = 1_000, historyFile = null, onResearchEvent = null, onSessionClosed = null, captureImage = null }: GatewayOptions) {
     this.projectRoot = projectRoot;
-    this.profileRegistry = profileRegistry;
+    this.runner = runner;
     this.maxSessions = maxSessions;
     this.maxEventsPerSession = maxEventsPerSession;
     this.onResearchEvent = onResearchEvent;
@@ -122,7 +125,7 @@ export class AgentSessionGateway {
   }
 
   async profiles(options?: { refresh?: boolean }) {
-    return this.profileRegistry.descriptors(options);
+    return this.runner.descriptors(options);
   }
 
   updateSettings({ maxSessions = this.maxSessions, maxEventsPerSession = this.maxEventsPerSession } = {}) {
@@ -198,56 +201,64 @@ export class AgentSessionGateway {
 
   async #startRuntime(session: AgentRuntimeSession, input: CreateAgentSessionInput) {
     const { id, runtimeInstanceId } = session;
-    let adapter;
+    let startedProcess = false;
     const current = () => !this.shuttingDown && !session.closing && session.status !== "closed" && session.runtimeInstanceId === runtimeInstanceId;
     const check = () => { if (!current()) throw new AppError("AGENT_SESSION_START_CANCELLED", "会话启动已取消。", { status: 409 }); };
     try {
       check();
-      const researchMcp = input.mcpBindingFactory ? await input.mcpBindingFactory({ runtimeInstanceId, researchSessionId: session.researchSessionId }) : null;
+      const identity = { runtimeInstanceId, researchSessionId: session.researchSessionId };
+      const researchAccess = await input.researchAccess?.(identity);
       check();
-      if (researchMcp) await verifyResearchMcp(researchMcp);
-      check();
-      adapter = await this.profileRegistry.createAdapter(session.profileId, {
-        onEvent: (event) => { if (current()) this.#onDriverEvent(id, event); },
-        model: input.model,
-        reasoningEffort: input.reasoningEffort,
-        expectedDriver: session.nativeSessionId ? session.nativeDriver ?? (session.provider === "opencode" ? "opencode-server-v1" : undefined) : undefined,
+      const started = await this.runner.start({
+        profileId: session.profileId,
+        identity,
+        researchAccess,
+        driver: {
+          onEvent: (event) => { if (current()) this.#onDriverEvent(id, event); },
+          model: input.model,
+          reasoningEffort: input.reasoningEffort,
+          expectedDriver: session.nativeSessionId ? session.nativeDriver ?? (session.provider === "opencode" ? "opencode-server-v1" : undefined) : undefined,
+        },
+        session: {
+          cwd: input.cwd,
+          context: session.context,
+          developerInstructions: input.developerInstructions,
+          resumeThreadId: input.resumeNativeThreadId ?? null,
+        },
+        checkActive: check,
+        signal: this.shutdownSignal.signal,
+        onProcess: (adapter, profile) => {
+          session.adapter = adapter;
+          session.provider = profile.provider;
+          session.nativeDriver = profile.driver === "opencode-server" ? "opencode-server-v1" : profile.driver;
+          session.model ??= profile.model ?? null;
+        },
       });
-      check();
-      session.adapter = adapter;
-      session.provider = adapter.profile.provider;
-      session.nativeDriver = adapter.profile.driver === "opencode-server" ? "opencode-server-v1" : adapter.profile.driver;
-      const started = await adapter.start({
-        cwd: input.cwd,
-        context: session.context,
-        developerInstructions: [input.developerInstructions, researchMcp?.instructions].filter(Boolean).join("\n\n") || null,
-        resumeThreadId: input.resumeNativeThreadId ?? null,
-        researchMcp,
-      });
+      startedProcess = true;
       check();
       session.nativeSessionId = started.nativeSessionId;
-      const commands = started.commands ?? await adapter.listCommands?.() ?? [];
-      session.model = started.model ?? session.model ?? adapter.profile.model ?? null;
-      session.capabilities = clone({...started.capabilities, commands, ...(researchMcp?.skillDelivery ? {researchSkill:researchMcp.skillDelivery} : {})});
+      session.model = started.model ?? session.model;
+      session.capabilities = clone(started.capabilities);
       session.agentInfo = clone(started.agentInfo ?? null);
       session.authMethods = clone(started.authMethods ?? []);
-      session.status = "ready";
       session.updatedAt = new Date().toISOString();
-      this.#publish(session, "session.status", { status: "ready", runtimeInstanceId, nativeSessionId: session.nativeSessionId, capabilities: session.capabilities });
       await this.#persistNow(session);
+      check();
+      session.status = "ready";
+      this.#publish(session, "session.status", { status: "ready", runtimeInstanceId, nativeSessionId: session.nativeSessionId, capabilities: session.capabilities });
+      this.#schedulePersist(session);
       return this.snapshot(id);
     } catch (cause) {
       const error = agentError(cause);
+      if (startedProcess) await session.adapter?.close().catch(() => {});
+      this.onSessionClosed?.(runtimeInstanceId);
       if (!current() || error.code === "AGENT_SESSION_START_CANCELLED") {
-        await adapter?.close().catch(() => {});
         throw error;
       }
       session.status = "failed";
       session.updatedAt = new Date().toISOString();
       this.#publish(session, "session.status", { status: "failed", error: { code: error.code ?? "AGENT_SESSION_START_FAILED", message: error.message } });
-      await adapter?.close().catch(() => {});
-      this.onSessionClosed?.(runtimeInstanceId);
-      await this.#persistNow(session);
+      await this.#persistNow(session).catch(() => {});
       throw error;
     }
   }
@@ -581,6 +592,7 @@ export class AgentSessionGateway {
   }
 
   async resolveApproval(sessionId: string, requestId: string, input: Partial<AgentApprovalSelection> = {}, actor: Parameters<typeof requirePermission>[0] | null = null) {
+    if (this.shuttingDown) throw new AppError("AGENT_GATEWAY_CLOSED", "Agent 服务正在关闭。", { status: 503 });
     const session = this.#require(sessionId);
     const approval = session.pendingApprovals.get(requestId);
     if (!approval) throw new AppError("AGENT_APPROVAL_NOT_FOUND", "没有找到等待处理的 Agent 审批。", { status: 404 });
@@ -612,6 +624,11 @@ export class AgentSessionGateway {
       const error = agentError(cause);
       // A native SSE acknowledgement can precede the HTTP reply (or its failure).
       if (!approval.nativeResolved) { approval.resolving = false; delete approval.resolution; throw error; }
+    }
+    if (this.shuttingDown && !approval.nativeResolved) {
+      approval.resolving = false;
+      delete approval.resolution;
+      throw new AppError("AGENT_GATEWAY_CLOSED", "Agent 服务正在关闭。", { status: 503 });
     }
     if (!approval.nativeResolved) this.#resolveApprovalEvent(session, approval, resolution);
     await this.#persistNow(session);
@@ -720,17 +737,12 @@ export class AgentSessionGateway {
 
   async #readSessionSnapshot(session: AgentRuntimeSession) {
     if (session.adapter?.readSnapshot) return session.adapter.readSnapshot({ nativeSessionId: session.nativeSessionId });
-    const adapter = await this.profileRegistry.createAdapter(session.profileId, {
+    return this.runner.readSnapshot(session.profileId, {
       onEvent: () => {},
       expectedDriver: session.nativeDriver ?? (session.provider === "opencode" ? "opencode-server-v1" : undefined),
       model: session.model ?? undefined,
       reasoningEffort: session.reasoningEffort ?? undefined,
-    });
-    try {
-      return await adapter.readSnapshot!({ nativeSessionId: session.nativeSessionId });
-    } finally {
-      await adapter.close().catch(() => {});
-    }
+    }, session.nativeSessionId);
   }
 
   #projectSnapshot(session: AgentRuntimeSession, value: unknown, snapshotCursor = Infinity) {
@@ -882,14 +894,30 @@ export class AgentSessionGateway {
 
   async closeAll(): Promise<void> {
     if (this.shutdownPromise) return this.shutdownPromise;
-    this.shuttingDown = true;
     this.shutdownPromise = this.#shutdown();
     return this.shutdownPromise;
   }
 
+  stopAgents() {
+    if (!this.stoppingAgents) {
+      this.shuttingDown = true;
+      this.shutdownSignal.abort(new AppError("AGENT_SESSION_START_CANCELLED", "服务正在停止。", { status: 503 }));
+      this.stoppingAgents = this.#stopAgents();
+    }
+    return this.stoppingAgents;
+  }
+
+  async #stopAgents() {
+    const stopped = await Promise.allSettled([...this.sessions.values()].map(async session => session.adapter?.close()));
+    await Promise.allSettled([
+      ...this.startups.values(), ...this.resumptions.values(),
+      ...[...this.sessions.values()].flatMap(session => session.closePromise ? [session.closePromise] : []),
+    ]);
+    return stopped.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+  }
+
   async #shutdown() {
-    await Promise.all([...this.sessions.values()].map((session) => session.adapter?.close().catch(() => {})));
-    await Promise.allSettled([...this.startups.values(), ...this.resumptions.values()]);
+    const errors = await this.stopAgents();
     await Promise.allSettled([...this.sessions.values()].flatMap(session => [...(session.imageCaptures ?? [])]));
     for (const session of this.sessions.values()) {
       const turn = session.turns.find(turn => turn.id === session.activeTurnId && !turn.completedAt);
@@ -902,8 +930,19 @@ export class AgentSessionGateway {
       if (turn.command) this.#publish(session, "command.failed", { ...this.#commandPayload(session, turn), sessionStatus: "detached", error }, turn.id);
       this.#publish(session, "turn.failed", { sessionStatus: "detached", error }, turn.id);
     }
-    await this.persistence.close([...this.sessions.values()]);
-    for (const session of this.sessions.values()) this.onSessionClosed?.(session.runtimeInstanceId ?? session.id);
+    try {
+      await this.persistence.close([...this.sessions.values()]);
+    } catch (error) {
+      errors.push(error);
+    }
+    for (const session of this.sessions.values()) {
+      try {
+        this.onSessionClosed?.(session.runtimeInstanceId ?? session.id);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length) throw new AggregateError(errors, "Agent 会话关闭失败。");
   }
 
   #assistantMessage(turn: AgentTurn | undefined, payload: AgentPayload = {}): AssistantMessage | null {

@@ -38,6 +38,7 @@ export type WorkspaceView = {
   workspace: ProjectWorkspace;
   localHost: string;
   defaultDirectory: string;
+  dataDirectory: string;
 };
 export type DirectoryPage = {
   directory: string;

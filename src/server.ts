@@ -18,8 +18,7 @@ import { handleRecordIngestionRoutes, handleRecordAttachmentRead } from "./http/
 import { handleManagedRecordRoutes } from "./http/routes/managed-records.js";
 import { ManagedRecordCollectors } from "./services/environments/managed-record-collectors.js";
 import { ProjectWorkspaceService } from "./services/platform/project-workspace-service.js";
-import { ProjectDataStore, projectDataPaths } from "./services/platform/project-data-store.js";
-import { readProjectManifest } from "./services/platform/project-data-directory.js";
+import { ProjectDataStore, projectDirectoryName } from "./services/platform/project-data-store.js";
 import { handleExperimentRecordRoutes } from "./http/routes/research/experiment-records.js";
 import { handleResearchGroupRoutes } from "./http/routes/research/groups.js";
 import { handleResearchObjectRoutes } from "./http/routes/research/objects.js";
@@ -31,12 +30,16 @@ import { handleResearchEventsRoutes } from "./http/routes/research/events.js";
 import { handlePlatformSourcesRoutes } from "./http/routes/platform/sources.js";
 import { handleExecutionsRoutes } from "./http/routes/executions.js";
 import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { loadConfig } from "./config.js";
+import { parseArgs } from "node:util";
+import { loadConfig, type AppConfig } from "./config.js";
+import { lockServiceStorage } from "./application/service-storage-lock.js";
+import { isPathInside } from "./adapters/sources/filesystem-adapter.js";
 import { AppError, asAppError, errorPayload } from "./lib/errors.js";
 import { sendJson, headerValue, parseInput } from "./lib/http.js";
 import { deleteProjectSchema, type ProjectDeletionResult } from "./domain/projects/lifecycle.js";
@@ -67,27 +70,35 @@ const routeHandlers = [
   handleExecutionsRoutes,
 ];
 
+function httpOrigin({ address, port }: Pick<AddressInfo, "address" | "port">) {
+  const host = address === "0.0.0.0" ? "127.0.0.1" : address === "::" ? "::1" : address;
+  return new URL(`http://${host.includes(":") ? `[${host}]` : host}:${port}`).origin;
+}
+
 export async function createMvpApplication(options: ApplicationOptions = {}) {
-  const config = await loadConfig(options.config ?? {});
-  if (options.testMode === true) config.collaboration.allowDevIdentity = true;
-  config.collaboration.databaseFile = path.resolve(
-    options.collaborationFile ??
-      (options.port === 0
-        ? path.join(
-            os.tmpdir(),
-            `research-workbench-test-${randomUUID()}.sqlite`,
-          )
-        : config.collaboration.databaseFile),
-  );
-  if (options.port === 0 && !options.userSettingsFile && !options.config?.userSettings?.file) {
-    config.userSettings.file = path.join(path.dirname(config.collaboration.databaseFile), path.basename(config.collaboration.databaseFile) + ".runtime", "settings.json");
-  }
-  if (options.port === 0 && !options.config?.project?.workspacesRoot) {
-    config.project.workspacesRoot = path.join(path.dirname(options.userSettingsFile ?? config.userSettings.file), "workspaces");
-  }
-  if (options.port === 0 && !options.config?.project?.root) {
-    config.project.root = path.join(config.project.workspacesRoot, config.project.id);
-    if (!options.config?.filesystem?.roots) config.filesystem.roots = [config.project.root];
+  const fixture = options.port === 0 || options.testMode === true || (!options.stateDirectory && Boolean(options.collaborationFile));
+  const fixtureDatabase = fixture && !options.stateDirectory
+    ? path.resolve(options.collaborationFile ?? path.join(os.tmpdir(), `research-workbench-test-${randomUUID()}.sqlite`))
+    : undefined;
+  const stateDirectory = options.stateDirectory ?? (fixtureDatabase && fixtureDatabase + ".runtime");
+  const config = await loadConfig(options.config, stateDirectory, { useUserConfig: !fixture });
+  if (options.testMode !== undefined) config.collaboration.allowDevIdentity = options.testMode;
+  config.collaboration.databaseFile = path.resolve(fixtureDatabase ?? options.collaborationFile ?? config.collaboration.databaseFile);
+  config.userSettings.file = path.resolve(options.userSettingsFile ?? config.userSettings.file);
+  if (fixture) {
+    const fixtureRoot = options.stateDirectory
+      ? config.applicationPaths.root
+      : options.collaborationFile ? path.dirname(fixtureDatabase!) : config.applicationPaths.root;
+    const fixtureWorkspace = (candidate: string, fallback: string) =>
+      isPathInside(fixtureRoot, candidate) ? candidate : fallback;
+    const { root, workspacesRoot } = config.project;
+    config.collaboration.databaseFile = fixtureDatabase ?? path.join(config.applicationPaths.dataRoot, "collaboration.sqlite");
+    config.userSettings.file = fixtureWorkspace(config.userSettings.file, path.join(config.applicationPaths.root, "settings.json"));
+    config.project.dataRoot = fixtureDatabase ? fixtureDatabase + ".projects" : path.join(fixtureRoot, "projects");
+    config.agentSessions.runnerRoot = fixtureDatabase ? fixtureDatabase + ".runner" : path.join(config.applicationPaths.cacheRoot, "agent");
+    config.project.workspacesRoot = fixtureWorkspace(workspacesRoot, config.applicationPaths.workspacesRoot);
+    config.project.root = fixtureWorkspace(root, path.join(config.project.workspacesRoot, projectDirectoryName(config.project.id)));
+    if (config.project.root !== root || !options.config?.filesystem?.roots) config.filesystem.roots = [config.project.root];
   }
   if (!config.collaboration.allowDevIdentity) {
     config.project = {
@@ -101,6 +112,16 @@ export async function createMvpApplication(options: ApplicationOptions = {}) {
     config.wandb.baseUrl = "";
     config.tensorboard.logdir = "";
   }
+  const releaseStorage = await lockServiceStorage(config);
+  try {
+    return await assembleApplication(config, options, releaseStorage);
+  } catch (error) {
+    releaseStorage();
+    throw error;
+  }
+}
+
+async function assembleApplication(config: AppConfig, options: ApplicationOptions, releaseStorage: () => void) {
   const collaboration: CollaborationStore = new CollaborationStore({
     filePath: config.collaboration.databaseFile,
     defaultProject: {
@@ -111,9 +132,14 @@ export async function createMvpApplication(options: ApplicationOptions = {}) {
     defaultAdminPassword: config.collaboration.adminPassword,
     allowDevIdentity: config.collaboration.allowDevIdentity,
     projectRootFactory: (projectId) =>
-      path.resolve(config.project.workspacesRoot, projectId),
+      path.join(config.project.workspacesRoot, projectDirectoryName(projectId)),
   });
-  await collaboration.initialize();
+  try {
+    await collaboration.initialize();
+  } catch (error) {
+    collaboration.close();
+    throw error;
+  }
   config.collaboration.databaseFile = collaboration.filePath;
   const sshConnections = new SshConnectionService({
     root:
@@ -125,10 +151,17 @@ export async function createMvpApplication(options: ApplicationOptions = {}) {
     ...options.sshOptions,
   });
   const sshEnvironments = new SshEnvironmentHub(sshConnections);
+  const runtimeRegistry = await createProjectRuntimeRegistry({ config, collaboration, options }).catch(async error => {
+    await sshEnvironments.close().catch(() => {});
+    await sshConnections.close().catch(() => {});
+    collaboration.close();
+    throw error;
+  });
   const {
     actorContext,
     runtimes,
     getRuntime,
+    stopAgents,
     replaceRuntime,
     removeRuntime,
     requireAvailableRuntime,
@@ -138,8 +171,8 @@ export async function createMvpApplication(options: ApplicationOptions = {}) {
     topologyLayoutService,
     applyRuntimeSettings,
     refreshForContext,
-  } = await createProjectRuntimeRegistry({ config, collaboration, options });
-  const projectWorkspaces = new ProjectWorkspaceService({ config, collaboration, sshConnections, replaceRuntime: async (projectId, update) => {
+  } = runtimeRegistry;
+  const projectWorkspaces = new ProjectWorkspaceService({ config, collaboration, sshConnections, prepareProjectStorage, replaceRuntime: async (projectId, update) => {
     await recordCollectors.suspendProject(projectId);
     try { return await replaceRuntime(projectId, update); }
     finally { recordCollectors.removedProjects.delete(projectId); }
@@ -156,9 +189,8 @@ export async function createMvpApplication(options: ApplicationOptions = {}) {
         let data = runtime?.projectData;
         if (!data) {
           try {
-            await prepareProjectStorage(project);
-            if ((await readProjectManifest(project.root))?.id === projectId)
-              data = new ProjectDataStore(projectDataPaths(project.root).database, projectId);
+            const paths = await prepareProjectStorage(project);
+            data = new ProjectDataStore(paths.database, projectId);
           } catch { /* An inaccessible project can be removed without touching its files. */ }
         }
         try {
@@ -172,7 +204,7 @@ export async function createMvpApplication(options: ApplicationOptions = {}) {
     return { id: projectId, deleted: true, stoppedCollectors };
   };
 
-  const handler = async (request: IncomingMessage, response: ServerResponse) => {
+  const handler = async (request: IncomingMessage, response: ServerResponse, researchApiUrl: string) => {
     const url = new URL(
       request.url ?? "/",
       `http://${request.headers.host || "127.0.0.1"}`,
@@ -291,6 +323,7 @@ export async function createMvpApplication(options: ApplicationOptions = {}) {
             response,
             url,
             pathname,
+            researchApiUrl,
             requestedProjectId,
             requestActor,
             requestRuntime,
@@ -338,34 +371,54 @@ export async function createMvpApplication(options: ApplicationOptions = {}) {
     }
   };
 
+  const activeRequests = new Set<Promise<void>>();
+  let closing: Promise<void> | undefined;
   const server = createServer((request, response) => {
-    handler(request, response).catch((error) => {
+    const address = server.address();
+    if (closing || !address || typeof address === "string") {
+      sendJson(response, 503, errorPayload(new AppError("SERVICE_STOPPING", "服务正在停止。", { status: 503 })));
+      return;
+    }
+    const pending = handler(request, response, httpOrigin(address)).catch((error) => {
       if (!response.headersSent) sendJson(response, 500, errorPayload(error));
       else response.end();
     });
+    activeRequests.add(pending);
+    void pending.finally(() => activeRequests.delete(pending));
   });
   const recordCollectors = new ManagedRecordCollectors({ runtimes, sshConnections, sshEnvironments, collaboration, dataDirectory: options.recordCollectorDataDirectory, address: () => { const address = server.address(); return typeof address === "object" && address ? { port: address.port, host: address.address === "::1" ? "::1" : "127.0.0.1" } : null; } });
   server.once("listening", () => void recordCollectors.reconcile());
   let disposal: Promise<void> | null = null;
   const dispose = () => disposal ??= (async () => {
-    await recordCollectors.close().catch(() => {});
-    await sshEnvironments.close().catch(() => {});
-    await sshConnections.close().catch(() => {});
-    for (const runtime of runtimes.values()) {
-      runtime.sourceRefresh.stop();
-      runtime.curatorTriggerCoordinator.stop();
+    stopAgents();
+    await Promise.allSettled(activeRequests);
+    const errors: unknown[] = [];
+    for (const resource of [recordCollectors, sshEnvironments, sshConnections]) {
+      try { await resource.close(); }
+      catch (error) { errors.push(error); }
     }
-    await Promise.allSettled([...runtimes.values()].map(runtime => runtime.dispose()));
-    collaboration.close();
+    const runtimesClosed = await Promise.allSettled([...runtimes.values()].map(runtime => runtime.dispose()));
+    for (const result of runtimesClosed) {
+      if (result.status === "rejected") errors.push(result.reason);
+    }
+    try { collaboration.close(); }
+    finally { releaseStorage(); }
+    if (errors.length) throw new AggregateError(errors, "Topolumia 服务关闭失败。");
   })();
-  server.on("close", () => { void dispose(); });
-  const close = async () => {
+  server.on("close", () => {
+    // External callers may stop the HTTP listener directly. The application
+    // close promise still reports any error to its caller.
+    void dispose().catch(error => { if (!closing) process.emitWarning(error); });
+  });
+  const close = () => closing ??= (async () => {
+    stopAgents();
     if (server.listening) {
+      const listenerClosed = new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      await listenerClosed;
     }
     await dispose();
-  };
+  })();
 
   return {
     ...defaultRuntime,
@@ -386,24 +439,32 @@ export async function createMvpApplication(options: ApplicationOptions = {}) {
 }
 
 export async function startMvpServer(options: ApplicationOptions = {}) {
-  const requestedPort =
-    options.port ?? (await loadConfig(options.config ?? {})).server.port;
   const app = await createMvpApplication({
     ...options,
-    testMode: options.testMode ?? requestedPort === 0,
+    testMode: options.testMode ?? (options.port === 0 && !options.stateDirectory ? true : undefined),
   });
   const host = options.host ?? app.config.server.host;
   const port = options.port ?? app.config.server.port;
-  await new Promise<void>((resolve, reject) => {
-    app.server.once("error", reject);
-    app.server.listen(port, host, resolve);
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      app.server.once("error", reject);
+      app.server.listen(port, host, () => {
+        app.server.off("error", reject);
+        resolve();
+      });
+    });
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
   const address = app.server.address();
-  const actualPort =
-    typeof address === "object" && address ? address.port : port;
+  if (!address || typeof address === "string") {
+    await app.close();
+    throw new Error("Topolumia TCP listener unavailable.");
+  }
   app.sourceRefresh?.start();
   app.curatorTriggerCoordinator?.start();
-  return { ...app, url: `http://${host}:${actualPort}` };
+  return { ...app, url: httpOrigin(address) };
 }
 
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : null;
@@ -411,6 +472,46 @@ if (
   invokedPath &&
   invokedPath === path.resolve(fileURLToPath(import.meta.url))
 ) {
-  const app = await startMvpServer();
-  process.stdout.write(`Topolumia Adapter MVP running at ${app.url}\n`);
+  const { values } = parseArgs({ options: {
+    desktop: { type: "boolean" },
+    "state-dir": { type: "string" },
+  } });
+  if (values.desktop && !process.send)
+    throw new Error("Desktop mode requires a parent process IPC channel.");
+  const appPromise = startMvpServer({
+    stateDirectory: values["state-dir"],
+    ...(values.desktop ? {
+      host: "127.0.0.1",
+      config: { server: { port: 0 } },
+      testMode: false,
+    } : {}),
+  });
+  let shutdown: Promise<void> | undefined;
+  const stop = () => {
+    shutdown ??= appPromise.then(app => app.close()).then(() => {
+      if (process.connected) process.send?.({ type: "stopped" }, () => process.disconnect?.());
+    }).catch(error => {
+      process.stderr.write(`Topolumia shutdown failed: ${error.message}\n`);
+      process.exitCode = 1;
+      if (process.connected) process.send?.({ type: "shutdown-error", message: error.message }, () => process.disconnect?.());
+    });
+  };
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+  if (values.desktop) {
+    process.on("message", (message: unknown) => {
+      if (message && typeof message === "object" && "type" in message && message.type === "shutdown") stop();
+    });
+    process.once("disconnect", stop);
+  }
+  try {
+    const app = await appPromise;
+    if (!shutdown) {
+      if (values.desktop && process.connected) process.send?.({ type: "ready", url: app.url });
+      else if (!values.desktop) process.stdout.write(`Topolumia running at ${app.url}\n`);
+    }
+  } catch (error) {
+    if (process.connected) process.disconnect?.();
+    throw error;
+  }
 }

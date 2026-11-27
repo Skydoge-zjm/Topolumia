@@ -53,7 +53,9 @@ export class AgentSessionPersistence {
     this.timers.clear();
     await Promise.allSettled(this.pending.values());
     try {
-      await Promise.all(sessions.map((session) => this.save(session)));
+      const results = await Promise.allSettled(sessions.map(session => this.save(session)));
+      const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+      if (errors.length) throw new AggregateError(errors, "会话保存失败。");
     } finally {
       this.closed = true;
       this.store?.close();

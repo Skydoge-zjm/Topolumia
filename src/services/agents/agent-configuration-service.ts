@@ -10,8 +10,7 @@ interface CheckScope { actor?: ResearchActor; collaboration?: Pick<Collaboration
 interface CheckResult { status: string; detail: string; checkedAt?: string | null; recovery: string | null; installed?: boolean | null; version?: string | null; authStatus?: string; resolvedModel?: string | null; catalog?: AgentModelCatalog; toolCount?: number }
 import { randomUUID } from "node:crypto";
 import * as z from "zod/v4";
-import { buildResearchMcpBinding } from "../../agent/research-mcp-binding.js";
-import { verifyResearchMcp } from "../../mcp/research-probe.js";
+import type { LocalAgentRunner } from "./agent-runner.js";
 import { AppError } from "../../lib/errors.js";
 import {
   discoverOpenCodeModels,
@@ -38,14 +37,16 @@ const unchecked = {
   recovery: null,
 };
 
-interface ConfigurationOptions { config: AppConfig; profileRegistry: AgentProfileRegistry; userSettings: UserSettingsStore; applySettings: (settings: UserSettingsStore["settings"]) => unknown; discoverModels?: typeof discoverOpenCodeModels; nativeConfigs?: NativeAgentConfigStore | null }
+interface ConfigurationOptions { config: AppConfig; agentRunner: Pick<LocalAgentRunner, "probeResearch">; profileRegistry: AgentProfileRegistry; userSettings: UserSettingsStore; applySettings: (settings: UserSettingsStore["settings"]) => unknown; discoverModels?: typeof discoverOpenCodeModels; nativeConfigs?: NativeAgentConfigStore | null }
 export class AgentConfigurationService {
   config!: AppConfig; profileRegistry!: AgentProfileRegistry; userSettings!: UserSettingsStore;
+  agentRunner!: ConfigurationOptions["agentRunner"];
   applySettings!: ConfigurationOptions["applySettings"]; discoverModels!: typeof discoverOpenCodeModels; nativeConfigs!: NativeAgentConfigStore | null;
   results: Map<string, CheckResult>; catalogs: Map<string, AgentModelCatalog>; inFlight: Map<string, Promise<void>>;
   generation: number; configurationQueue: Promise<unknown>;
   constructor({
     config,
+    agentRunner,
     profileRegistry,
     userSettings,
     applySettings,
@@ -54,6 +55,7 @@ export class AgentConfigurationService {
   }: ConfigurationOptions) {
     Object.assign(this, {
       config,
+      agentRunner,
       profileRegistry,
       userSettings,
       applySettings,
@@ -223,7 +225,10 @@ export class AgentConfigurationService {
         const runtimeInstanceId = `probe_${randomUUID()}`;
         try {
           const sessionToken = scope.collaboration.issueAgentCredential(scope.actor, this.config.project.id, runtimeInstanceId, { readOnly: true });
-          const checked = await verifyResearchMcp(buildResearchMcpBinding({ baseUrl: scope.baseUrl, projectId: this.config.project.id, sessionToken, cwd: this.config.project.root }));
+          const checked = await this.agentRunner.probeResearch(
+            { baseUrl: scope.baseUrl, projectId: this.config.project.id, sessionToken },
+            { runtimeInstanceId, researchSessionId: runtimeInstanceId },
+          );
           return { ...checked, status: "ready", detail: `科研 MCP 握手、授权与 CLI 往返通过；${checked.toolCount} 个工具，使用只读凭据探测。`, recovery: null };
         } finally { scope.collaboration.revokeAgentCredential(runtimeInstanceId); }
       }

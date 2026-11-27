@@ -1,7 +1,7 @@
 import type { RouteContext } from "../../route-context.js";
 import { readJsonObject, sendJson, requiredString } from "../../../lib/http.js";
 
-import { buildResearchMcpBinding } from "../../../agent/research-mcp-binding.js";
+import type { AgentRuntimeIdentity } from "../../../domain/agents/agent-types.js";
 import { MCP_SESSION_HINT } from "../../../domain/research/research-mcp-contract.js";
 
 import { agentResearchContext } from "../../../services/agents/agent-workbench-service.js";
@@ -32,6 +32,11 @@ export async function handleAgentsSessionsRoutes(context: RouteContext) {
   if (!pathname.startsWith("/api/agent-")) return false;
   if (!requestActor.user) throw Object.assign(new Error("请先登录。"), { code: "AUTH_REQUIRED", status: 401 });
   const runtimeConfig = context.requestRuntime.config;
+  const researchAccess = ({ runtimeInstanceId, researchSessionId }: AgentRuntimeIdentity) => ({
+    baseUrl: context.researchApiUrl,
+    projectId: requestedProjectId,
+    sessionToken: collaboration.issueAgentCredential(requestActor, requestedProjectId, runtimeInstanceId, { researchSessionId }),
+  });
   const persistMatch = pathname.match(/^\/api\/agent-sessions\/([^/]+)\/persist$/);
   if (persistMatch && request.method === "POST") { sendJson(response, 200, await agentSessionGateway.persist(persistMatch[1])); return true; }
   const commandMatch = pathname.match(/^\/api\/agent-sessions\/([^/]+)\/commands$/);
@@ -95,7 +100,6 @@ export async function handleAgentsSessionsRoutes(context: RouteContext) {
     const body = await readJsonObject(request);
     await ensureFreshForContext("before-agent-session");
     const context = agentContextFromRequest(state, topologyService, body);
-    const baseUrl = `http://127.0.0.1:${request.socket.localPort}`;
     const session = await agentSessionGateway.create({
       profileId: String(body?.profileId ?? ""),
       model: typeof body?.model === "string" ? body.model.trim() : undefined,
@@ -105,22 +109,9 @@ export async function handleAgentsSessionsRoutes(context: RouteContext) {
           : undefined,
       title: body.title === undefined ? undefined : requiredString(body.title),
       locale: body.locale === undefined ? undefined : requiredString(body.locale),
-      cwd: runtimeConfig.project.root,
       context,
       ownerUserId: requestActor.user.id,
-      mcpBindingFactory: ({ runtimeInstanceId, researchSessionId }) =>
-        buildResearchMcpBinding({
-          baseUrl,
-          runtimeInstanceId, researchSessionId, dataRoot: runtimeConfig.userSettings.file.replace(/[\\/][^\\/]+$/, ""),
-          projectId: requestedProjectId,
-          cwd: runtimeConfig.project.root,
-          sessionToken: collaboration.issueAgentCredential(
-            requestActor,
-            requestedProjectId,
-            runtimeInstanceId,
-            { researchSessionId },
-          ),
-        }),
+      researchAccess,
       developerInstructions: MCP_SESSION_HINT,
     });
     sendJson(response, 201, session);
@@ -236,28 +227,14 @@ export async function handleAgentsSessionsRoutes(context: RouteContext) {
   );
   if (sessionResumeMatch && request.method === "POST") {
     const body = await readJsonObject(request);
-    const baseUrl = `http://127.0.0.1:${request.socket.localPort}`;
     const resumeAction =
       sessionResumeMatch[2] === "permissions/reset"
         ? agentSessionGateway.resetPermissions.bind(agentSessionGateway)
         : agentSessionGateway.resume.bind(agentSessionGateway);
     const resumed = await resumeAction(sessionResumeMatch[1], {
       ...body,
-      cwd: runtimeConfig.project.root,
       ownerUserId: requestActor.user.id,
-      mcpBindingFactory: ({ runtimeInstanceId, researchSessionId }) =>
-        buildResearchMcpBinding({
-          baseUrl,
-          runtimeInstanceId, researchSessionId, dataRoot: runtimeConfig.userSettings.file.replace(/[\\/][^\\/]+$/, ""),
-          projectId: requestedProjectId,
-          cwd: runtimeConfig.project.root,
-          sessionToken: collaboration.issueAgentCredential(
-            requestActor,
-            requestedProjectId,
-            runtimeInstanceId,
-            { researchSessionId },
-          ),
-        }),
+      researchAccess,
       developerInstructions: MCP_SESSION_HINT,
     });
     curatorTriggerCoordinator.noteActivity();

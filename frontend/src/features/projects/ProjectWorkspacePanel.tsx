@@ -172,6 +172,7 @@ function WorkspaceEditor({
           disabled={busy}
           defaultDirectory={view.defaultDirectory}
           defaultHost={view.localHost}
+          dataDirectory={view.dataDirectory}
         />
         {error && (
           <p role="alert" className={styles.error}>

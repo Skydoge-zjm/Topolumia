@@ -2,11 +2,21 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { AppError } from "../../lib/errors.js";
+import { projectIdSchema } from "../../domain/projects/workspace.js";
 import { sqliteTransaction } from "../../lib/sqlite-transaction.js";
 import type { ResearchStateView } from "../research/research-state.js";
 
-export const projectDataPaths = (root: string) => {
-  const directory = path.join(root, ".topolumia");
+export function projectDirectoryName(id: string) {
+  const projectId = projectIdSchema.parse(id);
+  const portable = /^[a-z0-9_-]+$/.test(projectId) && !/^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/.test(projectId);
+  return portable ? projectId : ".id-" + Buffer.from(projectId).toString("hex");
+}
+
+export function projectDataDirectory(dataRoot: string, projectId: string) {
+  return path.join(dataRoot, projectDirectoryName(projectId));
+}
+
+export function projectDataPaths(directory: string) {
   return {
     directory,
     manifest: path.join(directory, "project.json"),
@@ -15,9 +25,9 @@ export const projectDataPaths = (root: string) => {
     history: path.join(directory, "agent-sessions", "history.sqlite"),
     assets: path.join(directory, "research-assets"),
   };
-};
+}
 
-/** Scientific transactions are local to one portable project, independent of account storage. */
+/** Scientific transactions are local to one project, independent of account storage. */
 export class ProjectDataStore {
   db: DatabaseSync;
   closed = false;
@@ -72,7 +82,7 @@ export class ProjectDataStore {
       }
       throw new AppError(
         "PROJECT_DATA_UNAVAILABLE",
-        "项目科研数据库不可用，请确认目录包含完整的 .topolumia 项目数据。",
+        "项目科研数据库不可用，请检查服务管理的项目数据目录。",
         { status: 409, cause },
       );
     }

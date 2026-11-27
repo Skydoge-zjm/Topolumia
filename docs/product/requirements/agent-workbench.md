@@ -50,6 +50,6 @@ OpenCode 提供“OpenCode 2”和“OpenCode 1（旧版）”两个独立入口
 
 ## 实现状态与差距
 
-现有本机 Web 工作台已实现会话、原生事件、审批和历史保存。项目数据与 Agent 工作区分离、Windows 客户端和两种服务器部署待交付。原生事件和审批覆盖取决于具体 CLI 版本；工程样例通过不等于所有模型、版本与真实长任务都已验证。后续适配需保留明确的未知事件处理与原生错误信息。
+本机 Web 工作台通过内置 Runner 支持会话、原生事件、审批和历史保存。Windows 客户端和两种独立 Runner 部署待交付。原生事件和审批覆盖取决于具体 CLI 版本，遇到未知事件或错误时保留原生诊断信息。
 
 实现与检查：[工作台模块](../../technical/modules/agent-workbench/README.md)、[权限架构](../../technical/architecture/authorization.md)、[排障方法](../../playbooks/agent-debugging.md)。

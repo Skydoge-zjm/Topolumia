@@ -1,6 +1,6 @@
 # 项目数据由 Topolumia 服务统一管理
 
-已采纳，待实施。当前读写位置见[数据权威来源与存储](../architecture/data-and-storage.md)。
+已采纳。本机存储已实施。服务器部署与项目备份恢复界面随各自交付阶段实现。 [数据权威来源与存储](../architecture/data-and-storage.md)
 
 ## 决策
 

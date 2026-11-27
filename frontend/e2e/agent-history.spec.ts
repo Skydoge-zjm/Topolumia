@@ -20,11 +20,7 @@ const start = (port = 0) => startMvpServer({ port, testMode: false,
     launcherArgs: [path.resolve("fixtures/trace-audit/native-wire.mjs")], env: { TOPOLUMIA_TRACE_AUDIT_CASE: "claude-subagent" },
   }] } },
 });
-const stop = async () => {
-  await app.agentSessionGateway.closeAll();
-  app.server.closeAllConnections();
-  await new Promise<void>(resolve => app.server.close(resolve));
-};
+const stop = () => app.close();
 
 test.beforeAll(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "topolumia-claude-history-"));
@@ -62,9 +58,14 @@ test("long Claude conversations retain their top, user input and tools across re
   await page.reload();
   await expect(page.locator(".message.user")).toHaveCount(2);
   await expect(page.locator(".message").filter({ hasText: "先检查研究材料。" })).toHaveCount(2);
-  for (const summary of await page.locator(".activity-batch > summary").all()) if (!await summary.evaluate(node => (node.parentElement as HTMLDetailsElement).open)) await summary.click();
+  for (const selector of [".activity-batch > summary", ".tool-batch > summary"]) {
+    for (const summary of await page.locator(selector).all()) {
+      if (!await summary.evaluate(node => (node.parentElement as HTMLDetailsElement).open)) await summary.click();
+    }
+  }
   // Each of the two turns reads 0.md and 1.md independently.
-  await expect(page.locator(".tool-group > summary").filter({ hasText: /^Read/ })).toHaveCount(4);
+  const readCalls = page.locator(".tool-group:not(.tool-batch) > summary").filter({ hasText: /^Read/ });
+  await expect(readCalls).toHaveCount(4);
   await expect(page.locator(".tool-group").filter({ hasText: "已取消" })).toHaveCount(0);
   const scroll = page.locator(".conversation-scroll");
   await scroll.evaluate(node => { node.scrollTop = 0; });

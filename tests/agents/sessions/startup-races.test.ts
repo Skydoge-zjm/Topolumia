@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as tick } from "node:timers/promises";
 import { AgentSessionGateway } from "../../../src/services/agents/agent-session-gateway.js";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 
 function deferred() {
   let resolve;
@@ -48,4 +51,36 @@ test("continuation during startup shares the runtime and still validates ownersh
   assert.equal(first.runtimeInstanceId, second.runtimeInstanceId);
   assert.equal(factories, 1);
   await gateway.closeAll();
+});
+
+test("a checkpoint failure after startup closes the native process before returning the error", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "topolumia-agent-first-checkpoint-"));
+  let closed = false;
+  const revoked: string[] = [];
+  const gateway = new AgentSessionGateway({
+    historyFile: path.join(root, "history.sqlite"),
+    onSessionClosed: id => revoked.push(id),
+    profileRegistry: {
+      async createAdapter() {
+        return {
+          profile: { provider: "fixture" },
+          async start() { return { nativeSessionId: "fixture", capabilities: {} }; },
+          async close() { closed = true; },
+        };
+      },
+    },
+  });
+  const store = gateway.historyStore!;
+  const upsert = store.upsert.bind(store);
+  t.after(async () => {
+    store.upsert = upsert;
+    await gateway.closeAll();
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+  store.upsert = async () => { throw new Error("first checkpoint failed"); };
+  await assert.rejects(gateway.create({ profileId: "fixture" }), /first checkpoint failed/);
+  const [failed] = gateway.list();
+  assert.equal(failed.status, "failed");
+  assert.equal(closed, true);
+  assert.deepEqual(revoked, [failed.runtimeInstanceId]);
 });

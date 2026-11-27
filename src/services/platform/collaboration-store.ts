@@ -1,4 +1,5 @@
 import { mkdir } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,7 +11,7 @@ import type { ResearchActor, AuthenticatedResearchActor } from "../../domain/res
 import type { ProjectWorkspace, ProjectWorkspaceChoice } from "../../domain/projects/workspace.js";
 import { sqliteTransaction } from "../../lib/sqlite-transaction.js";
 type UserRow = { id: string; username: string; display_name: string; email: string | null; status: string; server_role: string; created_at: string; updated_at: string; password_hash: string };
-type ProjectRow = { id: string; name: string; root: string; status: string; created_at: string; updated_at: string; state_version?: string | null; workspace_json?: string | null; workspace?: ProjectWorkspace; membership_role?: string | null };
+type ProjectRow = { id: string; name: string; root: string; status: string; created_at: string; updated_at: string; state_version?: string | null; workspace_json?: string | null; workspace?: ProjectWorkspace; membership_role?: string | null; data_initialized?: number };
 type MembershipRow = { project_id: string; user_id: string; role: string; status: string; created_at: string; updated_at: string };
 type OverrideRow = { permission: string; effect: string; granted_by: string; reason: string | null; expires_at: string | null; created_at: string; updated_at: string };
 type InvitationRow = { id: string; project_id: string; user_id: string; role: string; status: string; invited_by: string; expires_at: string; created_at: string; project_name: string; project_status: string; inviter_display_name: string; inviter_username: string; username: string; display_name: string };
@@ -24,6 +25,13 @@ type UserInput = { username?: string; displayName?: string; email?: string | nul
 type AgentCredential = { userId: string; projectId: string; researchSessionId: string; runtimeInstanceId: string; permissions: string[]; expiresAt: number };
 type AgentCredentialRow = AgentCredential & { token_hash: string; permissions_json: string; expires_at: number; user_id: string; project_id: string; research_session_id: string; runtime_instance_id: string };
 export type RefreshedAuthSession = { token: string; expiresAt: string };
+
+export function workspaceDirectoryKey(directory: string) {
+  let absolute = path.resolve(directory);
+  try { absolute = realpathSync.native(absolute); }
+  catch { /* Use the recorded path when the directory is unavailable. */ }
+  return process.platform === "win32" ? absolute.toLowerCase() : absolute;
+}
 
 export const ROLES = Object.freeze(["p-admin", "researcher", "guest"]);
 
@@ -201,6 +209,7 @@ export class CollaborationStore extends EventEmitter {
         root TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived','deleted')),
         state_version TEXT,
+        data_initialized INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
@@ -270,6 +279,8 @@ export class CollaborationStore extends EventEmitter {
         created_at TEXT NOT NULL
       );
     `);
+    if (!this.db.prepare("PRAGMA table_info(projects)").all().some(column => column.name === "data_initialized"))
+      this.db.exec("ALTER TABLE projects ADD COLUMN data_initialized INTEGER NOT NULL DEFAULT 0");
     this.ensureBootstrap();
     this.restoreAgentCredentials();
     return this;
@@ -396,10 +407,13 @@ export class CollaborationStore extends EventEmitter {
     const row = this.query<ProjectRow>("SELECT p.*,w.body AS workspace_json FROM projects p LEFT JOIN project_workspaces w ON w.project_id=p.id WHERE p.id = ?").get(String(projectId));
     return row ? { ...row, workspace: row.workspace_json ? JSON.parse(row.workspace_json) : { kind: "local", directory: row.root, revision: 0 } } : null;
   }
-  projectView(projectId: string) { return publicProject(this.projectById(projectId)); }
-  projectAtRoot(root: string) {
-    const identity = (value: string) => process.platform === "win32" ? path.resolve(value).toLowerCase() : path.resolve(value);
-    return this.query<ProjectRow>("SELECT * FROM projects").all().find(project => identity(project.root) === identity(root));
+  assertWorkspaceAvailable(directory: string, projectId: string) {
+    const key = workspaceDirectoryKey(directory);
+    const existing = this.query<Pick<ProjectRow, "root">>("SELECT root FROM projects WHERE id != ?").all(projectId);
+    if (existing.some(project => workspaceDirectoryKey(project.root) === key))
+      throw new AppError("PROJECT_DIRECTORY_REGISTERED", "该目录已关联其他项目，请选择另一个目录。", {
+        status: 409, detail: { field: "workspace.directory" },
+      });
   }
 
   listProjects(actor: CollaborationActor | null) {
@@ -445,7 +459,7 @@ export class CollaborationStore extends EventEmitter {
     return result;
   }
 
-  createProject({ id, name, workspace = { kind: "managed" } }: { id?: string; name?: string; workspace?: ProjectWorkspaceChoice & { storageVersion?: 1 } }, actor: CollaborationActor | null) {
+  createProject({ id, name, workspace = { kind: "managed" }, dataInitialized = false }: { id?: string; name?: string; workspace?: ProjectWorkspaceChoice; dataInitialized?: boolean }, actor: CollaborationActor | null) {
     this.ensureReady();
     if (!actor?.isServerAdmin || !actor.user) throw new AppError("FORBIDDEN", "只有 s-admin 可以创建项目。", { status: 403 });
     const projectId = String(id ?? `project_${randomUUID().replaceAll("-", "")}`).trim();
@@ -457,7 +471,8 @@ export class CollaborationStore extends EventEmitter {
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const projectRoot = workspace.kind === "local" ? workspace.directory : this.projectRootFactory ? this.projectRootFactory(projectId) : this.defaultProject.root;
-      this.db.prepare("INSERT INTO projects (id, name, root, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)").run(projectId, projectName, String(projectRoot), timestamp, timestamp);
+      this.assertWorkspaceAvailable(projectRoot, projectId);
+      this.db.prepare("INSERT INTO projects (id, name, root, status, created_at, updated_at, data_initialized) VALUES (?, ?, ?, 'active', ?, ?, ?)").run(projectId, projectName, String(projectRoot), timestamp, timestamp, Number(dataInitialized));
       this.db.prepare("INSERT INTO project_workspaces VALUES(?,?)").run(projectId, JSON.stringify({ ...workspace, ...(workspace.kind === "managed" ? { directory: projectRoot } : {}), revision: 1 }));
       this.db.prepare("INSERT INTO memberships (project_id, user_id, role, status, created_at, updated_at) VALUES (?, ?, 'p-admin', 'active', ?, ?)").run(projectId, actor.user.id, timestamp, timestamp);
       this.db.exec("COMMIT");
@@ -500,7 +515,8 @@ export class CollaborationStore extends EventEmitter {
       const project = this.requireProject(actor, projectId);
       if (project.workspace.revision !== expectedRevision) throw new AppError("PROJECT_WORKSPACE_CONFLICT", "项目工作目录已更新，请重新读取后再保存。", { status: 409 });
       const root = workspace.kind === "local" ? workspace.directory : this.projectRootFactory ? this.projectRootFactory(projectId) : project.root;
-      const value = { ...workspace, ...(workspace.kind === "managed" ? { directory: root } : {}), revision: expectedRevision + 1, storageVersion: 1 };
+      this.assertWorkspaceAvailable(root, projectId);
+      const value = { ...workspace, ...(workspace.kind === "managed" ? { directory: root } : {}), revision: expectedRevision + 1 };
       this.db.prepare("UPDATE projects SET root=?,updated_at=? WHERE id=?").run(root, nowIso(), projectId);
       this.db.prepare("INSERT INTO project_workspaces VALUES(?,?) ON CONFLICT(project_id) DO UPDATE SET body=excluded.body").run(projectId, JSON.stringify(value));
       this.db.exec("COMMIT");
@@ -800,10 +816,7 @@ export class CollaborationStore extends EventEmitter {
   }
 
   markProjectStorage(projectId: string) {
-    const project = this.projectById(projectId);
-    if (!project) throw new AppError("PROJECT_NOT_FOUND", "项目不存在。", { status: 404 });
-    this.db.prepare("INSERT INTO project_workspaces VALUES(?,?) ON CONFLICT(project_id) DO UPDATE SET body=excluded.body")
-      .run(projectId, JSON.stringify({ ...project.workspace, storageVersion: 1 }));
+    this.db.prepare("UPDATE projects SET data_initialized=1 WHERE id=?").run(projectId);
   }
 
   noteProjectState(projectId: string, stateVersion: string | null) {
