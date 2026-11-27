@@ -18,15 +18,14 @@ const visuals: Record<string, Visual> = {
 /** Ordered for adjacent use (stacked bars, legends); validated for colour-vision deficiency. */
 export const FAMILY_ORDER: NodeFamily[] = ["evidence", "empirical", "reasoning"];
 
-/** Mirrors tokens.css --kind-*; SVG and canvas need resolved colours. */
 const FAMILY_COLORS: Record<NodeFamily, string> = {
-  evidence: "#9a6b14",
-  empirical: "#2f5fd0",
-  reasoning: "#8e3a8c",
+  evidence: "var(--kind-paper)",
+  empirical: "var(--kind-experiment)",
+  reasoning: "var(--kind-note)",
 };
-const GROUP_COLOR = "#178d70";
+const GROUP_COLOR = "var(--kind-group)";
 
-export const familyColor = (family: string) => FAMILY_COLORS[family as NodeFamily] ?? "#31594c";
+export const familyColor = (family: NodeFamily) => FAMILY_COLORS[family];
 
 export const familyLabels: Record<NodeFamily, [string, string]> = {
   evidence: ["文献", "Literature"],

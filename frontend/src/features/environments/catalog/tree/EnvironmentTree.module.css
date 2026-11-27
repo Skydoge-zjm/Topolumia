@@ -184,7 +184,7 @@
 .componentStatus[data-status="error"],
 .componentStatus[data-status="timeout"],
 .componentStatus[data-status="unavailable"] {
-  color: #ad493e;
+  color: var(--color-alert);
 }
 .environmentContext > td {
   background: var(--color-canvas);
@@ -237,7 +237,7 @@
   font-size: 12px;
 }
 .treeNotice[role="alert"] {
-  color: #ad493e;
+  color: var(--color-alert);
 }
 .message {
   display: flex;
@@ -251,7 +251,7 @@
   font-size: 14px;
 }
 .message[role="alert"] {
-  color: #ad493e;
+  color: var(--color-alert);
 }
 .addInterpreter {
   display: flex;
@@ -269,7 +269,7 @@
   margin: 0;
   width: 100%;
   font-size: 12px;
-  color: #ad493e;
+  color: var(--color-alert);
 }
 .spinning {
   animation: environment-tree-spin 1.1s linear infinite;

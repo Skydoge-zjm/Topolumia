@@ -10,8 +10,6 @@
 :global([data-dark]) .page {
   --agent-panel-line: var(--color-line);
   --agent-row-line: var(--color-line-soft);
-  --agent-settings-surface: var(--color-paper);
-  --agent-settings-accent: var(--color-green2);
 }
 
 .engineBar,
@@ -142,7 +140,7 @@
   overflow-wrap: anywhere;
   padding: 3px 6px;
   border-radius: 4px;
-  background: var(--agent-settings-surface, #f1f5f3);
+  background: var(--color-paper);
   color: var(--color-ink-soft);
 }
 .fields {
@@ -201,7 +199,7 @@
 
 .modelOptions input[type="radio"] {
   margin: 0;
-  accent-color: var(--color-primary-action, #134d36);
+  accent-color: var(--color-primary-action);
 }
 .defaultSwitch {
   display: inline-flex;
@@ -224,9 +222,9 @@
   height: 18px;
   align-items: center;
   padding: 2px;
-  border: 1px solid #a7b8af;
+  border: 1px solid var(--color-muted);
   border-radius: 999px;
-  background: var(--agent-settings-surface, #f1f5f3);
+  background: var(--color-paper);
   flex: 0 0 auto;
 }
 .switchTrack::before {
@@ -234,15 +232,15 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: #687e72;
+  background: var(--color-muted);
 }
 .defaultSwitch[aria-checked="true"] .switchTrack {
   justify-content: end;
-  border-color: var(--color-primary-action, #134d36);
-  background: var(--color-primary-action, #134d36);
+  border-color: var(--color-primary-action);
+  background: var(--color-primary-action);
 }
 .defaultSwitch[aria-checked="true"] .switchTrack::before {
-  background: #fff;
+  background: var(--color-on-primary);
 }
 .pathControl {
   display: grid;
@@ -256,7 +254,7 @@
   padding: 6px 10px;
   border: 1px solid var(--agent-panel-line);
   border-radius: 6px;
-  background: var(--agent-settings-surface, #f8faf9);
+  background: var(--color-paper);
   font: 12px/1.5 var(--font-mono);
   white-space: nowrap;
   overflow: hidden;
@@ -322,7 +320,7 @@
   padding: 12px;
   border: 1px solid var(--color-line);
   border-radius: 6px;
-  background: var(--agent-settings-surface, #f7faf8);
+  background: var(--color-paper);
   color: var(--color-ink);
   font: 13px/1.6 var(--font-mono);
   resize: vertical;
@@ -384,7 +382,7 @@
   margin: 10px 20px;
 }
 .notice {
-  color: var(--agent-settings-accent, #134d36);
+  color: var(--color-green2);
   background: var(--color-mint-soft);
 }
 .loading {

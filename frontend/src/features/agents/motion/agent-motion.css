@@ -22,9 +22,9 @@
 .conversation-work-status[hidden], .conversation-body[data-motion-enabled="false"] .conversation-work-status { display: none; }
 .motion-complete-badge { display: none; align-items: center; flex: none; color: var(--color-mint); }
 [data-motion-completed="true"] > summary .motion-complete-badge { display: inline-flex; }
-.agent-page .tool-group[data-motion-role="approval"][data-state="pending"] > summary { border-radius: 4px; background: rgb(158 108 29 / 7%); color: #896017; }
+.agent-page .tool-group[data-motion-role="approval"][data-state="pending"] > summary { border-radius: 4px; background: var(--color-mint-pale); color: var(--color-warn); }
 .agent-page .tool-group[data-motion-role="approval"][data-state="pending"] > summary .streaming,
-.agent-page .tool-group[data-motion-role="approval"][data-state="pending"] .agent-event-icon { color: #896017; }
+.agent-page .tool-group[data-motion-role="approval"][data-state="pending"] .agent-event-icon { color: var(--color-warn); }
 .status-stopping i { background: var(--color-muted); }
 .research-drawer { bottom: var(--agent-composer-height, 0px); }
 .research-drawer[aria-hidden="true"] { pointer-events: none; }

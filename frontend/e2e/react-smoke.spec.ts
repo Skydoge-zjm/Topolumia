@@ -78,6 +78,7 @@ async function enableDesktopShell(page: Page) {
 }
 
 test("the desktop shell browses directories through an external service", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
   await enableDesktopShell(page);
   await page.goto(`${app.app.url}/#/projects`);
   await login(page);
@@ -96,6 +97,18 @@ test("the desktop shell browses directories through an external service", async 
   const picker = page.getByRole("dialog", { name: "选择目录", exact: true });
   await expect(picker).toBeVisible();
   await listing;
+
+  const pathField = picker.getByRole("textbox", { name: "目录路径", exact: true });
+  const lightPanel = await picker.evaluate((element) => getComputedStyle(element).backgroundColor);
+  const lightField = await pathField.evaluate((element) => getComputedStyle(element).backgroundColor);
+  await page.evaluate(() => window.topolumiaDesktop!.setAppearance("dark"));
+  await expect(picker).toHaveCSS("color-scheme", "dark");
+  await expect(picker).not.toHaveCSS("background-color", lightPanel);
+  await expect(pathField).not.toHaveCSS("background-color", lightField);
+  await expect(pathField).toHaveValue(app.root);
+  await page.evaluate(() => window.topolumiaDesktop!.setAppearance("light"));
+  await expect(picker).toHaveCSS("background-color", lightPanel);
+  await expect(pathField).toHaveCSS("background-color", lightField);
 });
 
 test("the desktop window bar opens the sidebar and traverses workbench history", async ({ page }) => {

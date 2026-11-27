@@ -86,6 +86,10 @@ function windowControlsColors() {
   };
 }
 
+function windowBackground() {
+  return nativeTheme.shouldUseDarkColors ? "#1d1e22" : "#f8f8f9";
+}
+
 function showWindow() {
   if (!origin || quitting) return;
   if (!window || window.isDestroyed()) {
@@ -99,7 +103,7 @@ function showWindow() {
       icon,
       titleBarStyle: "hidden",
       titleBarOverlay: { ...windowControlsColors(), height: 36 },
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1c20" : "#f5f5f6",
+      backgroundColor: windowBackground(),
       webPreferences: {
         preload: path.join(directory, "preload.cjs"),
         contextIsolation: true,
@@ -264,7 +268,11 @@ else {
     } catch (error) {
       if (error.code !== "ENOENT") console.error("Could not read the appearance preference:", error.message);
     }
-    nativeTheme.on("updated", () => window?.setTitleBarOverlay(windowControlsColors()));
+    nativeTheme.on("updated", () => {
+      if (!window || window.isDestroyed()) return;
+      window.setTitleBarOverlay(windowControlsColors());
+      window.setBackgroundColor(windowBackground());
+    });
     ipcMain.handle("desktop:get-appearance", (event) => {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
       return nativeTheme.themeSource;

@@ -57,7 +57,7 @@
 .run-ledger-only { display: grid; place-items: center; flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: none; color: var(--color-muted); opacity: 0; }
 .experiment-run-item:hover .run-ledger-only, .run-ledger-only:focus-visible, .run-ledger-only[aria-pressed=true] { opacity: 1; }
 .run-ledger-only:hover, .run-ledger-only[aria-pressed=true] { background: var(--color-mint-soft); color: var(--color-green); }
-.run-ledger-none { color: #a8b6ae; }
+.run-ledger-none { color: var(--color-ink-soft); }
 .run-ledger tbody td.run-ledger-actions { width: 1%; padding: 0 0 0 12px; text-align: right; }
 .run-ledger-actions > * { vertical-align: middle; }
 .run-ledger-actions .research-icon-button { display: inline-grid; width: 28px; min-width: 28px; height: 28px; color: var(--color-ink-soft); }
@@ -96,8 +96,8 @@
 .research-workspace label.chart-controls-smoothing > input { width: 96px; min-height: 0; padding: 0; border: 0; background: none; accent-color: var(--color-mint); }
 .chart-controls-smoothing > output { width: 28px; font-variant-numeric: tabular-nums; }
 .chart-controls-toggle { height: 28px; padding: 0 10px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-panel); color: var(--color-ink-soft); font-size: 12px; }
-.chart-controls-toggle:hover { border-color: #9fb4aa; }
-.chart-controls-toggle[aria-pressed=true] { border-color: var(--color-ink); background: var(--color-ink); color: #fff; }
+.chart-controls-toggle:hover { border-color: var(--color-mint); }
+.chart-controls-toggle[aria-pressed=true] { border-color: var(--color-ink); background: var(--color-ink); color: var(--color-ink); }
 .chart-controls .segmented > button { padding: 2px 9px; font-size: 12px; }
 
 /* --- curves --- */
@@ -129,7 +129,7 @@
 .experiment-chart-surface .uplot { max-width: 100%; }
 .experiment-chart-surface .u-legend { display: none; }
 .experiment-chart-surface .u-cursor-x, .experiment-chart-surface .u-cursor-y { border-color: var(--color-ink-soft); opacity: .7; }
-.experiment-chart-tooltip { position: absolute; top: 6px; right: 8px; z-index: 3; display: grid; gap: 2px; max-width: min(340px, 85%); max-height: 180px; overflow: auto; padding: 8px 10px; border: 1px solid var(--color-line); border-radius: 6px; background: rgb(255 255 255 / 94%); color: var(--color-ink); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.experiment-chart-tooltip { position: absolute; top: 6px; right: 8px; z-index: 3; display: grid; gap: 2px; max-width: min(340px, 85%); max-height: 180px; overflow: auto; padding: 8px 10px; border: 1px solid var(--color-line); border-radius: 6px; background: var(--color-panel); color: var(--color-ink); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .experiment-chart-metadata { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 2px; color: var(--color-muted); font-size: 12px; }
 .experiment-chart-note { color: var(--color-warn); }
 .experiment-chart-fallback p { margin: 0 0 8px; color: var(--color-muted); font-size: 12px; }
@@ -144,7 +144,7 @@
 .experiment-data-copy { margin-left: auto; }
 .experiment-data-metric-toggles { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .experiment-data-metric-toggle { padding: 3px 9px; border: 1px solid var(--color-line); border-radius: 999px; background: var(--color-panel); color: var(--color-muted); font-family: var(--font-mono); font-size: 12px; cursor: pointer; }
-.experiment-data-metric-toggle.is-selected { border-color: var(--color-ink); background: var(--color-ink); color: #fff; }
+.experiment-data-metric-toggle.is-selected { border-color: var(--color-ink); background: var(--color-ink); color: var(--color-ink); }
 .experiment-data-metric-toggle:disabled { opacity: .5; cursor: not-allowed; }
 .experiment-data-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; color: var(--color-muted); font-size: 12px; }
 .experiment-data-table { max-height: max(300px, calc(100dvh - 300px)); }

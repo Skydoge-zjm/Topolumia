@@ -1,6 +1,7 @@
 import { desktop, type Appearance } from "./desktop";
 
 const themeKey = "topolumia-appearance";
+let appearanceFrame = 0;
 
 export function browserAppearance(): Appearance {
   const saved = window.localStorage.getItem(themeKey);
@@ -8,10 +9,19 @@ export function browserAppearance(): Appearance {
 }
 
 function applyAppearance(theme: Appearance, system: MediaQueryList) {
-  document.documentElement.toggleAttribute(
-    "data-dark",
-    theme === "dark" || (theme === "system" && system.matches),
-  );
+  const root = document.documentElement;
+  const dark = theme === "dark" || (theme === "system" && system.matches);
+  if (root.hasAttribute("data-dark") === dark) return;
+
+  // Repaint text and surfaces together before restoring hover and focus transitions.
+  root.setAttribute("data-appearance-changing", "");
+  root.toggleAttribute("data-dark", dark);
+  cancelAnimationFrame(appearanceFrame);
+  appearanceFrame = requestAnimationFrame(() => {
+    appearanceFrame = requestAnimationFrame(() => {
+      root.removeAttribute("data-appearance-changing");
+    });
+  });
 }
 
 export function initializeAppearance() {

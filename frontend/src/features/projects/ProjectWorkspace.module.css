@@ -335,6 +335,7 @@
 }
 .folderError {
   margin: 12px 0;
+  color: var(--color-alert);
 }
 .folderError > button {
   margin-top: 8px;

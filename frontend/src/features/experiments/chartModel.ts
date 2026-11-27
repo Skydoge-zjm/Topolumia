@@ -13,27 +13,25 @@ export type RecordLine = {
   sources: any[];
 };
 
-/** Mirrors tokens.css --chart-1…8; canvas needs resolved colours, not var() strings. */
-export const CHART_COLORS = [
-  "#178d70",
-  "#2563eb",
-  "#b45309",
-  "#9333ea",
-  "#b3261e",
-  "#0f766e",
-  "#4d6b2f",
-  "#7c3f58",
-  "#0072b2",
-  "#d55e00",
-  "#009e73",
-  "#cc79a7",
-  "#e69f00",
-  "#56b4e9",
-  "#6a3d9a",
-  "#a6761d",
-];
-export const AXIS_INK = "#526c60";
-export const GRID_INK = "#dce5df";
+const seriesTokens = Array.from({ length: 16 }, (_, index) => `--chart-${index + 1}`);
+const axisToken = "--color-muted";
+const gridToken = "--color-line";
+export const CHART_COLORS = seriesTokens.map((token) => `var(${token})`);
+export const AXIS_INK = `var(${axisToken})`;
+export const GRID_INK = `var(${gridToken})`;
+
+export function readChartColors(host: HTMLElement) {
+  const style = getComputedStyle(host);
+  const read = (token: string) => style.getPropertyValue(token).trim();
+  return { series: seriesTokens.map(read), axis: read(axisToken), grid: read(gridToken) };
+}
+
+/** Canvas needs resolved colors. The plot can repaint in place and retain its current scale. */
+export function watchChartColors(host: HTMLElement, update: (colors: ReturnType<typeof readChartColors>) => void) {
+  const observer = new MutationObserver(() => update(readChartColors(host)));
+  observer.observe(host.ownerDocument.documentElement, { attributeFilter: ["data-dark"] });
+  return () => observer.disconnect();
+}
 
 /** Stable across blocks, dialogs and reloads: the run identity, not its position, picks the colour. */
 export function runColor(nodeId: string, runId: string, blockId?: string) {

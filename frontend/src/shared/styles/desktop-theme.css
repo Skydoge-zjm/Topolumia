@@ -26,21 +26,6 @@
   background: var(--color-canvas);
 }
 
-:root[data-dark] :is(.topbar, .project-topbar) {
-  background: var(--color-paper);
-  border-color: var(--color-line-soft);
-}
-:root[data-dark] :is(.topbar, .project-topbar) :is(.brand-copy strong, .account-chip b, .account-chip small),
-:root[data-dark] :is(.topbar-account-trigger, .topbar .web-sidebar-toggle, .project-topbar > strong) {
-  color: var(--color-ink);
-}
-:root[data-dark] .app[data-settings] .topbar-account-trigger strong {
-  color: var(--color-ink);
-}
-:root[data-dark] .app[data-settings] .topbar-account-trigger :is(small, svg) {
-  color: var(--color-muted);
-}
-
 :root[data-dark] {
   color-scheme: dark;
   color: var(--color-ink);
@@ -60,8 +45,24 @@
   --color-mint-pale: #2b2c32;
   --color-alert: #ff9e95;
   --color-alert-soft: #3c2529;
+  --color-on-alert: #1d1e22;
   --color-warn: #f0c173;
   --color-warn-soft: #372e23;
+  --color-info: #a3c7ff;
+  --color-info-soft: #27384e;
+  --color-violet: #d0b9ff;
+  --color-violet-soft: #362e49;
+  --color-success-soft: #233d34;
+  --color-code: #303137;
+  --color-scroll-thumb: #51535c;
+  --color-scroll-hover: #737681;
+  --color-overlay: rgb(0 0 0 / 52%);
+  --color-entry: #15352e;
+  --syntax-keyword: #d9a9ef;
+  --syntax-string: #99deb6;
+  --syntax-number: #f2bd84;
+  --syntax-comment: #aeb7b6;
+  --syntax-title: #a5cdfa;
   --kind-paper: #e8bd70;
   --kind-experiment: #9abaff;
   --kind-note: #dea6da;
@@ -80,9 +81,19 @@
   --chart-6: #77d9de;
   --chart-7: #abd28c;
   --chart-8: #ec9dc2;
+  --chart-9: #69c3e0;
+  --chart-10: #f4ab7e;
+  --chart-11: #78d7c5;
+  --chart-12: #efabd8;
+  --chart-13: #ecc577;
+  --chart-14: #7fbcf4;
+  --chart-15: #b9a1ef;
+  --chart-16: #e0b582;
   --desktop-rail: #24252a;
   --desktop-hover: #37383f;
   --color-primary-action: #207251;
+  --color-primary-hover: #256b50;
+  --focus-ring: 0 0 0 3px rgb(121 217 181 / 32%);
   --shadow-float: 0 8px 24px rgb(0 0 0 / 32%);
 }
 
@@ -143,17 +154,6 @@
   border-color: var(--color-line);
   background: var(--color-warn-soft);
   color: var(--color-warn);
-}
-
-:root:is([data-desktop], [data-dark]) :is(.form-error, .topbar-account-item--danger) { color: var(--color-alert); }
-:root:is([data-desktop], [data-dark]) :is(input, textarea, select, .select-menu-trigger, .button:not(.primary)) {
-  border-color: var(--color-line);
-  background-color: var(--color-panel);
-  color: var(--color-ink);
-}
-
-:root:is([data-desktop], [data-dark]) :is(.composer-frame textarea, .session-search input, .transcript-search input, .composer-model-control .select-menu-trigger) {
-  background: transparent;
 }
 
 :root:is([data-desktop], [data-dark]) :is(.scrollbar-theme, .agent-page, .agent-page *) { scrollbar-color: var(--color-line) transparent; }

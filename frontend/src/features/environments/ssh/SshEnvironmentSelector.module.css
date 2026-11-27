@@ -165,11 +165,11 @@
   white-space: nowrap;
 }
 .status[data-status="connected"] {
-  color: var(--success, #347756);
+  color: var(--color-green2);
 }
 .status[data-status="error"],
 .error {
-  color: var(--danger, #a7453b);
+  color: var(--color-alert);
 }
 .status[data-status="verify_host"],
 .status[data-status="authentication"] {
