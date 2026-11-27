@@ -360,11 +360,11 @@
 }
 
 .desktopLogin .submit {
-  background: var(--desktop-accent);
+  background: var(--color-primary-action);
 }
 
 .desktopLogin .submit:hover {
-  background: color-mix(in srgb, var(--desktop-accent) 86%, black);
+  background: var(--color-primary-hover);
 }
 
 .desktopLogin .error {

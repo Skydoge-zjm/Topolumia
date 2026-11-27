@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron");
 
 if (process.isMainFrame) {
   contextBridge.exposeInMainWorld("topolumiaDesktop", {
-    selectDirectory: (directory) => ipcRenderer.invoke("desktop:select-directory", directory),
+    selectServiceDirectory: (directory) => ipcRenderer.invoke("desktop:select-service-directory", directory),
     hideWindow: () => ipcRenderer.send("desktop:hide-window"),
   });
 }

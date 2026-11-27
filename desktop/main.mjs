@@ -29,7 +29,7 @@ let service;
 let origin;
 let quitting = false;
 let allowQuit = false;
-let serviceReady = false;
+let localServiceOrigin;
 let lastUrl;
 const themeFile = path.join(app.getPath("userData"), "theme");
 const themes = [["system", "跟随系统"], ["light", "浅色"], ["dark", "深色"]];
@@ -143,7 +143,7 @@ async function reportServiceFailure(detail) {
 
 async function startService() {
   const previous = service;
-  serviceReady = false;
+  localServiceOrigin = undefined;
   origin = undefined;
   if (window && !window.isDestroyed()) window.destroy();
   try {
@@ -155,15 +155,15 @@ async function startService() {
       executable: node,
       stateDirectory,
       onExit: ({ stderr }) => {
-        if (!quitting && serviceReady) {
-          serviceReady = false;
+        if (!quitting && localServiceOrigin) {
+          localServiceOrigin = undefined;
           if (stderr) console.error(stderr);
           void reportServiceFailure("本机服务意外停止，请重试。");
         }
       },
     });
-    origin = await service.ready;
-    serviceReady = true;
+    localServiceOrigin = await service.ready;
+    origin = localServiceOrigin;
     showWindow();
   } catch (error) {
     if (!quitting) void reportServiceFailure(error.message);
@@ -231,8 +231,9 @@ else {
     ipcMain.on("desktop:hide-window", (event) => {
       if (isFromWorkbench(event)) window.close();
     });
-    ipcMain.handle("desktop:select-directory", async (event, selection) => {
+    ipcMain.handle("desktop:select-service-directory", async (event, selection) => {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
+      if (!localServiceOrigin || origin !== localServiceOrigin || quitting) return { action: "browse" };
       let defaultPath;
       if (typeof selection === "string" && selection.length <= 4096 && path.isAbsolute(selection))
         defaultPath = selection;
@@ -241,7 +242,8 @@ else {
         defaultPath,
         properties: ["openDirectory"],
       });
-      return result.canceled ? null : result.filePaths[0] ?? null;
+      const directory = result.filePaths[0];
+      return result.canceled || !directory ? { action: "cancelled" } : { action: "selected", directory };
     });
     installMenus();
     return startService();

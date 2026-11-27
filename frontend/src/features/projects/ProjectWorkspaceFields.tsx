@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { ProjectWorkspace } from "@domain/projects/workspace";
 import { api, projectId } from "@/shared/lib/api";
-import { desktop } from "@/shared/lib/desktop";
+import { selectWorkspaceDirectory } from "@/shared/platform/desktop";
 import { SelectMenu } from "@/shared/ui/SelectMenu";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
 import { ConnectionEditor } from "@/features/environments/ssh/ConnectionEditor";
@@ -64,7 +64,10 @@ export function ProjectWorkspaceFields({
   }>();
   const request = useRef<AbortController | null>(null),
     generation = useRef(0);
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => () => {
+    request.current?.abort();
+    generation.current++;
+  }, []);
   useEffect(() => {
     if (disabled) {
       request.current?.abort();
@@ -169,15 +172,17 @@ export function ProjectWorkspaceFields({
     void check(next);
   };
   const browse = async () => {
-    if (!desktop || value.kind !== "local") {
-      setBrowser(true);
-      return;
-    }
+    if (value.kind === "managed") return;
+    const serial = generation.current;
     try {
-      const selectedDirectory = await desktop.selectDirectory(value.localDirectory);
-      if (selectedDirectory) selectDirectory(selectedDirectory);
+      const selection = await selectWorkspaceDirectory(value.kind === "local" ? "service" : "ssh", directory);
+      if (serial !== generation.current) return;
+      if (selection.action === "selected") selectDirectory(selection.directory);
+      if (selection.action === "browse") setBrowser(true);
     } catch {
-      setValidation({ key, status: "error", message: en ? "Could not open the folder picker." : "无法打开目录选择窗口。" });
+      if (serial === generation.current) {
+        setValidation({ key, status: "error", message: en ? "Could not open the folder picker." : "无法打开目录选择窗口。" });
+      }
     }
   };
   const cancelConnection = async () => {

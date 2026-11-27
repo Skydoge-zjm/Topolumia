@@ -56,7 +56,7 @@ export function ProjectsPage() {
             </Link>
           )}
           {admin && (
-            <Link className={"button " + styles.createProject} to="/project-create">
+            <Link className={"button primary " + styles.createProject} to="/project-create">
               <Plus size={16} aria-hidden />
               {en ? "Create project" : "创建项目"}
             </Link>

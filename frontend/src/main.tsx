@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter } from "react-router-dom";
 import { App } from "./app/App";
-import { desktop } from "./shared/lib/desktop";
+import { desktop } from "./shared/platform/desktop";
 import "./app/app.css";
 import "./features/agents/motion/agent-motion.css";
 import "./features/agents/approvals/agent-approval.css";
@@ -12,7 +12,8 @@ import "./features/agents/agent-workbench.css";
 import "./shared/styles/typography.css";
 import "./features/research/ResearchWorkspace.css";
 import "./shared/styles/responsive.css";
-import "./app/desktop.css";
+import "./shared/styles/desktop-theme.css";
+import "./app/shells/desktop.css";
 
 if (desktop) document.documentElement.dataset.desktop = "";
 

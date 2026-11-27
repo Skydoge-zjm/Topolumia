@@ -47,6 +47,34 @@ test("project management pages use the outer shell without a workspace sidebar",
   await expect(page.locator(".project-rail")).toHaveCount(0);
 });
 
+test("the desktop shell browses directories through an external service", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "topolumiaDesktop", {
+      value: {
+        selectServiceDirectory: async () => ({ action: "browse" }),
+        hideWindow: () => {},
+      },
+    });
+  });
+  await page.goto(`${app.app.url}/#/projects`);
+  await login(page);
+  await expect(page.getByRole("button", { name: "隐藏到托盘" })).toBeVisible();
+  await page.getByRole("link", { name: "创建项目", exact: true }).click();
+  await page.getByRole("radio", { name: "本机已有目录", exact: true }).check();
+  await page.getByRole("textbox", { name: "本机目录", exact: true }).fill(app.root);
+  const listing = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.origin === app.app.url &&
+      url.pathname === "/api/project-workspaces/directories" &&
+      url.searchParams.get("kind") === "local" &&
+      url.searchParams.get("directory") === app.root;
+  });
+  await page.getByRole("button", { name: "浏览", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "选择目录", exact: true });
+  await expect(picker).toBeVisible();
+  await listing;
+});
+
 test("authenticated user reaches the React Agent workspace", async ({ page }) => {
   await page.goto(`${app.app.url}/#/agents`);
   await login(page);

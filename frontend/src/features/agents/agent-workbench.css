@@ -349,8 +349,8 @@
 .agent-workbench .composer-setting:last-child .composer-setting-menu .select-menu-popover { min-width: 116px; }
 .agent-workbench .composer-hint { color: var(--color-muted); font-size: 12px; }
 .agent-workbench .composer-send { width: 32px; height: 32px; border-radius: 10px; background: var(--color-line); color: #fff; transition: background 140ms ease, transform 140ms ease; }
-.agent-workbench .composer-send:not(:disabled) { background: var(--color-mint); box-shadow: 0 4px 12px -6px rgb(23 141 112 / 60%); }
-.agent-workbench .composer-send:not(:disabled):hover { background: #12826a; }
+.agent-workbench .composer-send:not(:disabled) { background: var(--color-primary-action, var(--color-mint)); box-shadow: var(--shadow-send, 0 4px 12px -6px rgb(23 141 112 / 60%)); }
+.agent-workbench .composer-send:not(:disabled):hover { background: var(--color-primary-hover, #12826a); }
 .agent-workbench .composer-send:not(:disabled):active { transform: scale(.96); }
 .agent-workbench .composer-queue { width: min(100%, var(--reading)); margin: 0 auto 7px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-mint-pale); }
 .agent-workbench .composer-recovery { max-width: var(--reading); border-radius: 10px; }

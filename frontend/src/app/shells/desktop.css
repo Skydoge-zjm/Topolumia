@@ -1,0 +1,105 @@
+:root[data-desktop] :is(.topbar, .project-topbar) {
+  min-height: 52px;
+  padding-inline: 16px;
+  gap: 12px;
+  background: var(--desktop-rail);
+  color: var(--color-ink);
+  border-color: var(--color-line-soft);
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) .brand {
+  min-width: 0;
+  color: var(--color-ink);
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) :is(.brand-copy strong, .account-chip, .account-chip b, .topbar-account-trigger, .topbar-account-trigger strong),
+:root[data-desktop] .project-topbar > strong {
+  color: var(--color-ink);
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) :is(small, svg, .select-menu-trigger) {
+  color: var(--color-muted);
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) :is(.select-menu-trigger, .button, .topbar-account-trigger) {
+  border-color: var(--color-line-soft);
+  background: transparent;
+  color: var(--color-ink);
+}
+
+:root[data-desktop] :is(.topbar, .project-topbar) :is(.select-menu-trigger, .button, .topbar-account-trigger):hover {
+  background: var(--desktop-hover);
+  border-color: var(--color-line);
+  color: var(--color-ink);
+}
+
+.desktop-project {
+  display: grid;
+  gap: 2px;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--color-line);
+  min-width: 0;
+}
+
+.desktop-project-name,
+.desktop-project-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.desktop-project-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.desktop-project-path {
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.desktop-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+:root[data-desktop] .topbar .desktop-tray-button,
+.desktop-tray-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted);
+}
+
+:root[data-desktop] .topbar .desktop-tray-button:hover,
+.desktop-tray-button:hover { background: var(--desktop-hover); }
+
+:root[data-desktop] .sidebar { background: var(--desktop-rail); }
+:root[data-desktop] .nav-item { min-height: 34px; }
+:root[data-desktop] .nav-item svg { color: var(--color-muted); }
+:root[data-desktop] .nav-item:hover { background: var(--desktop-hover); }
+:root[data-desktop] .nav-item.active { background: var(--desktop-hover); }
+:root[data-desktop] .nav-item.active::before { display: none; }
+.desktop-agent-nav { margin-bottom: 6px; }
+.desktop-settings-nav { margin-top: 16px; }
+
+:root[data-desktop] .agent-workspace-main {
+  height: 100%;
+  padding: 0;
+}
+
+@media (max-width: 760px) {
+  .desktop-status { display: none; }
+  :root[data-desktop] :is(.topbar, .project-topbar) { gap: 8px; }
+}

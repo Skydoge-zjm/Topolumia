@@ -152,15 +152,13 @@
   gap: 10px;
   flex-wrap: wrap;
 }
-.createProject {
-  border-color: #134D36;
-  background: #134D36;
-  color: #fff !important;
+.headerActions .createProject {
+  border-color: var(--color-primary-action, #134d36);
+  background: var(--color-primary-action, #134d36);
 }
-.createProject:hover {
-  border-color: #0F3C2A;
-  background: #0F3C2A;
-  color: #fff !important;
+.headerActions .createProject:hover {
+  border-color: var(--color-primary-hover, #0f3c2a);
+  background: var(--color-primary-hover, #0f3c2a);
 }
 .projectCell {
   min-width: 220px;

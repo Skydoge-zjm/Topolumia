@@ -8,9 +8,11 @@
 
 ## 网页与桌面外壳
 
-网页和桌面使用同一套 React 业务页面、查询缓存和会话事件合并逻辑，通过 HTTP 和 SSE 访问项目服务。桌面客户端通过 preload 标识运行环境，使用桌面导航、系统目录选择与灰阶亮暗主题。关闭窗口时保留页面实例和当前会话，恢复窗口时继续显示进度与审批。 [前端入口](../../../frontend/src/app/App.tsx) · [界面约定](../../../DESIGN.md#客户端外壳)
+前端入口按运行环境装配网页或桌面外壳。两个外壳各自组织导航、顶部操作与登录布局，共用登录表单、业务路由、项目上下文和会话事件合并。桌面主题向共用组件提供表面、控件和选中项颜色。关闭窗口时保留页面实例和当前会话，恢复窗口时继续显示进度与审批。 [网页外壳](../../../frontend/src/app/shells/WebShell.tsx) · [桌面外壳](../../../frontend/src/app/shells/DesktopShell.tsx) · [界面约定](../../../DESIGN.md#客户端外壳)
 
-Windows x64 版使用 Electron 和 NSIS 安装包。主进程启动随包提供的 Node.js 服务，服务通过回环 HTTP 提供工作台页面。渲染端的 preload 支持隐藏窗口与选择本机目录。主进程管理托盘、外观偏好和服务退出，后端保存科研数据与会话历史。 [桌面主进程](../../../desktop/main.mjs) · [打包入口](../../../scripts/desktop/windows.mjs) · [服务和运行器的启动与退出](agent-integration.md#服务和运行器的启动与退出)
+Windows x64 版使用 Electron 和 NSIS 安装包。主进程启动随包提供的 Node.js 服务，服务通过回环 HTTP 提供工作台页面。主进程管理托盘、外观偏好和服务退出，后端保存科研数据与会话历史。 [桌面主进程](../../../desktop/main.mjs) · [打包入口](../../../scripts/desktop/windows.mjs) · [服务和运行器的启动与退出](agent-integration.md#服务和运行器的启动与退出)
+
+项目目录表单通过平台接口选择目录。Electron 主进程核对请求来自工作台主窗口，且页面地址属于它实际启动的本机项目服务时，打开系统目录对话框。其他服务目录和 SSH 目录使用工作台内的目录浏览器。选中的路径统一交给项目服务验证。 [平台接口](../../../frontend/src/shared/platform/desktop.ts) · [项目工作区表单](../../../frontend/src/features/projects/ProjectWorkspaceFields.tsx)
 
 ## 页面加载
 
