@@ -11,11 +11,6 @@ on:
         type: choice
         default: ubuntu-latest
         options: [ubuntu-latest, windows-latest]
-      node:
-        description: Node.js
-        type: choice
-        default: '22'
-        options: ['22', '24']
       release:
         description: Verify source release and audit dependencies
         type: boolean
@@ -25,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.os || 'ubuntu-latest' }}-${{ inputs.node || '22' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.os || 'ubuntu-latest' }}
   cancel-in-progress: true
 
 jobs:
@@ -36,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: ${{ inputs.node || '22' }}
+          node-version-file: .node-version
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run docs:check

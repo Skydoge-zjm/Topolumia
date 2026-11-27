@@ -12,7 +12,7 @@
 
 ## 启动
 
-需要 **Node.js 22.13+（22 / 24 LTS）**、npm 和 Git。
+需要 **Node.js 26 LTS**、npm 和 Git。开发和 CI 使用[版本文件](.node-version)指定的 Node.js 版本。
 
 ```sh
 npm ci

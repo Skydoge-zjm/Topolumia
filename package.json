@@ -32,7 +32,7 @@
     "lint:backend": "eslint --config eslint.backend.config.js src --max-warnings=0"
   },
   "engines": {
-    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+    "node": "^26.0.0"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",

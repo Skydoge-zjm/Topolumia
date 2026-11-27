@@ -84,11 +84,11 @@ export class DockerAdapter {
       ["adapter-smoke", {
         id: "adapter-smoke",
         previewOnly: false,
-        image: "node:22-alpine",
+        image: "node:26-alpine",
         limits: { network: "none", cpus: 0.5, memory: "128m", pids: 64, gpus: null, timeoutMs: this.config.docker.runTimeoutMs },
         normalize: () => ({}),
         build: () => [
-          "node:22-alpine",
+          "node:26-alpine",
           "node",
           "-e",
           "console.log(JSON.stringify({adapter:'docker-local',status:'ok',runtime:process.version}))",

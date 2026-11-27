@@ -6,7 +6,7 @@ Topolumia 处于探索开发阶段，当前主要用于本机运行。无需先�
 
 ## 启动工作台
 
-准备 Node.js 22.13+（推荐 22 或 24 LTS）、npm 和 Git，然后执行：
+准备 Node.js 26 LTS、npm 和 Git。安装后执行以下命令。
 
 ```sh
 git clone https://github.com/Skydoge-zjm/Topolumia.git
