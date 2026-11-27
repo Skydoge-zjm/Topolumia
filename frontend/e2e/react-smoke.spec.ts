@@ -45,11 +45,10 @@ test("project management opens application preferences outside a project", async
   await application.getByRole("link", { name: "设置", exact: true }).click();
   const settings = page.getByRole("main").getByRole("navigation", { name: "设置", exact: true });
   await expect(settings.getByRole("link")).toHaveCount(1);
-  await page.getByRole("button", { name: "外观", exact: true }).click();
-  await page.getByRole("option", { name: "深色", exact: true }).click();
+  await page.getByText("深色", { exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-dark", "");
   await page.reload();
-  await expect(page.getByRole("button", { name: "外观", exact: true })).toHaveText("深色");
+  await expect(page.getByRole("radio", { name: "深色", exact: true })).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("data-dark", "");
   await application.getByRole("link", { name: "项目列表", exact: true }).click();
   await page.getByRole("link", { name: "项目协作" }).click();
@@ -176,10 +175,12 @@ for (const shell of ["web", "desktop"] as const) {
     await expect(preferences).toBeVisible();
     const sectionsBounds = (await sections.boundingBox())!;
     expect(sectionsBounds.x).toBeCloseTo(sidebarBounds.x + sidebarBounds.width);
-    expect((await preferences.boundingBox())!.x).toBeGreaterThan(sectionsBounds.x + sectionsBounds.width);
+    const contentBounds = (await preferences.boundingBox())!;
+    expect(contentBounds.x).toBeGreaterThan(sectionsBounds.x + sectionsBounds.width);
+    expect(contentBounds.width).toBeLessThanOrEqual(800);
     if (shell === "desktop") {
-      await preferences.getByRole("button", { name: "外观", exact: true }).click();
-      await page.getByRole("option", { name: "深色", exact: true }).click();
+      await preferences.getByText("深色", { exact: true }).click();
+      await expect(preferences.getByRole("radio", { name: "深色", exact: true })).toBeChecked();
       await expect(page.locator("html")).toHaveAttribute("data-dark", "");
     }
     for (const [name, path] of [
@@ -194,7 +195,11 @@ for (const shell of ["web", "desktop"] as const) {
       expect(new URL(page.url()).hash).toBe("#" + path);
       await expect(settings).toHaveAttribute("aria-current", "page");
       await expect(link).toHaveAttribute("aria-current", "page");
-      await expect(main.getByRole("heading", { name, level: 1, exact: true })).toHaveCSS("clip-path", "inset(50%)");
+      const heading = main.getByRole("heading", { name, level: 1, exact: true });
+      await expect(heading).toHaveCSS("clip-path", "inset(50%)");
+      const bounds = (await heading.locator("..").boundingBox())!;
+      expect(bounds.x).toBeCloseTo(contentBounds.x);
+      expect(bounds.width).toBeCloseTo(contentBounds.width);
     }
     await expect(main.getByRole("heading", { name: "实验记录采集" })).toBeVisible();
     await expect(main.getByRole("table", { name: "科研环境列表" })).toHaveCount(0);

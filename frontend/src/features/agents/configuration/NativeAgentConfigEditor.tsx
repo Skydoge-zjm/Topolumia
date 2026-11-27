@@ -1,9 +1,9 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
-import { ArrowUpRight, Check, Copy } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { api, projectId, ApiClientError } from "@/shared/lib/api";
-import { copyText } from "@/shared/lib/copyText";
+import { CopySettingsPath, SettingsPath } from "@/features/settings/SettingsPath";
 import { AutocompleteInput } from "@/shared/ui/AutocompleteInput";
 import { CommonAgentSettings } from "./CommonAgentSettings";
 import {
@@ -170,6 +170,7 @@ function NativeConfigForm({
 
   return (
     <form
+      className={styles.panel}
       onSubmit={async (event) => {
         event.preventDefault();
         if (!dirty || invalid || busy || disabled) return;
@@ -416,38 +417,12 @@ function NativeConfigForm({
 }
 
 function ConfigPath({ en, path }: { en: boolean; path: string }) {
-  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const feedback = {
-    idle: "",
-    copied: en ? "Copied" : "已复制",
-    failed: en ? "Copy failed" : "复制失败",
-  }[status];
   return (
     <div className={styles.settingRow}>
       <span>{en ? "Configuration path" : "配置文件路径"}</span>
       <div className={styles.pathControl}>
-        <code title={path}>{path}</code>
-        <button
-          type="button"
-          className="button"
-          aria-label={en ? "Copy configuration path" : "复制配置文件路径"}
-          onClick={() => {
-            void copyText(path).then(
-              () => setStatus("copied"),
-              () => setStatus("failed"),
-            );
-          }}
-        >
-          {status === "copied" ? (
-            <Check size={14} aria-hidden="true" />
-          ) : (
-            <Copy size={14} aria-hidden="true" />
-          )}
-          {feedback || (en ? "Copy" : "复制")}
-        </button>
-        <span className="visually-hidden" role="status">
-          {feedback}
-        </span>
+        <SettingsPath path={path} />
+        <CopySettingsPath path={path} label={en ? "Copy configuration path" : "复制配置文件路径"} en={en} />
       </div>
     </div>
   );
@@ -553,9 +528,10 @@ export function FormActions({
   saving?: boolean;
   reset: () => void;
 }) {
+  if (!dirty && !saving) return null;
   return (
     <footer className={styles.footer}>
-      {dirty && <span>{en ? "Unsaved changes" : "有未保存修改"}</span>}
+      <span>{en ? "Unsaved changes" : "有未保存修改"}</span>
       <button
         type="button"
         className="button"
@@ -566,7 +542,7 @@ export function FormActions({
       </button>
       <button
         type="submit"
-        className={dirty ? "button primary" : "button"}
+        className="button primary"
         disabled={disabled || !dirty || invalid}
       >
         {saving

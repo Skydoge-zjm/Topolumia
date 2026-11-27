@@ -10,10 +10,8 @@ import {
   Boxes,
   ChevronDown,
   Cpu,
-  FolderTree,
   Plug,
   RefreshCw,
-  Server,
   Wrench,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,6 +25,8 @@ import styles from "./ToolsTable.module.css";
 import { EnvironmentTree } from "@/features/environments/catalog/tree/EnvironmentTree";
 import { SshEnvironmentSelector } from "@/features/environments/ssh/SshEnvironmentSelector";
 import { RecordCollectorsPanel } from "./RecordCollectorsPanel";
+import { useRecordCollectors } from "./recordCollectorQueries";
+import { SettingsGroup, SettingsHeader, SettingsStatus } from "@/features/settings/SettingsPrimitives";
 import {
   environmentHeaders,
   sshOverviewKey,
@@ -52,6 +52,8 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
   const preferredHost = workspace?.kind === "ssh" && workspace.ownerId === context.data?.actor?.id ? workspace.connectionId ?? "" : "";
   const sshId = view.project === currentProject ? view.id ?? preferredHost : preferredHost;
   const key = ["tools-environment", currentProject, sshId || "local"];
+  const collectors = useRecordCollectors(sshId, collecting && Boolean(context.data?.project));
+  const adapters = collectors.data?.adapters;
   const headers = environmentHeaders(currentProject, sshId);
   const inventory = useQuery({
     queryKey: key,
@@ -200,11 +202,6 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
         { name: en ? "Host tools" : "主机工具", ids: ["git", "docker", "uv", "cuda"], icon: Wrench },
         { name: en ? "Topolumia service runtime" : "Topolumia 服务运行时", ids: ["node"], icon: Boxes },
       ];
-  const hostLabel = sshId
-    ? (ssh.data?.connections.find((item) => item.id === sshId)?.name ??
-      (en ? "Remote host" : "远程主机"))
-    : inventory.data?.locationName ?? (en ? "Project service host" : "项目服务主机");
-
   const openDetails = (item: ToolItem, trigger: HTMLElement | null) => {
     returnFocus.current = trigger;
     configure.reset();
@@ -221,43 +218,20 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
       data-setup-page
     >
       <h1 className="visually-hidden">{collecting ? (en ? "Data sources" : "数据接入") : (en ? "Research environment" : "科研环境")}</h1>
-      {!collecting && inventory.data && (
-        <header className={styles.header}>
-          <div className={styles.statusStrip}>
-            <span className={styles.stripItem}>
-              <Server size={13} aria-hidden="true" />
-              {hostLabel}
-            </span>
-            <span className={styles.stripItem} title={inventory.data.project.directory}>
-              <FolderTree size={13} aria-hidden="true" />
-              <code>{inventory.data.project.directory}</code>
-            </span>
-            <span
-              className={styles.stripItem}
-              data-state={
-                allTools.missing
-                  ? "attention"
-                  : allTools.ready < allTools.total
-                    ? "idle"
-                    : "ready"
-              }
-            >
-              <span className={styles.stripDot} aria-hidden="true" />
-              {en
-                ? `${allTools.ready}/${allTools.total} tools ready`
-                : `工具可用 ${allTools.ready}/${allTools.total}`}
-            </span>
-          </div>
-          {!sshId && <button
+      <SettingsHeader action={!collecting && !sshId && (
+          <button
             className="button"
-            disabled={busy || !canInspect}
+            disabled={busy || !canInspect || !inventory.data}
             onClick={() => check.mutate(null)}
           >
             <RefreshCw size={14} className={busy ? styles.spinning : undefined} />
             {en ? "Re-check tools" : "重新检查工具"}
-          </button>}
-        </header>
-      )}
+          </button>
+      )}>
+        {collecting
+          ? (en ? "Manage automatic collection and external record sources." : "配置自动采集和外部实验记录来源。")
+          : (en ? "Choose the environment used for this project’s research." : "选择项目使用的科研环境，检查主机工具。")}
+      </SettingsHeader>
       <SshEnvironmentSelector
         overview={ssh.data}
         error={ssh.error}
@@ -267,6 +241,18 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
         canManage={canManage}
         selectedId={sshId}
         collecting={collecting}
+        summary={collecting ? adapters && (
+          <>
+            <span>{en ? "Enabled" : "已启用"} {adapters.filter((adapter) => adapter.sources.some((source) => source.enabled)).length}/{adapters.length}</span>
+            {inventory.data?.project.directory && (
+              <span title={inventory.data.project.directory}>{en ? "Default: project directory" : "默认采集项目目录"}</span>
+            )}
+          </>
+        ) : inventory.data && (
+          <SettingsStatus tone={allTools.missing ? "warning" : allTools.total > 0 && allTools.ready === allTools.total ? "ready" : "idle"}>
+            {en ? `${allTools.ready}/${allTools.total} tools ready` : `工具可用 ${allTools.ready}/${allTools.total}`}
+          </SettingsStatus>
+        )}
         managesMainDirectory={workspace?.kind === "ssh" && workspace.ownerId === actor && workspace.connectionId === sshId}
         onSelect={(id) => {
           setSelectedId(null);
@@ -280,7 +266,7 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
           });
         }}
       />
-      {collecting && <RecordCollectorsPanel en={en} sshId={sshId} canManage={canManage && workspace?.kind !== "unassigned"} online={Boolean(online)} />}
+      {collecting && <RecordCollectorsPanel key={sshId} en={en} sshId={sshId} canManage={canManage && workspace?.kind !== "unassigned"} online={Boolean(online)} query={collectors} />}
       {inventory.isPending && !inventory.data && <LoadingSkeleton layout="rows" label={en ? "Loading tool status…" : "正在读取工具状态…"} />}
       {inventory.error && (
         <div className={base.error} role="alert">
@@ -321,14 +307,8 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
               });
             }}
           />}
-          <section
-            className={styles.toolSection}
-            aria-label={en ? "Tool health" : "工具状态"}
-          >
-            <div className={styles.toolSectionHeading}>
-              <h2>{collecting ? (en ? "Connections" : "服务连接") : (en ? "Tools" : "工具")}</h2>
-            </div>
-            <div className={styles.toolGroups}>
+          <SettingsGroup title={collecting ? (en ? "Connections" : "服务连接") : (en ? "Tools" : "工具")}>
+            <div>
               {groups.map((group) => {
                 const health = readiness(group.ids),
                   Icon = group.icon;
@@ -336,13 +316,6 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
                   <details
                     key={group.name}
                     className={styles.toolGroup}
-                    data-state={
-                      health.missing
-                        ? "attention"
-                        : health.ready < health.total
-                          ? "idle"
-                          : "ready"
-                    }
                   >
                     <summary>
                       <span className={styles.groupIcon}>
@@ -350,8 +323,9 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
                       </span>
                       <span className={styles.groupTitle}>{group.name}</span>
                       <span className={styles.groupHealth}>
-                        <b>{health.ready}</b>/
-                        {health.total}
+                        <SettingsStatus tone={health.missing ? "warning" : health.total > 0 && health.ready === health.total ? "ready" : "idle"}>
+                          {health.ready}/{health.total}
+                        </SettingsStatus>
                       </span>
                       <ChevronDown
                         size={15}
@@ -385,7 +359,7 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
                 );
               })}
             </div>
-          </section>
+          </SettingsGroup>
         </>
       )}
       <ToolDetailsDrawer

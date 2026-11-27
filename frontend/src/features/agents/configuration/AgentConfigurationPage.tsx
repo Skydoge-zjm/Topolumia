@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
-import { Circle, CircleAlert, CircleCheck, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { api, projectId } from "@/shared/lib/api";
 import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
@@ -10,6 +10,7 @@ import { AutocompleteInput } from "@/shared/ui/AutocompleteInput";
 import { useEditorActivity } from "./useEditorActivity";
 import { AgentExecutionLocation } from "../AgentExecutionLocation";
 import { CuratorModelSettings } from "./CuratorModelSettings";
+import { SettingsGroup, SettingsHeader, SettingsRow, SettingsStatus } from "@/features/settings/SettingsPrimitives";
 import {
   FormActions,
   NativeAgentConfigEditor,
@@ -73,18 +74,7 @@ function Status({
   children: React.ReactNode;
   state: CheckState["status"];
 }) {
-  const Icon =
-    state === "ready"
-      ? CircleCheck
-      : state === "unavailable"
-        ? CircleAlert
-        : Circle;
-  return (
-    <span className={styles[state]}>
-      <Icon size={14} aria-hidden="true" />
-      {children}
-    </span>
-  );
+  return <SettingsStatus tone={state === "unavailable" ? "warning" : state === "ready" ? "ready" : "idle"}>{children}</SettingsStatus>;
 }
 
 function RuntimeStatus({
@@ -105,9 +95,9 @@ function RuntimeStatus({
   const authenticated =
     agent.authStatus === "ready" || agent.authStatus === "not-required";
   return (
-    <div className={styles.statusSection}>
+    <SettingsGroup title={en ? "Runtime status" : "运行时状态"} action={action}>
+      <div className={styles.statusSection}>
       <div className={styles.statusRow}>
-        <strong>{en ? "Runtime status" : "运行时状态"}</strong>
         <div className={styles.statusItems}>
           <Status state={installation}>
             {agent.installed == null
@@ -135,11 +125,10 @@ function RuntimeStatus({
                   ? localeText(en, "需要登录", "Sign-in required")
                   : localeText(en, "认证待检", "Authentication pending")}
           </Status>
-          <time dateTime={agent.checkedAt ?? undefined}>
+          {agent.checkedAt && <time dateTime={agent.checkedAt}>
             {checkTime(agent.checkedAt, en)}
-          </time>
+          </time>}
         </div>
-        {action}
       </div>
       {agent.status !== "unchecked" && (agent.detail || agent.recovery) && (
         <div className={styles.diagnostics}>
@@ -147,7 +136,8 @@ function RuntimeStatus({
           {agent.recovery && <p>{agent.recovery}</p>}
         </div>
       )}
-    </div>
+      </div>
+    </SettingsGroup>
   );
 }
 
@@ -277,7 +267,8 @@ export function AgentConfigurationPage() {
       translate="no"
     >
       <h1 className="visually-hidden">{en ? "Agent configuration" : "Agent 配置"}</h1>
-      <AgentExecutionLocation en={en} />
+      <SettingsHeader>{en ? "Project defaults apply to new or restarted sessions." : "项目配置在新建或重启会话时生效。"}</SettingsHeader>
+      <AgentExecutionLocation en={en} settings />
       {inventory.isPending && (
         <LoadingSkeleton
           layout="configuration"
@@ -317,7 +308,6 @@ export function AgentConfigurationPage() {
       )}
       {inventory.data && (
         <Tabs.Root
-          className={styles.panel}
           value={agent?.id ?? ""}
           onValueChange={chooseAgent}
           activationMode="manual"
@@ -340,9 +330,8 @@ export function AgentConfigurationPage() {
                       className={styles.engine}
                       disabled={allBusy && item.id !== agent.id}
                     >
-                      <span className={styles.engineDot} aria-hidden="true" />
                       {legacy
-                        ? item.label.replace(/s*[（(][^）)]*[）)]$/, "")
+                        ? item.label.replace(/\s*[（(][^）)]*[）)]$/, "")
                         : item.label}
                       {legacy && <small>{en ? "Legacy" : "旧版"}</small>}
                       {item.isDefault && (
@@ -429,9 +418,16 @@ export function AgentConfigurationPage() {
         </Tabs.Root>
       )}
       {integration && (
-        <section className={styles.mcp} aria-labelledby="agent-research-mcp">
-          <h2 id="agent-research-mcp">{en ? "Research MCP" : "科研 MCP"}</h2>
-          <div className={styles.panel}>
+        <SettingsGroup
+          title={en ? "Research MCP" : "科研 MCP"}
+          action={canManage && (
+            <button type="button" className="button" disabled={allBusy} onClick={() => startCheck({ integration: true })}>
+              {check.isPending && check.variables?.integration
+                ? localeText(en, "检查中…", "Checking…")
+                : localeText(en, "检查科研接口", "Check integration")}
+            </button>
+          )}
+        >
             <div className={styles.statusSection}>
               <div className={styles.statusRow}>
                 <strong>{en ? "Interface status" : "接口状态"}</strong>
@@ -449,18 +445,6 @@ export function AgentConfigurationPage() {
                     </time>
                   )}
                 </div>
-                {canManage && (
-                  <button
-                    type="button"
-                    className="button"
-                    disabled={allBusy}
-                    onClick={() => startCheck({ integration: true })}
-                  >
-                    {check.isPending && check.variables?.integration
-                      ? localeText(en, "检查中…", "Checking…")
-                      : localeText(en, "检查科研接口", "Check integration")}
-                  </button>
-                )}
               </div>
               {integration.status !== "unchecked" &&
                 (integration.detail || integration.recovery) && (
@@ -470,20 +454,13 @@ export function AgentConfigurationPage() {
                   </div>
                 )}
             </div>
-            <div className={styles.settingRow}>
-              <span>{en ? "Connection" : "连接模式"}</span>
-              <span>
-                {en ? "Local MCP · project context" : "本地 MCP · 项目上下文"}
-              </span>
-            </div>
+            <SettingsRow title={en ? "Connection" : "连接模式"}>
+              {en ? "Local MCP · project context" : "本地 MCP · 项目上下文"}
+            </SettingsRow>
             {engines.length > 0 && (
-              <div className={styles.settingRow}>
-                <span>{en ? "Agent integration" : "关联引擎"}</span>
-                <span>{engines.join(" / ")}</span>
-              </div>
+              <SettingsRow title={en ? "Agent integration" : "关联引擎"}>{engines.join(" / ")}</SettingsRow>
             )}
-          </div>
-        </section>
+        </SettingsGroup>
       )}
       {inventory.data && <CuratorModelSettings en={en} canManage={canManage} />}
     </section>
@@ -512,6 +489,7 @@ function ProfileForm({
   useEditorActivity(dirty, false, onActivity);
   return (
     <form
+      className={styles.panel}
       onSubmit={(event) => {
         event.preventDefault();
         if (dirty && !disabled && draft.trim()) onSave(draft.trim());

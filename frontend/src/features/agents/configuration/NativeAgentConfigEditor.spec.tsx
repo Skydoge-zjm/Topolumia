@@ -97,7 +97,7 @@ it.each(["codex", "claude", "opencode"])(
     const f = fixture(provider);
     const editor = await openSource(f.user);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "保存配置" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "保存配置" })).not.toBeInTheDocument();
     const content =
       provider === "codex"
         ? '# preserved comment\nmodel = "gpt-6-luna"\n[future_config]\nvalue = "example"\n'
@@ -234,7 +234,7 @@ it("edits a schema field across modes and resets the shared draft", async () => 
   expect(parseConfig("codex", editor.value).features).toEqual({
     enabled: true,
   });
-  expect(screen.getByRole("button", { name: "保存配置" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "保存配置" })).not.toBeInTheDocument();
 });
 
 it("can unset the native model or enter a new explicit model", async () => {

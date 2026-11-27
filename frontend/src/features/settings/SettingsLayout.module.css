@@ -5,7 +5,7 @@
 
 .layout {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: var(--settings-category-width, 200px) minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }
@@ -16,8 +16,8 @@
   gap: 16px;
   min-height: 0;
   padding: 24px 10px 12px;
-  border-inline-end: 1px solid var(--color-line);
-  background: var(--color-paper);
+  border-inline-end: 1px solid var(--settings-border, var(--color-line));
+  background: var(--settings-navigation, var(--color-paper));
   overflow: auto;
 }
 
@@ -28,6 +28,10 @@
 }
 
 .groupLabel {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   margin: 0 10px 4px;
   overflow: hidden;
   color: var(--color-muted);
@@ -36,6 +40,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.groupLabel > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.group + .group { margin-top: 4px; }
 
 .sections a {
   display: flex;
@@ -71,29 +77,13 @@
   min-width: 0;
   overflow: auto;
   scrollbar-gutter: stable both-edges;
-  padding: 24px 24px 28px;
+  padding: 24px 24px 32px;
+  background: var(--settings-canvas, var(--color-canvas));
 }
 
 .content {
-  width: min(100%, calc(60% + 310px));
+  width: min(100%, 800px);
   margin-inline: auto;
-}
-
-.preferences {
-  max-width: 620px;
-}
-
-.preferenceRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--color-line-soft);
-}
-
-.preferenceRow > :global(.select-menu) {
-  width: min(55%, 220px);
 }
 
 @media (max-width: 760px) {
@@ -118,6 +108,7 @@
     align-items: center;
   }
   .groupLabel { display: none; }
+  .group + .group { margin-top: 0; }
 
   .pane {
     overflow: visible;

@@ -34,6 +34,12 @@
 :root[data-dark] :is(.topbar-account-trigger, .topbar .web-sidebar-toggle, .project-topbar > strong) {
   color: var(--color-ink);
 }
+:root[data-dark] .app[data-settings] .topbar-account-trigger strong {
+  color: var(--color-ink);
+}
+:root[data-dark] .app[data-settings] .topbar-account-trigger :is(small, svg) {
+  color: var(--color-muted);
+}
 
 :root[data-dark] {
   color-scheme: dark;

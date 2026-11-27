@@ -136,7 +136,7 @@ export function ProjectFrame({ context, onSignOut, children }: FrameProps) {
 export function ProjectAreaFrame({ header, children }: PropsWithChildren<{ header: ReactNode }>) {
   const settings = useLocation().pathname === settingsPaths.appearance;
   return (
-    <div className="app project-shell">
+    <div className="app project-shell" data-settings={settings ? "" : undefined}>
       {header}
       <div className="shell">
         <WorkspaceSidebar applicationOnly />
@@ -154,10 +154,12 @@ export function WorkspaceFrame({
   header: ReactNode;
   context?: CollaborationContext;
 }>) {
-  const isAgentPage = useLocation().pathname === "/agents";
+  const { pathname } = useLocation();
+  const isAgentPage = pathname === "/agents";
+  const settings = pathname === settingsPaths.appearance || pathname.startsWith(settingsPaths.appearance + "/");
   const sidebarHidden = useUiStore((state) => state.sidebarCollapsed || (isAgentPage && state.agentFocus));
   return (
-    <div className="app">
+    <div className="app" data-settings={settings ? "" : undefined}>
       {header}
       <div className={sidebarHidden ? "shell is-collapsed" : "shell"}>
         <WorkspaceSidebar context={context} />

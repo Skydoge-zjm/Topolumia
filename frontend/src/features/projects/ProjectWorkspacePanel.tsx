@@ -1,10 +1,13 @@
-import { useState } from "react";
+import { useState, type PropsWithChildren } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, projectId } from "@/shared/lib/api";
 import type { CollaborationContext } from "@/shared/types/api";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
 import { settingsPaths } from "@/features/settings/settingsPaths";
+import { SettingsGroup, SettingsRow } from "@/features/settings/SettingsPrimitives";
+import { CopySettingsPath, SettingsPath } from "@/features/settings/SettingsPath";
+import settingsStyles from "@/features/settings/SettingsPrimitives.module.css";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import { ProjectWorkspaceFields } from "./ProjectWorkspaceFields";
 import {
@@ -17,10 +20,11 @@ import styles from "./ProjectWorkspace.module.css";
 export function ProjectWorkspacePanel({
   en,
   editable = false,
-}: {
+  children,
+}: PropsWithChildren<{
   en: boolean;
   editable?: boolean;
-}) {
+}>) {
   const currentProject = projectId(),
     client = useQueryClient(),
     [params] = useSearchParams();
@@ -50,54 +54,49 @@ export function ProjectWorkspacePanel({
   if (!query.data || !workspace) {
     return editable ? <LoadingSkeleton layout="rows" label={en ? "Loading workspace…" : "正在读取工作区…"} /> : null;
   }
+  const { localHost, dataDirectory } = query.data;
+  const unassigned = workspace.kind === "unassigned";
+  const host = workspace.kind === "ssh" ? workspace.hostLabel : localHost;
+  const workspaceLabel = en ? "Working directory" : "工作目录";
+  const unlinkedLabel = en ? "Not linked" : "尚未关联";
+  const linkLabel = en ? "Link directory" : "关联工作目录";
+  if (!editable) return (
+    <section className={styles.summary} aria-label={en ? "Project working directory" : "项目工作目录"}>
+      <strong>{workspaceLabel}</strong>
+      <span>{unassigned ? unlinkedLabel : host}</span>
+      {workspace.directory && <code>{workspace.directory}</code>}
+      {admin && (
+        <Link className="button" to={settingsPaths.workspace + "?workspace=edit"}>
+          {unassigned ? linkLabel : en ? "Manage directory" : "管理工作目录"}
+        </Link>
+      )}
+    </section>
+  );
+
   return (
     <>
-      <section
-        className={styles.summary}
-        aria-label={en ? "Project working directory" : "项目工作目录"}
-      >
-        <strong>{en ? "Working directory" : "工作目录"}</strong>
-        <span>
-          {workspace.kind === "unassigned"
-            ? en
-              ? "Not linked"
-              : "尚未关联"
-            : workspace.kind === "ssh"
-              ? workspace.hostLabel
-              : (query.data?.localHost ?? (en ? "Local computer" : "本机"))}
-        </span>
-        {workspace.directory && <code>{workspace.directory}</code>}
-        {admin &&
-          (editable ? (
-            <button className="button" onClick={() => setOpen(true)}>
-              {workspace.kind === "unassigned"
-                ? en
-                  ? "Link directory"
-                  : "关联工作目录"
-                : en
-                  ? "Change directory"
-                  : "更改目录"}
-            </button>
-          ) : (
-            <Link className="button" to={settingsPaths.workspace + "?workspace=edit"}>
-              {workspace.kind === "unassigned"
-                ? en
-                  ? "Link directory"
-                  : "关联工作目录"
-                : en
-                  ? "Manage directory"
-                  : "管理工作目录"}
-            </Link>
-          ))}
-      </section>
-      {editable && (
-        <section className={styles.storage} aria-label={en ? "Project data location" : "项目数据位置"}>
-          <strong>{en ? "Project data" : "项目数据"}</strong>
-          <span>{query.data.localHost}</span>
-          {admin && <code>{query.data.dataDirectory}</code>}
-        </section>
-      )}
-      {editable && open && admin && (
+      <SettingsGroup title={en ? "Project" : "项目"}>
+        <SettingsRow
+          regionLabel={en ? "Project working directory" : "项目工作目录"}
+          title={<>{workspaceLabel}{!unassigned && host && <span className={settingsStyles.host} translate="no">{host}</span>}</>}
+          detail={workspace.directory ? <SettingsPath path={workspace.directory} /> : unlinkedLabel}
+        >
+          {workspace.directory && <CopySettingsPath key={workspace.directory} path={workspace.directory} label={en ? "Copy working directory" : "复制工作目录"} en={en} />}
+          {admin && <button className="button" onClick={() => setOpen(true)}>{unassigned ? linkLabel : en ? "Change directory" : "更改目录"}</button>}
+        </SettingsRow>
+        <SettingsRow
+          regionLabel={en ? "Project data location" : "项目数据位置"}
+          title={<>{en ? "Project data" : "项目数据"} <span className={settingsStyles.host} translate="no">{localHost}</span></>}
+          detail={<>
+            {admin && <SettingsPath path={dataDirectory} />}
+            {en ? "Research database, assets and session history managed by the service." : "服务托管的科研库、资产与会话历史。"}
+          </>}
+        >
+          {admin && <CopySettingsPath path={dataDirectory} label={en ? "Copy project data directory" : "复制项目数据目录"} en={en} />}
+        </SettingsRow>
+        {children}
+      </SettingsGroup>
+      {open && admin && (
         <WorkspaceEditor
           key={workspace.revision}
           view={query.data}

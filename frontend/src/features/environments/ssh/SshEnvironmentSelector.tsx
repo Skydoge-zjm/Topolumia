@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -6,6 +6,7 @@ import { Monitor, Plus, Server, X } from "lucide-react";
 import { api } from "@/shared/lib/api";
 import { SelectMenu } from "../../../shared/ui/SelectMenu";
 import { settingsPaths } from "@/features/settings/settingsPaths";
+import { SettingsContext, SettingsStatus } from "@/features/settings/SettingsPrimitives";
 
 import {
   sshOverviewKey,
@@ -29,6 +30,7 @@ export function SshEnvironmentSelector({
   onRefresh,
   error,
   collecting = false,
+  summary,
   managesMainDirectory = false,
 }: {
   overview?: SshOverview;
@@ -41,6 +43,7 @@ export function SshEnvironmentSelector({
   onRefresh: () => void;
   error?: Error | null;
   collecting?: boolean;
+  summary?: ReactNode;
   managesMainDirectory?: boolean;
 }) {
   const [open, setOpen] = useState(false),
@@ -86,9 +89,27 @@ export function SshEnvironmentSelector({
     editing = profiles.find((p) => p.id === editor),
     configuring = profiles.find((p) => p.id === directory);
   const locationLabel = collecting ? (en ? "Collection host" : "采集主机") : (en ? "Viewing location" : "查看位置");
+  const currentHost = current?.kind === "local" ? (en ? "Local" : "本机") : current?.hostLabel;
+  const currentName = current?.name === "unselected" ? (en ? "Select Python environment" : "待选择 Python 环境")
+    : ["default", "custom"].includes(current?.name ?? "") ? "Python" : current?.name;
+  const currentSource = current?.source === "conda" ? "Conda" : current?.source === "venv" ? "venv" : "";
   return (
     <>
-      <div className={styles.bar}>
+      <SettingsContext summary={
+        <>
+          {current && !collecting && (
+            <span className={styles.current}>
+              <span>{en ? "Current" : "当前"} · <strong>{[currentHost, currentSource, currentName].filter(Boolean).join(" / ")}</strong></span>
+              {current.kind === "ssh" && (!current.connected || current.needsReview) && (
+                <SettingsStatus tone="warning">
+                  {current.needsReview ? (en ? "Needs verification" : "待重新验证") : (en ? "Offline" : "离线")}
+                </SettingsStatus>
+              )}
+            </span>
+          )}
+          {summary}
+        </>
+      }>
         <div className={styles.view}>
           <Monitor size={16} aria-hidden />
           <span className={styles.viewLabel}>
@@ -112,42 +133,7 @@ export function SshEnvironmentSelector({
             {en ? "Manage SSH" : "SSH管理"}
           </button>
         </div>
-        {current && !collecting && (
-          <div className={styles.current}>
-            <span>{en ? "Project current environment" : "项目当前环境"}</span>
-            <strong>
-              {current.kind === "local"
-                ? en
-                  ? "Local"
-                  : "本机"
-                : current.hostLabel}{" "}
-              /{" "}
-              {current.source === "conda"
-                ? "Conda / "
-                : current.source === "venv"
-                  ? "venv / "
-                  : ""}
-              {current.name === "unselected" ? en ? "Select Python environment" : "待选择 Python 环境" : ["default", "custom"].includes(current.name)
-                ? en
-                  ? "Python"
-                  : "Python"
-                : current.name}
-            </strong>
-            {current.kind === "ssh" &&
-              (!current.connected || current.needsReview) && (
-                <small>
-                  {current.needsReview
-                    ? en
-                      ? "Needs verification"
-                      : "待重新验证"
-                    : en
-                      ? "Offline"
-                      : "离线"}
-                </small>
-              )}
-          </div>
-        )}
-      </div>
+      </SettingsContext>
       {error && (
         <div className={styles.error} role="alert">
           {error.message}

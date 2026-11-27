@@ -19,7 +19,10 @@ export function SettingsLayout({ projectName }: { projectName?: string }) {
         </div>
         {projectName && (
           <div className={styles.group}>
-            <span className={styles.groupLabel} title={projectName} translate="no">{projectName}</span>
+            <span className={styles.groupLabel} title={projectName} translate="no">
+              <Folder size={13} aria-hidden />
+              <span>{projectName}</span>
+            </span>
             <NavLink to={settingsPaths.workspace}>
               <Folder size={16} aria-hidden />
               {en ? "Workspace" : "工作区"}

@@ -1,7 +1,5 @@
-import { Check, Circle, LoaderCircle } from "lucide-react";
-
 import { type SshConnection } from "@/features/environments/ssh/ssh";
-import styles from "./SshEnvironmentSelector.module.css";
+import { SettingsStatus } from "@/features/settings/SettingsPrimitives";
 import { working, statusLabel } from "./presentation";
 
 export function Status({
@@ -12,15 +10,8 @@ export function Status({
   en: boolean;
 }) {
   return (
-    <span className={styles.status} data-status={profile.status}>
-      {working(profile) ? (
-        <LoaderCircle size={12} className={styles.spin} aria-hidden />
-      ) : profile.status === "connected" ? (
-        <Check size={12} aria-hidden />
-      ) : (
-        <Circle size={9} aria-hidden />
-      )}
+    <SettingsStatus tone={working(profile) ? "progress" : profile.status === "connected" ? "ready" : profile.error ? "error" : "idle"}>
       {statusLabel(profile, en)}
-    </span>
+    </SettingsStatus>
   );
 }

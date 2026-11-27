@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { ChevronDown, ChevronRight, LoaderCircle } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { SettingsStatus } from "@/features/settings/SettingsPrimitives";
 
 import {
   componentStatus,
@@ -22,6 +23,10 @@ export function ComponentRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const name = componentLabel(component.id);
+  const status = component.status;
+  const tone = status === "ready" || status === "installed" ? "ready"
+    : status === "error" || status === "timeout" || status === "unavailable" ? "error"
+    : status === "pending" || status === "checking" ? "progress" : "idle";
   return (
     <>
       <tr className={styles.componentRow}>
@@ -37,15 +42,7 @@ export function ComponentRow({
         </th>
         <td className={styles.version}>{component.version ?? "—"}</td>
         <td>
-          <span
-            className={styles.componentStatus}
-            data-status={component.status}
-          >
-            {["pending", "checking"].includes(component.status) && (
-              <LoaderCircle size={12} className={styles.spinning} />
-            )}
-            {componentStatus(component.status, en)}
-          </span>
+          <SettingsStatus tone={tone}>{componentStatus(status, en)}</SettingsStatus>
           {component.gpuAvailable !== undefined &&
             component.status === "ready" && (
               <small className={styles.secondary}>

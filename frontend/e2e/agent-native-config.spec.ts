@@ -73,7 +73,8 @@ for (const [provider, label] of [
       const wide = await settings.boundingBox();
       const main = (await page.getByRole("main").boundingBox())!;
       const navigation = (await page.getByRole("navigation", { name: "设置", exact: true }).boundingBox())!;
-      expect(wide!.width).toBeGreaterThan(desktop!.width + 250);
+      expect(wide!.width).toBeGreaterThanOrEqual(desktop!.width);
+      expect(wide!.width).toBe(800);
       const leftGap = wide!.x - navigation.x - navigation.width;
       const rightGap = main.x + main.width - wide!.x - wide!.width;
       expect(leftGap).toBeGreaterThan(32);
@@ -183,29 +184,21 @@ test("common model edits update native files and Agent settings stay out of work
   const configPath = settings.locator('code[title$="settings.json"]');
   const copy = settings.getByRole("button", { name: "复制配置文件路径" });
   await expect(configPath).toHaveCSS("white-space", "nowrap");
-  await expect(configPath).toHaveCSS("text-overflow", "ellipsis");
+  await expect(configPath.locator("span").first()).toHaveCSS("text-overflow", "ellipsis");
   await expect(copy).toBeVisible();
   const pathBounds = await configPath.boundingBox();
-  expect(pathBounds!.width).toBeGreaterThan(400);
+  expect(pathBounds!.width).toBeGreaterThan(200);
   const save = settings.getByRole("button", { name: "保存配置", exact: true });
-  await expect(save).toBeDisabled();
-  await expect(settings.locator("form > footer")).toHaveCSS(
-    "background-color",
-    "rgb(250, 251, 251)",
-  );
-  await expect(settings.getByRole("tablist", { name: "Agent 引擎" }).locator("..")).toHaveCSS(
-    "background-color",
-    "rgb(247, 250, 248)",
-  );
+  await expect(save).toHaveCount(0);
   await settings.getByRole("radio", { name: "指定模型" }).check();
   await settings
     .getByRole("combobox", { name: "默认模型", exact: true })
     .fill("inline-model");
   await expect(save).toBeEnabled();
-  await expect(save).toHaveCSS("background-color", "rgb(19, 77, 54)");
-  await expect(save).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(settings.getByText("有未保存修改", { exact: true })).toBeVisible();
   await save.click();
   await expect(settings.getByText(/原生配置已保存/)).toBeVisible();
+  await expect(save).toHaveCount(0);
   const saved = await (
     await page.request.get(
       app.url + "/api/agent-configuration/profiles/claude/native-config",
