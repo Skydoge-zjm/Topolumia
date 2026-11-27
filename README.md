@@ -14,7 +14,7 @@
 
 ### Windows 桌面版
 
-在 Windows x64 运行 Topolumia 安装包，安装后从开始菜单或桌面打开。首次打开创建管理员账号。在「Agent 配置」选择本机已安装并完成认证的 Agent CLI。关闭窗口后，托盘里的 Topolumia 可以重新打开当前会话。主动退出使用托盘菜单的「退出 Topolumia」。
+在 Windows x64 运行 Topolumia 安装包，安装后从开始菜单或桌面打开。首次打开创建管理员账号。进入项目后，点击左下角的设置齿轮，在「Agent 配置」中选择本机已安装并完成认证的 Agent CLI。关闭窗口后，点击托盘里的 Topolumia 可以重新打开当前会话。右键托盘图标可切换外观或退出。
 
 从源码启动或构建安装包见[桌面开发](docs/playbooks/development.md#windows-桌面版)。
 
@@ -28,7 +28,7 @@ npm run build
 npm start
 ```
 
-打开 <http://127.0.0.1:5510>，首次访问创建管理员账号，无预设账号密码。在「Agent 配置」中选择已安装并完成认证的 Agent CLI，设置其支持的模型；默认模型为 `gpt-6-luna`，需要相应提供商支持。Agent CLI 及模型服务需自行准备。
+打开 <http://127.0.0.1:5510>，首次访问创建管理员账号，无预设账号密码。进入项目后，打开左下角「设置」中的「Agent 配置」，选择已安装并完成认证的 Agent CLI，并设置其支持的模型。默认模型为 `gpt-6-luna`，需要相应提供商支持。Agent CLI 及模型服务需自行准备。
 
 账号、登录凭据和全局配置位于用户主目录 `~/.topolumia/`（Windows 为 `%USERPROFILE%\.topolumia\`）。服务按项目 ID 在 `~/.topolumia/projects/` 下保存科研数据库、资产、项目配置和会话。工作区用于 Agent 启动和访问工作文件，可以单独更换。全局配置位于 `~/.topolumia/topolumia.config.json`，结构参考 `config/topolumia.config.example.json`。`TOPOLUMIA_CONFIG` 可指定独立配置文件。后端使用 `server.port`，前端使用 `frontend.port` 和代理地址 `frontend.apiUrl`。
 
@@ -53,7 +53,7 @@ Agent 任务的执行时限由各自原生运行时管理，Topolumia 不额外�
 
 可选配置：将 `config/topolumia.config.example.json` 复制为 `~/.topolumia/topolumia.config.json`；不需要额外配置时可以直接启动。默认来源配置包含合成样例；创建新项目可接入自己的研究材料。本地配置、账号、会话和研究数据不随源码分发。当前版本面向本机使用，默认仅监听 `127.0.0.1`。
 
-「工具与环境」支持本机及 SSH 远程 Python、Conda、venv 的检测与包清单。Agent 可通过 MCP 的 `get_environment` 获取所选环境梗概，再使用自身工具探索和执行。远程检测支持 Linux、WSL 和 macOS；使用已有 SSH 别名需要服务机器安装 OpenSSH。登录凭据默认仅用于本次连接，Windows 可选加密保存。
+「科研环境」支持本机及 SSH 远程 Python、Conda、venv 的检测与包清单。Agent 可通过 MCP 的 `get_environment` 获取所选环境梗概，再使用自身工具探索和执行。远程检测支持 Linux、WSL 和 macOS。使用已有 SSH 别名需要服务机器安装 OpenSSH。登录凭据默认仅用于本次连接，Windows 可选加密保存。「数据接入」管理实验记录采集和来源连接。
 
 科研拓扑包含文献、实验和研究笔记三类节点，以及可收起的嵌套节点组。研究笔记打开即可写正文，支持自由标签和多个内容块。实验节点管理多次 run；配置文件、表格行和日志可关联到具体 run。实验记录内容块支持导入 W&B、TensorBoard 原生文件及 JSON/JSONL，按指标交互展示多 run 曲线；跨实验比较为临时查看，分析可另存为研究笔记。「研究记录」追溯科研变更、Agent 提议和审批，并保存活动纪要。
 

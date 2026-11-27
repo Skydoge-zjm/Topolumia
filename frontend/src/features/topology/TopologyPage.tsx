@@ -118,8 +118,8 @@ function TopologyWorkspace() {
 
   return (
     <section translate="no" className={"research-workspace topology-workspace" + (outline ? "" : " is-outline-closed")}>
+      <h1 className="visually-hidden">{en ? "Research topology" : "科研拓扑"}</h1>
       <header className="topology-bar">
-        <h1>{en ? "Research topology" : "科研拓扑"}</h1>
         <div className="topology-search">
           <Search size={15} aria-hidden="true" />
           <input ref={searchInput} aria-label={en ? "Search research objects" : "搜索科研对象"} placeholder={en ? "Search names and summaries" : "搜索名称、概要"} value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === "Escape" && search) { event.stopPropagation(); setSearch(""); } }} />

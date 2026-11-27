@@ -20,7 +20,7 @@ test.afterAll(async () => { await app?.close(); if (root) await rm(root, { recur
 
 test("the V1 and V2 editors retain independent configuration and V1 identity", async ({ page }) => {
   await page.request.post(`${app.url}/api/auth/login`, { data: { username: "versions", password } });
-  await page.goto(`${app.url}/#/agent-settings`);
+  await page.goto(`${app.url}/#/settings/agent`);
   const oldUrl = `${app.url}/api/agent-configuration/profiles/opencode-acp/native-config`;
   const old = await (await page.request.get(oldUrl)).json();
   expect(old.configKey).toBe("opencode");

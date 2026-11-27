@@ -1,78 +1,86 @@
-import type { PropsWithChildren } from "react";
-import { useLocation } from "react-router-dom";
-import { ChevronDown, Monitor } from "lucide-react";
-import { desktop } from "@/shared/platform/desktop";
+import { useSyncExternalStore, type PropsWithChildren } from "react";
+import { useNavigate } from "react-router-dom";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { confirmUnsavedChanges } from "@/features/research/useResearch";
 import { useUiStore } from "@/shared/state/ui";
 import styles from "../entry/entry.module.css";
 import {
-  AgentNavLink,
-  ProjectFrame,
-  ResearchNavLinks,
-  SettingsNavLinks,
+  AccountMenu,
+  ProjectAreaFrame,
+  SidebarToggle,
   WorkspaceFrame,
   type ShellProps,
 } from "./WorkbenchFrame";
 
+// Electron's Chromium exposes same-origin navigation history, including hash routes.
+const navigationHistory = (window as Window & {
+  navigation?: EventTarget & { readonly canGoBack: boolean; readonly canGoForward: boolean };
+}).navigation;
+
+function subscribeToHistory(update: () => void) {
+  navigationHistory?.addEventListener("currententrychange", update);
+  return () => navigationHistory?.removeEventListener("currententrychange", update);
+}
+
 export function DesktopShell({ area, context, connection, onSignOut, children }: ShellProps) {
-  const en = useUiStore((state) => state.locale) === "en";
-  const isAgentPage = useLocation().pathname === "/agents";
-  const project = context?.project ?? context?.projects?.[0];
-  const workspace = context?.project?.workspace;
-  const directory = workspace?.directory ?? project?.root;
-  const host = workspace?.hostLabel ?? (workspace?.kind === "ssh" ? "SSH" : en ? "Project service" : "项目服务");
-  const workspaceLocation = directory ? host + " · " + directory : undefined;
-  const windowActions = <DesktopToolbar en={en} connection={connection} />;
+  const header = (
+    <DesktopWindowBar area={area} context={context} connection={connection} onSignOut={onSignOut} />
+  );
 
   if (area === "projects") {
-    return <ProjectFrame context={context} onSignOut={onSignOut} windowActions={windowActions}>{children}</ProjectFrame>;
+    return <ProjectAreaFrame header={header}>{children}</ProjectAreaFrame>;
   }
 
   return (
-    <WorkspaceFrame
-      context={context}
-      onSignOut={onSignOut}
-      windowActions={windowActions}
-      projectSummary={project && (
-        <div className="desktop-project">
-          <strong className="desktop-project-name" title={project.name}>{project.name}</strong>
-          {isAgentPage && workspaceLocation && (
-            <span className="desktop-project-path" title={workspaceLocation}>{workspaceLocation}</span>
-          )}
-        </div>
-      )}
-      navigation={
-        <>
-          <AgentNavLink className="nav-item desktop-agent-nav" />
-          <ResearchNavLinks />
-          <SettingsNavLinks configurationClassName="nav-item desktop-settings-nav" />
-        </>
-      }
-    >
+    <WorkspaceFrame header={header} context={context}>
       {children}
     </WorkspaceFrame>
   );
 }
 
-function DesktopToolbar({ en, connection }: { en: boolean; connection: ShellProps["connection"] }) {
-  const status = {
-    connecting: en ? "Connecting" : "正在连接",
-    disconnected: en ? "Disconnected" : "连接中断",
-    connected: en ? "Connected" : "已连接",
+function DesktopWindowBar({ area, context, connection, onSignOut }: ShellProps) {
+  const { locale, setLocale } = useUiStore();
+  const en = locale === "en";
+  const navigate = useNavigate();
+  const canGoBack = useSyncExternalStore(subscribeToHistory, () => navigationHistory?.canGoBack ?? false);
+  const canGoForward = useSyncExternalStore(subscribeToHistory, () => navigationHistory?.canGoForward ?? false);
+
+  const navigateHistory = (delta: -1 | 1) => {
+    if (confirmUnsavedChanges()) void navigate(delta);
   };
-  const hide = en ? "Hide to tray" : "隐藏到托盘";
+
   return (
-    <>
-      <span className="desktop-status" role="status">
-        <Monitor size={15} aria-hidden />
-        {status[connection]}
-      </span>
-      <button className="desktop-tray-button" type="button" title={hide} aria-label={hide} onClick={() => desktop?.hideWindow()}>
-        <ChevronDown size={16} aria-hidden />
+    <header className="desktop-window-bar">
+      {area === "workspace" && <SidebarToggle className="desktop-window-button" />}
+      <button className="desktop-window-button" type="button" aria-label={en ? "Back" : "后退"} title={en ? "Back" : "后退"} disabled={!canGoBack} onClick={() => navigateHistory(-1)}>
+        <ChevronLeft size={16} aria-hidden />
       </button>
-    </>
+      <button className="desktop-window-button" type="button" aria-label={en ? "Forward" : "前进"} title={en ? "Forward" : "前进"} disabled={!canGoForward} onClick={() => navigateHistory(1)}>
+        <ChevronRight size={16} aria-hidden />
+      </button>
+      <span className="topbar-spacer" />
+      {connection !== "connected" && (
+        <span className="desktop-connection" role="status">
+          {connection === "connecting" ? (en ? "Connecting" : "正在连接") : (en ? "Disconnected" : "连接中断")}
+        </span>
+      )}
+      <AccountMenu context={context} onSignOut={onSignOut} compact>
+        <DropdownMenu.Label className="topbar-account-label">{en ? "Language" : "语言"}</DropdownMenu.Label>
+        <DropdownMenu.RadioGroup value={locale} onValueChange={(value) => setLocale(value === "en" ? "en" : "zh")}>
+          <DropdownMenu.RadioItem className="topbar-account-item desktop-language-option" value="zh">中文</DropdownMenu.RadioItem>
+          <DropdownMenu.RadioItem className="topbar-account-item desktop-language-option" value="en">English</DropdownMenu.RadioItem>
+        </DropdownMenu.RadioGroup>
+      </AccountMenu>
+    </header>
   );
 }
 
 export function DesktopLoginLayout({ children }: PropsWithChildren) {
-  return <div className={styles.desktopLogin}><main className={styles.loginMain}>{children}</main></div>;
+  return (
+    <div className={styles.desktopLogin}>
+      <div className="desktop-window-drag-strip" aria-hidden="true" />
+      <main className={styles.loginMain}>{children}</main>
+    </div>
+  );
 }

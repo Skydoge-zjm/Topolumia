@@ -2,25 +2,6 @@
   max-width: 1360px;
   margin: 0 auto;
 }
-.meta {
-  display: flex;
-  gap: 24px;
-  margin: 0;
-}
-.meta div {
-  display: grid;
-  gap: 2px;
-}
-.meta dt {
-  color: var(--color-muted);
-  font-size: 12px;
-}
-.meta dd {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: 14px;
-  font-weight: 600;
-}
 
 /* Attention strip: four counts that link straight to the object needing action. */
 .attention {
@@ -291,9 +272,6 @@
 @media (max-width: 640px) {
   .attention {
     grid-template-columns: 1fr;
-  }
-  .meta {
-    gap: 16px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

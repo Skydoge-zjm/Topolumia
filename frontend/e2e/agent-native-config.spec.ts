@@ -53,7 +53,7 @@ test.beforeEach(async ({ page }) => {
   await page.request.post(app.url + "/api/auth/login", {
     data: { username: "native-config-browser", password },
   });
-  await page.goto(app.url + "/#/agent-settings");
+  await page.goto(app.url + "/#/settings/agent");
 });
 for (const [provider, label] of [
   ["codex", "Codex"],
@@ -71,13 +71,11 @@ for (const [provider, label] of [
       const desktop = await settings.boundingBox();
       await page.setViewportSize({ width: 1920, height: 960 });
       const wide = await settings.boundingBox();
-      const main = await page.getByRole("main").evaluate((element) => ({
-        left: element.getBoundingClientRect().left,
-        width: element.clientWidth,
-      }));
+      const main = (await page.getByRole("main").boundingBox())!;
+      const navigation = (await page.getByRole("navigation", { name: "设置", exact: true }).boundingBox())!;
       expect(wide!.width).toBeGreaterThan(desktop!.width + 250);
-      const leftGap = wide!.x - main.left;
-      const rightGap = main.left + main.width - wide!.x - wide!.width;
+      const leftGap = wide!.x - navigation.x - navigation.width;
+      const rightGap = main.x + main.width - wide!.x - wide!.width;
       expect(leftGap).toBeGreaterThan(32);
       expect(Math.abs(leftGap - rightGap)).toBeLessThan(2);
     }
@@ -195,7 +193,7 @@ test("common model edits update native files and Agent settings stay out of work
     "background-color",
     "rgb(250, 251, 251)",
   );
-  await expect(settings.getByRole("tablist", { name: "Agent 引擎" })).toHaveCSS(
+  await expect(settings.getByRole("tablist", { name: "Agent 引擎" }).locator("..")).toHaveCSS(
     "background-color",
     "rgb(247, 250, 248)",
   );
@@ -216,7 +214,7 @@ test("common model edits update native files and Agent settings stay out of work
   expect(
     parseNativeConfig("claude", await readFile(saved.path, "utf8")).model,
   ).toBe("inline-model");
-  await page.getByRole("link", { name: "工作区设置", exact: true }).click();
+  await page.getByRole("link", { name: "工作区", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Codex 沙箱", exact: true }),
   ).toHaveCount(0);

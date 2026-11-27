@@ -135,7 +135,7 @@ test("imports MLflow records through the browser and reads durable curves and ex
     const assign = page.getByRole("dialog", { name: "将训练记录加入实验", exact: true });
     await assign.getByRole("textbox", { name: "实验名称", exact: true }).fill(experimentName);
     await assign.getByRole("button", { name: "确认加入", exact: true }).click();
-    await expect(page.getByRole("heading", { name: experimentName, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `节点名称：${experimentName}`, exact: true })).toBeVisible();
     const loss = page.getByRole("figure", { name: "train/loss", exact: true });
     await loss.scrollIntoViewIfNeeded();
     await expect(loss.getByRole("img", { name: "train/loss · 1 次运行", exact: true })).toBeVisible();

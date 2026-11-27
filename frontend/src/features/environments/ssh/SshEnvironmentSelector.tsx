@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Monitor, Plus, Server, X } from "lucide-react";
 import { api } from "@/shared/lib/api";
 import { SelectMenu } from "../../../shared/ui/SelectMenu";
+import { settingsPaths } from "@/features/settings/settingsPaths";
 
 import {
   sshOverviewKey,
@@ -26,7 +28,8 @@ export function SshEnvironmentSelector({
   onSelect,
   onRefresh,
   error,
-  onConfigureDirectory,
+  collecting = false,
+  managesMainDirectory = false,
 }: {
   overview?: SshOverview;
   project: string;
@@ -37,7 +40,8 @@ export function SshEnvironmentSelector({
   onSelect: (id: string) => void;
   onRefresh: () => void;
   error?: Error | null;
-  onConfigureDirectory?: () => void;
+  collecting?: boolean;
+  managesMainDirectory?: boolean;
 }) {
   const [open, setOpen] = useState(false),
     [editor, setEditor] = useState<string | null>(null),
@@ -81,17 +85,18 @@ export function SshEnvironmentSelector({
   const logging = profiles.find((p) => p.id === login),
     editing = profiles.find((p) => p.id === editor),
     configuring = profiles.find((p) => p.id === directory);
+  const locationLabel = collecting ? (en ? "Collection host" : "采集主机") : (en ? "Viewing location" : "查看位置");
   return (
     <>
       <div className={styles.bar}>
         <div className={styles.view}>
           <Monitor size={16} aria-hidden />
           <span className={styles.viewLabel}>
-            {en ? "Viewing location" : "查看位置"}
+            {locationLabel}
           </span>
           <SelectMenu
             className={styles.locationSelect}
-            ariaLabel={en ? "Viewing location" : "查看位置"}
+            ariaLabel={locationLabel}
             value={selectedId}
             onChange={onSelect}
             options={[
@@ -107,7 +112,7 @@ export function SshEnvironmentSelector({
             {en ? "Manage SSH" : "SSH管理"}
           </button>
         </div>
-        {current && (
+        {current && !collecting && (
           <div className={styles.current}>
             <span>{en ? "Project current environment" : "项目当前环境"}</span>
             <strong>
@@ -185,11 +190,14 @@ export function SshEnvironmentSelector({
                     : "连接"}
               </button>
             )}
-            {canManage && (
+            {canManage && (managesMainDirectory ? (
+              <Link className="button" to={settingsPaths.workspace + "?workspace=edit"}>
+                {en ? "Project directory" : "项目目录"}
+              </Link>
+            ) : (
               <button
                 className="button"
                 onClick={() => {
-                  if (onConfigureDirectory) { onConfigureDirectory(); return; }
                   setEditor(null);
                   setLogin(null);
                   setDirectory(viewed.id);
@@ -198,7 +206,7 @@ export function SshEnvironmentSelector({
               >
                 {en ? "Project directory" : "项目目录"}
               </button>
-            )}
+            ))}
           </div>
         </div>
       )}
@@ -288,7 +296,7 @@ export function SshEnvironmentSelector({
                             setLogin(null);
                           }}
                         >
-                          {en ? "View environments" : "查看环境"}
+                          {collecting ? (en ? "Select host" : "选择主机") : (en ? "View environments" : "查看环境")}
                         </button>
                       ) : null}
                       {logging.error && <p>{logging.error}</p>}

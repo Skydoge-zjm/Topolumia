@@ -2,14 +2,14 @@ import type { PropsWithChildren } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { useUiStore } from "@/shared/state/ui";
-import { Skeleton } from "@/shared/ui/LoadingSkeleton";
 import { TopologyIllustration } from "../entry/TopologyIllustration";
 import styles from "../entry/entry.module.css";
 import {
-  AgentNavLink,
+  AccountMenu,
+  BrandLink,
+  LanguageSelect,
   ProjectFrame,
-  ResearchNavLinks,
-  SettingsNavLinks,
+  SidebarToggle,
   WorkspaceFrame,
   type ShellProps,
 } from "./WorkbenchFrame";
@@ -22,21 +22,14 @@ export function WebShell({ area, context, onSignOut, children }: ShellProps) {
   return (
     <WorkspaceFrame
       context={context}
-      onSignOut={onSignOut}
-      navigation={
-        <>
-          <p className="sidebar-section-label">科研控制面</p>
-          <ResearchNavLinks />
-          <AgentNavLink />
-          <p className="sidebar-section-label sidebar-section-label--lower">配置与运行</p>
-          <SettingsNavLinks />
-        </>
-      }
-      sidebarFooter={
-        <div className="sidebar-footer">
-          <small>当前研究线</small>
-          <strong>{(context?.project ?? context?.projects?.[0])?.name ?? <Skeleton width={120} />}</strong>
-        </div>
+      header={
+        <header className="topbar">
+          <SidebarToggle className="web-sidebar-toggle" />
+          <BrandLink to="/overview" />
+          <span className="topbar-spacer" />
+          <LanguageSelect className="topbar-locale-select" />
+          <AccountMenu context={context} onSignOut={onSignOut} />
+        </header>
       }
     >
       {children}

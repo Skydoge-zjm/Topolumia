@@ -1,0 +1,126 @@
+:global(.main):has(> .layout) {
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.sections {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 24px 10px 12px;
+  border-inline-end: 1px solid var(--color-line);
+  background: var(--color-paper);
+  overflow: auto;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.groupLabel {
+  margin: 0 10px 4px;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sections a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--color-muted);
+}
+
+.sections svg { flex: none; }
+
+.sections a:hover {
+  background: var(--color-mint-pale);
+  color: var(--color-ink);
+}
+
+.sections a[aria-current="page"] {
+  background: var(--desktop-hover, var(--color-mint-soft));
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.sections a:focus-visible {
+  outline: 2px solid var(--color-mint);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+
+.pane {
+  min-width: 0;
+  overflow: auto;
+  scrollbar-gutter: stable both-edges;
+  padding: 24px 24px 28px;
+}
+
+.content {
+  width: min(100%, calc(60% + 310px));
+  margin-inline: auto;
+}
+
+.preferences {
+  max-width: 620px;
+}
+
+.preferenceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-line-soft);
+}
+
+.preferenceRow > :global(.select-menu) {
+  width: min(55%, 220px);
+}
+
+@media (max-width: 760px) {
+  .layout {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sections {
+    flex-direction: row;
+    padding: 8px 12px;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--color-line);
+  }
+
+  .sections a {
+    white-space: nowrap;
+  }
+  .group {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+  }
+  .groupLabel { display: none; }
+
+  .pane {
+    overflow: visible;
+    padding: 20px 16px 24px;
+  }
+}

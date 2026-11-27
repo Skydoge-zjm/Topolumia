@@ -84,6 +84,7 @@ export class ProjectWorkspaceService {
       name: project.name,
       workspace: project.workspace,
       localHost: os.hostname(),
+      runnerDirectory: project.root,
       dataDirectory: this.dataDirectory(project.id),
       defaultDirectory:
         this.options.collaboration.projectRootFactory?.(project.id) ??

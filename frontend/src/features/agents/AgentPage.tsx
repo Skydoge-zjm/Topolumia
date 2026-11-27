@@ -43,6 +43,7 @@ import { AgentIcon } from "@/features/agents/icons/AgentIcon";
 import { AgentHistoryStatus } from "./sessions/AgentHistoryStatus";
 import { useAgentSubmission } from "./conversation/useAgentSubmission";
 import { SelectMenu } from "@/shared/ui/SelectMenu";
+import { AgentExecutionLocation } from "./AgentExecutionLocation";
 
 const effortLabels: Record<string, [string, string]> = {
   minimal: ["极简", "Minimal"],
@@ -766,6 +767,7 @@ export function AgentPage() {
             </Dialog.Title>
 
             <form onSubmit={create}>
+              {creating && <AgentExecutionLocation en={en} />}
               {error && (
                 <div className="form-error" role="alert">
                   {error}

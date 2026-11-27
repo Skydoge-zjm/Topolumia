@@ -38,8 +38,12 @@ export function ExperimentsPage() {
   );
   return (
     <section translate="no" className="research-workspace">
-      <header className="research-page-heading">
-        <h1>{en ? "Experiments" : "实验"}</h1>
+      <h1 className="visually-hidden">{en ? "Experiments" : "实验"}</h1>
+      <header className="research-view-bar">
+        <nav className="research-tabs" aria-label={en ? "Experiment views" : "实验视图"}>
+          <button className={!recordsView ? "is-active" : ""} onClick={() => setParams({})}>{en ? "Experiments" : "实验"}</button>
+          <button className={recordsView ? "is-active" : ""} onClick={() => setParams({ view: "records" })}>{en ? "Training records" : "训练记录"}</button>
+        </nav>
         <div className="research-actions">
           <button className="button" onClick={() => setCompare(true)}>
             <ChartLine size={15} />
@@ -52,7 +56,6 @@ export function ExperimentsPage() {
           )}
         </div>
       </header>
-      <nav className="research-tabs"><button className={!recordsView ? "is-active" : ""} onClick={() => setParams({})}>{en ? "Experiments" : "实验"}</button><button className={recordsView ? "is-active" : ""} onClick={() => setParams({ view: "records" })}>{en ? "Training records" : "训练记录"}</button></nav>
       {recordsView ? <TrainingRecordsView en={en} hostId={params.get("hostId") ?? ""} canEdit={permissions.nodes} /> : <>
       <div className="experiment-run-toolbar">
         <SelectMenu

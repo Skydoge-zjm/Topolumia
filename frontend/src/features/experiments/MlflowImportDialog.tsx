@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { settingsPaths } from "@/features/settings/settingsPaths";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, projectId } from "@/shared/lib/api";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
@@ -86,14 +87,14 @@ export function MlflowImportDialog({
           </button>
           <Link
             className="button"
-            to="/tools"
+            to={settingsPaths.data}
             aria-disabled={busy}
             onClick={(event) => {
               if (busy) event.preventDefault();
               else onClose();
             }}
           >
-            {en ? "Tools & environment" : "工具与环境"}
+            {en ? "Data sources" : "数据接入"}
           </Link>
         </div>
         {catalog.isPending && (

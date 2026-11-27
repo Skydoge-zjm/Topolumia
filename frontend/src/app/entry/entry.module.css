@@ -342,10 +342,12 @@
   height: 16px;
 }
 .desktopLogin {
+  position: relative;
   display: grid;
   place-items: center;
   min-height: 100dvh;
   padding: 24px;
+  padding-block-start: max(24px, env(titlebar-area-height, 0px));
   background: var(--color-canvas);
 }
 

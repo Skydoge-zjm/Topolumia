@@ -1,14 +1,13 @@
 .header {
-  align-items: flex-end;
-  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 12px;
 }
-.heading {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.heading h1 {
-  margin: 0;
+.header > button {
+  margin-inline-start: auto;
 }
 .statusStrip {
   display: flex;
@@ -564,9 +563,6 @@
   }
   .facts > div {
     grid-template-columns: 100px minmax(0, 1fr);
-  }
-  .header > button {
-    min-height: 38px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -3,11 +3,15 @@ type DirectorySelection =
   | { action: "cancelled" }
   | { action: "selected"; directory: string };
 
+export type Appearance = "system" | "light" | "dark";
+
 declare global {
   interface Window {
     topolumiaDesktop?: {
       selectServiceDirectory(directory: string): Promise<DirectorySelection>;
-      hideWindow(): void;
+      getAppearance(): Promise<Appearance>;
+      setAppearance(theme: Appearance): Promise<void>;
+      onAppearanceChanged(listener: (theme: Appearance) => void): () => void;
     };
   }
 }

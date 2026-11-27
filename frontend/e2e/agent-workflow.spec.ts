@@ -198,7 +198,7 @@ test("research workspace navigation and topology controls work", async ({ page }
   await expect(cards).toHaveCount(0);
   await search.clear();
   await expect(cards.first()).toBeVisible();
-  for (const [link, heading] of [["研究记录", "研究记录"], ["实验与复核", "实验"], ["工作区设置", "工作区设置"]]) {
+  for (const [link, heading] of [["研究记录", "研究记录"], ["实验与复核", "实验"], ["设置", "外观与语言"]]) {
     await page.getByRole("link", { name: link, exact: true }).click();
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
   }

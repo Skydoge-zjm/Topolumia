@@ -1,20 +1,21 @@
 import type { PropsWithChildren, ReactNode } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import {
-  ArrowLeft,
   BookOpen,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   FlaskConical,
+  House,
   LayoutDashboard,
   LogOut,
   Network,
-  Plug,
+  PanelLeft,
   Settings,
   Sparkles,
+  type LucideIcon,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import * as Tooltip from "@radix-ui/react-tooltip";
+import { settingsPaths } from "@/features/settings/settingsPaths";
 import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
 import { Skeleton } from "@/shared/ui/LoadingSkeleton";
@@ -27,13 +28,11 @@ export type ShellProps = PropsWithChildren<{
   onSignOut: () => void;
 }>;
 
-type FrameProps = Pick<ShellProps, "context" | "onSignOut" | "children"> & {
-  windowActions?: ReactNode;
-};
+type FrameProps = Pick<ShellProps, "context" | "onSignOut" | "children">;
 
-function BrandLink({ to }: { to: string }) {
+export function BrandLink({ to }: { to: string }) {
   return (
-    <Link className="brand" to={to}>
+    <Link className="brand" to={to} aria-label="Topolumia">
       <span className="brand-mark" aria-hidden="true">
         <img src="/brand/topolumia-logo-variant-5.svg" alt="" />
       </span>
@@ -42,7 +41,7 @@ function BrandLink({ to }: { to: string }) {
   );
 }
 
-function LanguageSelect({ className }: { className: string }) {
+export function LanguageSelect({ className }: { className: string }) {
   const { locale, setLocale } = useUiStore();
   return (
     <SelectMenu
@@ -81,26 +80,28 @@ function AccountIdentity({
   );
 }
 
-function AccountMenu({ context, onSignOut }: Pick<FrameProps, "context" | "onSignOut">) {
+export function AccountMenu({
+  context,
+  onSignOut,
+  compact = false,
+  children,
+}: FrameProps & { compact?: boolean }) {
   const en = useUiStore((state) => state.locale) === "en";
-  const navigate = useNavigate();
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <button className="topbar-account-trigger" aria-label={en ? "Account menu" : "账号菜单"}>
+        <button className={compact ? "desktop-account-trigger" : "topbar-account-trigger"} aria-label={en ? "Account menu" : "账号菜单"}>
           <AccountIdentity context={context} menu />
-          <ChevronDown size={15} />
+          {!compact && <ChevronDown size={15} />}
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="topbar-account-menu" align="end" sideOffset={8}>
           <DropdownMenu.Label className="topbar-account-label">
-            {context?.actor?.username ?? "researcher"}
+            {(compact ? context?.actor?.displayName : undefined) ?? context?.actor?.username ?? "researcher"}
           </DropdownMenu.Label>
+          {children}
           <DropdownMenu.Separator className="topbar-account-separator" />
-          <DropdownMenu.Item className="topbar-account-item" onSelect={() => navigate("/settings")}>
-            {en ? "Workspace settings" : "工作区设置"}
-          </DropdownMenu.Item>
           <DropdownMenu.Item className="topbar-account-item topbar-account-item--danger" onSelect={onSignOut}>
             <LogOut size={14} />
             {en ? "Sign out" : "退出登录"}
@@ -111,10 +112,10 @@ function AccountMenu({ context, onSignOut }: Pick<FrameProps, "context" | "onSig
   );
 }
 
-export function ProjectFrame({ context, onSignOut, windowActions, children }: FrameProps) {
+export function ProjectFrame({ context, onSignOut, children }: FrameProps) {
   const en = useUiStore((state) => state.locale) === "en";
   return (
-    <div className="project-shell">
+    <ProjectAreaFrame header={
       <header className="project-topbar">
         <BrandLink to="/projects" />
         <span className="project-topbar-divider" />
@@ -125,99 +126,123 @@ export function ProjectFrame({ context, onSignOut, windowActions, children }: Fr
         <button className="button" onClick={onSignOut}>
           <LogOut size={15} /> {en ? "Sign out" : "退出"}
         </button>
-        {windowActions}
       </header>
-      <main className="project-main">{children}</main>
+    }>
+      {children}
+    </ProjectAreaFrame>
+  );
+}
+
+export function ProjectAreaFrame({ header, children }: PropsWithChildren<{ header: ReactNode }>) {
+  const settings = useLocation().pathname === settingsPaths.appearance;
+  return (
+    <div className="app project-shell">
+      {header}
+      <div className="shell">
+        <WorkspaceSidebar applicationOnly />
+        <main className={settings ? "main" : "main project-main"}>{children}</main>
+      </div>
     </div>
   );
 }
 
 export function WorkspaceFrame({
+  header,
   context,
-  onSignOut,
-  windowActions,
-  projectSummary,
-  navigation,
-  sidebarFooter,
   children,
-}: FrameProps & {
-  projectSummary?: ReactNode;
-  navigation: ReactNode;
-  sidebarFooter?: ReactNode;
-}) {
-  const { sidebarCollapsed, toggleSidebar, locale, agentFocus } = useUiStore();
+}: PropsWithChildren<{
+  header: ReactNode;
+  context?: CollaborationContext;
+}>) {
   const isAgentPage = useLocation().pathname === "/agents";
-  const en = locale === "en";
+  const sidebarHidden = useUiStore((state) => state.sidebarCollapsed || (isAgentPage && state.agentFocus));
   return (
     <div className="app">
-      <header className="topbar">
-        <BrandLink to="/overview" />
-        {projectSummary}
-        <span className="topbar-spacer" />
-        <LanguageSelect className="topbar-locale-select" />
-        <AccountMenu context={context} onSignOut={onSignOut} />
-        {windowActions}
-      </header>
-      <div className={sidebarCollapsed || (isAgentPage && agentFocus) ? "shell is-collapsed" : "shell"}>
-        <aside className="sidebar">
-          <div className="sidebar-head">
-            <Link className="sidebar-return" to="/projects" aria-label={en ? "Projects" : "项目列表"}>
-              <ArrowLeft size={15} />
-              <span>{en ? "Projects" : "项目列表"}</span>
-            </Link>
-            <button className="sidebar-collapse" onClick={toggleSidebar} aria-label={en ? "Collapse sidebar" : "收起侧栏"}>
-              {sidebarCollapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-            </button>
-          </div>
-          <nav>{navigation}</nav>
-          {sidebarFooter}
-        </aside>
+      {header}
+      <div className={sidebarHidden ? "shell is-collapsed" : "shell"}>
+        <WorkspaceSidebar context={context} />
         <main className={isAgentPage ? "main agent-workspace-main" : "main"}>{children}</main>
       </div>
     </div>
   );
 }
 
-export function ResearchNavLinks() {
+export function SidebarToggle({ className }: { className: string }) {
+  const { locale, sidebarCollapsed, toggleSidebar, agentFocus, toggleAgentFocus } = useUiStore();
+  const focused = useLocation().pathname === "/agents" && agentFocus;
+  const hidden = focused || sidebarCollapsed;
+  const en = locale === "en";
+  const label = hidden
+    ? (en ? "Show sidebar" : "展开侧栏")
+    : (en ? "Hide sidebar" : "收起侧栏");
+
   return (
-    <>
-      <NavLink className="nav-item" to="/overview">
-        <LayoutDashboard size={16} /><span>研究总览</span>
-      </NavLink>
-      <NavLink className="nav-item" to="/topology">
-        <Network size={16} /><span>科研拓扑</span>
-      </NavLink>
-      <NavLink className="nav-item" to="/records">
-        <BookOpen size={16} /><span>研究记录</span>
-      </NavLink>
-      <NavLink className="nav-item" to="/experiments">
-        <FlaskConical size={16} /><span>实验与复核</span>
-      </NavLink>
-    </>
+    <button
+      className={className}
+      type="button"
+      aria-label={label}
+      aria-controls="workspace-sidebar"
+      aria-expanded={!hidden}
+      title={label}
+      onClick={() => {
+        if (focused) toggleAgentFocus();
+        if (!focused || sidebarCollapsed) toggleSidebar();
+      }}
+    >
+      <PanelLeft size={16} aria-hidden />
+    </button>
   );
 }
 
-export function AgentNavLink({ className = "nav-item" }: { className?: string }) {
+function WorkspaceSidebar({ context, applicationOnly = false }: { context?: CollaborationContext; applicationOnly?: boolean }) {
   const en = useUiStore((state) => state.locale) === "en";
+  const project = context?.project ?? context?.projects?.[0];
+  const workspace = context?.project?.workspace;
+  const directory = workspace?.directory ?? project?.root;
+  const host = workspace?.hostLabel ?? (workspace?.kind === "ssh" ? "SSH" : en ? "Project service" : "项目服务");
+
   return (
-    <NavLink className={className} to="/agents">
-      <Sparkles size={16} /><span>{en ? "Agent sessions" : "Agent 会话"}</span>
-    </NavLink>
+    <aside className="sidebar" id={applicationOnly ? undefined : "workspace-sidebar"}>
+      <Tooltip.Provider delayDuration={220} skipDelayDuration={400}>
+        <nav aria-label={applicationOnly ? (en ? "Application" : "应用") : (en ? "Workspace" : "工作台")}>
+          <SidebarLink to="/projects" label={en ? "Projects" : "项目列表"} icon={House}>
+            {project && <strong translate="no">{project.name}</strong>}
+            {directory && <small translate="no">{host} · {directory}</small>}
+          </SidebarLink>
+          {!applicationOnly && <div className="sidebar-pages">
+            <SidebarLink to="/agents" label={en ? "Agent sessions" : "Agent 会话"} icon={Sparkles} />
+            <SidebarLink to="/overview" label={en ? "Research overview" : "研究总览"} icon={LayoutDashboard} />
+            <SidebarLink to="/topology" label={en ? "Research topology" : "科研拓扑"} icon={Network} />
+            <SidebarLink to="/records" label={en ? "Research records" : "研究记录"} icon={BookOpen} />
+            <SidebarLink to="/experiments" label={en ? "Experiments" : "实验与复核"} icon={FlaskConical} />
+          </div>}
+          <SidebarLink to={settingsPaths.appearance + (applicationOnly ? "?scope=app" : "")} label={en ? "Settings" : "设置"} icon={Settings} className="sidebar-settings" />
+        </nav>
+      </Tooltip.Provider>
+    </aside>
   );
 }
 
-export function SettingsNavLinks({ configurationClassName = "nav-item" }: { configurationClassName?: string }) {
+function SidebarLink({
+  to,
+  label,
+  icon: Icon,
+  className,
+  children,
+}: PropsWithChildren<{ to: string; label: string; icon: LucideIcon; className?: string }>) {
   return (
-    <>
-      <NavLink className={configurationClassName} to="/agent-settings">
-        <Settings size={16} /><span>Agent 配置</span>
-      </NavLink>
-      <NavLink className="nav-item" to="/tools">
-        <Plug size={16} /><span>工具与环境</span>
-      </NavLink>
-      <NavLink className="nav-item" to="/settings">
-        <Settings size={16} /><span>工作区设置</span>
-      </NavLink>
-    </>
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>
+        <NavLink className={className ? `nav-item ${className}` : "nav-item"} to={to} aria-label={label}>
+          <Icon size={18} aria-hidden />
+        </NavLink>
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content className="sidebar-tooltip" side="right" sideOffset={8}>
+          {label}
+          {children}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   );
 }

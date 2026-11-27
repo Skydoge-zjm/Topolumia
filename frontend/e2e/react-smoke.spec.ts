@@ -36,29 +36,53 @@ test("React frontend renders the authenticated entry boundary", async ({ page })
   await expect(page.getByText("登录研究工作台")).toBeVisible();
 });
 
-test("project management pages use the outer shell without a workspace sidebar", async ({ page }) => {
+test("project management opens application preferences outside a project", async ({ page }) => {
   await page.goto(`${app.app.url}/#/projects`);
   await login(page);
   await expect(page.getByRole("heading", { name: "项目" })).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator(".project-shell .sidebar")).toHaveCount(0);
+  const application = page.getByRole("navigation", { name: "应用", exact: true });
+  await expect(application.getByRole("link")).toHaveCount(2);
+  await application.getByRole("link", { name: "设置", exact: true }).click();
+  const settings = page.getByRole("main").getByRole("navigation", { name: "设置", exact: true });
+  await expect(settings.getByRole("link")).toHaveCount(1);
+  await page.getByRole("button", { name: "外观", exact: true }).click();
+  await page.getByRole("option", { name: "深色", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-dark", "");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "外观", exact: true })).toHaveText("深色");
+  await expect(page.locator("html")).toHaveAttribute("data-dark", "");
+  await application.getByRole("link", { name: "项目列表", exact: true }).click();
   await page.getByRole("link", { name: "项目协作" }).click();
   await expect(page.getByRole("heading", { name: "项目协作" })).toBeVisible({ timeout: 10_000 });
-  await expect(page.locator(".project-shell .sidebar")).toHaveCount(0);
-  await expect(page.locator(".project-rail")).toHaveCount(0);
+  await expect(page.locator("#workspace-sidebar")).toHaveCount(0);
 });
 
-test("the desktop shell browses directories through an external service", async ({ page }) => {
+async function enableDesktopShell(page: Page) {
   await page.addInitScript(() => {
+    let appearance = "system";
+    const listeners = new Set<(mode: string) => void>();
     Object.defineProperty(window, "topolumiaDesktop", {
       value: {
         selectServiceDirectory: async () => ({ action: "browse" }),
-        hideWindow: () => {},
+        getAppearance: async () => appearance,
+        setAppearance: async (mode: string) => {
+          appearance = mode;
+          for (const listener of listeners) listener(mode);
+        },
+        onAppearanceChanged: (listener: (mode: string) => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
       },
     });
   });
+}
+
+test("the desktop shell browses directories through an external service", async ({ page }) => {
+  await enableDesktopShell(page);
   await page.goto(`${app.app.url}/#/projects`);
   await login(page);
-  await expect(page.getByRole("button", { name: "隐藏到托盘" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "后退", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "创建项目", exact: true }).click();
   await page.getByRole("radio", { name: "本机已有目录", exact: true }).check();
   await page.getByRole("textbox", { name: "本机目录", exact: true }).fill(app.root);
@@ -74,6 +98,111 @@ test("the desktop shell browses directories through an external service", async 
   await expect(picker).toBeVisible();
   await listing;
 });
+
+test("the desktop window bar opens the sidebar and traverses workbench history", async ({ page }) => {
+  await enableDesktopShell(page);
+  await page.goto(`${app.app.url}/#/projects`);
+  await login(page);
+  await page.getByRole("button", { name: "Research Project", exact: true }).click();
+  await expect(page).toHaveURL(/#\/overview$/);
+
+  const sidebar = page.locator("#workspace-sidebar");
+  const back = page.getByRole("button", { name: "后退", exact: true });
+  const forward = page.getByRole("button", { name: "前进", exact: true });
+  await page.getByRole("button", { name: "收起侧栏", exact: true }).click();
+  await expect(sidebar).toBeHidden();
+  await page.getByRole("button", { name: "展开侧栏", exact: true }).click();
+  await expect(sidebar).toBeVisible();
+
+  await sidebar.getByRole("link", { name: "Agent 会话", exact: true }).click();
+  await expect(page).toHaveURL(/#\/agents$/);
+  await expect(forward).toBeDisabled();
+  await back.click();
+  await expect(page).toHaveURL(/#\/overview$/);
+  await forward.click();
+  await expect(page).toHaveURL(/#\/agents$/);
+  await expect(forward).toBeDisabled();
+
+  await page.getByRole("button", { name: "账号菜单", exact: true }).click();
+  await expect(page.getByRole("menuitemradio", { name: "中文", exact: true })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Account menu", exact: true })).toBeVisible();
+});
+
+for (const shell of ["web", "desktop"] as const) {
+  test(`the ${shell} sidebar uses icon links and opens the unified settings page`, async ({ page }) => {
+    if (shell === "desktop") await enableDesktopShell(page);
+    await page.goto(`${app.app.url}/#/projects`);
+    await login(page);
+    await page.getByRole("button", { name: "Research Project", exact: true }).click();
+
+    const sidebar = page.locator("#workspace-sidebar");
+    const main = page.getByRole("main");
+    const settings = sidebar.getByRole("link", { name: "设置", exact: true });
+    await expect(sidebar.getByRole("link")).toHaveCount(7);
+    await expect(sidebar).toHaveText("");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    const overview = sidebar.getByRole("link", { name: "研究总览", exact: true });
+    await overview.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("研究总览");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+    await settings.focus();
+    await expect(page.getByRole("tooltip")).toHaveText("设置");
+    const { y, height } = (await settings.boundingBox())!;
+    const sidebarBounds = (await sidebar.boundingBox())!;
+    expect(sidebarBounds.y + sidebarBounds.height - y - height).toBeLessThanOrEqual(12);
+
+    for (const name of [
+      "研究总览", "科研拓扑", "研究记录", "实验与复核",
+      "Agent 会话",
+    ]) {
+      const link = sidebar.getByRole("link", { name, exact: true });
+      await link.click();
+      await expect(link).toHaveAttribute("aria-current", "page");
+      const heading = main.getByRole("heading", {
+        level: 1,
+        name: name === "实验与复核" ? "实验" : name,
+        exact: true,
+      });
+      await expect(heading).toHaveCSS("clip-path", "inset(50%)");
+    }
+
+    await settings.click();
+    await expect(page).toHaveURL(/#\/settings$/);
+    const sections = main.getByRole("navigation", { name: "设置", exact: true });
+    const preferences = main.getByRole("region", { name: "外观与语言" });
+    await expect(sections).toHaveCSS("flex-direction", "column");
+    await expect(preferences).toBeVisible();
+    const sectionsBounds = (await sections.boundingBox())!;
+    expect(sectionsBounds.x).toBeCloseTo(sidebarBounds.x + sidebarBounds.width);
+    expect((await preferences.boundingBox())!.x).toBeGreaterThan(sectionsBounds.x + sectionsBounds.width);
+    if (shell === "desktop") {
+      await preferences.getByRole("button", { name: "外观", exact: true }).click();
+      await page.getByRole("option", { name: "深色", exact: true }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-dark", "");
+    }
+    for (const [name, path] of [
+      ["外观与语言", "/settings"],
+      ["工作区", "/settings/workspace"],
+      ["Agent 配置", "/settings/agent"],
+      ["科研环境", "/settings/environment"],
+      ["数据接入", "/settings/data"],
+    ]) {
+      const link = sections.getByRole("link", { name, exact: true });
+      await link.click();
+      expect(new URL(page.url()).hash).toBe("#" + path);
+      await expect(settings).toHaveAttribute("aria-current", "page");
+      await expect(link).toHaveAttribute("aria-current", "page");
+      await expect(main.getByRole("heading", { name, level: 1, exact: true })).toHaveCSS("clip-path", "inset(50%)");
+    }
+    await expect(main.getByRole("heading", { name: "实验记录采集" })).toBeVisible();
+    await expect(main.getByRole("table", { name: "科研环境列表" })).toHaveCount(0);
+    await page.getByRole("button", { name: "账号菜单", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "退出登录" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "工作区" })).toHaveCount(0);
+  });
+}
 
 test("authenticated user reaches the React Agent workspace", async ({ page }) => {
   await page.goto(`${app.app.url}/#/agents`);

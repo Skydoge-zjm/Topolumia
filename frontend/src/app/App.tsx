@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, projectId } from "@/shared/lib/api";
 import { useLocalizedDom } from "@/shared/lib/i18n";
@@ -8,6 +8,8 @@ import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import { PageBoundary, PageReady } from "@/shared/layout/PageBoundary";
+import { SettingsLayout } from "@/features/settings/SettingsLayout";
+import { settingsPaths } from "@/features/settings/settingsPaths";
 import { EntryPage } from "./entry/EntryPage";
 import { LoginForm } from "./entry/LoginForm";
 import { DesktopLoginLayout, DesktopShell } from "./shells/DesktopShell";
@@ -15,6 +17,7 @@ import { WebLoginLayout, WebShell } from "./shells/WebShell";
 
 const Shell = desktop ? DesktopShell : WebShell;
 const LoginLayout = desktop ? DesktopLoginLayout : WebLoginLayout;
+const projectManagementPaths = ["/projects", "/project-create", "/collaboration"];
 
 const ProjectsPage = lazy(() =>
   import("@/features/projects/ProjectsPage").then((module) => ({
@@ -66,10 +69,11 @@ const ExperimentsPage = lazy(() =>
     default: module.ExperimentsPage,
   })),
 );
-const SettingsPage = lazy(() =>
-  import("@/features/settings/SettingsPage").then((module) => ({
-    default: module.SettingsPage,
-  })),
+const AppearancePage = lazy(() =>
+  import("@/features/settings/AppearancePage").then((module) => ({ default: module.AppearancePage })),
+);
+const WorkspacePage = lazy(() =>
+  import("@/features/settings/WorkspacePage").then((module) => ({ default: module.WorkspacePage })),
 );
 const CollaborationPage = lazy(() =>
   import("@/features/collaboration/CollaborationPage").then((module) => ({
@@ -184,11 +188,14 @@ export function App() {
 
 function Workbench() {
   const context = useProjectContext();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const en = useUiStore((state) => state.locale) === "en";
-  const area = ["/projects", "/project-create", "/collaboration"].includes(pathname) ? "projects" : "workspace";
   const project = context.data?.project;
+  const appearance = pathname === settingsPaths.appearance;
+  const applicationSettings = appearance &&
+    (new URLSearchParams(search).get("scope") === "app" || !projectId() || (!context.isPending && !project));
+  const area = applicationSettings || projectManagementPaths.includes(pathname) ? "projects" : "workspace";
 
   useEffect(() => {
     if (area !== "workspace" || !context.data) return;
@@ -209,41 +216,54 @@ function Workbench() {
 
   return (
     <Shell area={area} context={context.data} connection={connection} onSignOut={() => void signOut()}>
-      {context.isPending ? (
+      {context.isPending && !appearance ? (
         <RouteLoading en={en} />
-      ) : context.error && !context.data ? (
+      ) : context.error && !context.data && !appearance ? (
         <ContextError error={context.error} retry={() => void context.refetch()} en={en} />
       ) : (
-        <PageBoundary key={pathname} en={en}>
-          <Suspense fallback={<RouteLoading en={en} />}>
-            <PageReady>
-              <Routes>
-                <Route path="/projects" element={<ProjectsPage />} />
-                <Route path="/project-create" element={<ProjectCreatePage />} />
-                <Route path="/collaboration" element={<CollaborationPage />} />
-                <Route path="/agents" element={<AgentPage />} />
-                <Route path="/agents/trace/:sessionId" element={<AgentTracePage />} />
-                <Route path="/overview" element={<OverviewPage />} />
-                <Route path="/topology" element={<TopologyPage />} />
-                <Route path="/topology/new" element={<NodeDetailPage />} />
-                <Route path="/topology/nodes/:id" element={<NodeDetailPage />} />
-                <Route path="/topology/groups/:id" element={<GroupDetailPage />} />
-                <Route path="/records" element={<ResearchRecordsPage />} />
-                <Route path="/records/new" element={<RecordDetailPage />} />
-                <Route path="/records/history/:id" element={<ResearchHistoryDetail />} />
-                <Route path="/records/:id" element={<RecordDetailPage />} />
-                <Route path="/evidence" element={<Navigate to="/records" replace />} />
-                <Route path="/experiments" element={<ExperimentsPage />} />
-                <Route path="/tools" element={<ToolsEnvironmentPage />} />
-                <Route path="/agent-settings" element={<AgentConfigurationPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-                <Route path="*" element={<ProjectsPage />} />
-              </Routes>
-            </PageReady>
-          </Suspense>
-        </PageBoundary>
+        <Routes>
+          <Route element={<WorkbenchPage en={en} />}>
+            <Route path="/projects" element={<ProjectsPage />} />
+            <Route path="/project-create" element={<ProjectCreatePage />} />
+            <Route path="/collaboration" element={<CollaborationPage />} />
+            <Route path="/agents" element={<AgentPage />} />
+            <Route path="/agents/trace/:sessionId" element={<AgentTracePage />} />
+            <Route path="/overview" element={<OverviewPage />} />
+            <Route path="/topology" element={<TopologyPage />} />
+            <Route path="/topology/new" element={<NodeDetailPage />} />
+            <Route path="/topology/nodes/:id" element={<NodeDetailPage />} />
+            <Route path="/topology/groups/:id" element={<GroupDetailPage />} />
+            <Route path="/records" element={<ResearchRecordsPage />} />
+            <Route path="/records/new" element={<RecordDetailPage />} />
+            <Route path="/records/history/:id" element={<ResearchHistoryDetail />} />
+            <Route path="/records/:id" element={<RecordDetailPage />} />
+            <Route path="/evidence" element={<Navigate to="/records" replace />} />
+            <Route path="/experiments" element={<ExperimentsPage />} />
+            <Route path="*" element={<ProjectsPage />} />
+          </Route>
+          <Route path={settingsPaths.appearance} element={<SettingsLayout projectName={applicationSettings ? undefined : project?.name} />}>
+            <Route element={<WorkbenchPage en={en} />}>
+              <Route index element={<AppearancePage />} />
+              <Route path={settingsPaths.workspace} element={<WorkspacePage />} />
+              <Route path={settingsPaths.agents} element={<AgentConfigurationPage />} />
+              <Route path={settingsPaths.environment} element={<ToolsEnvironmentPage scope="environment" />} />
+              <Route path={settingsPaths.data} element={<ToolsEnvironmentPage scope="data" />} />
+            </Route>
+          </Route>
+        </Routes>
       )}
     </Shell>
+  );
+}
+
+function WorkbenchPage({ en }: { en: boolean }) {
+  const { pathname } = useLocation();
+  return (
+    <PageBoundary key={pathname} en={en}>
+      <Suspense fallback={<RouteLoading en={en} />}>
+        <PageReady><Outlet /></PageReady>
+      </Suspense>
+    </PageBoundary>
   );
 }
 
@@ -252,11 +272,12 @@ function RouteLoading({ en }: { en: boolean }) {
   const compactRail = useUiStore((state) => state.agentFocus || state.sessionRailCollapsed);
   const topologyDetail = /\/topology\/(nodes|groups)\//.test(pathname);
   const detail = topologyDetail || /\/records\/.+/.test(pathname);
+  const showHeading = detail || projectManagementPaths.includes(pathname)
+    || pathname === "/topology/new" || pathname.startsWith("/agents/trace/");
   const layout = pathname === "/agents" ? "agent"
-    : pathname === "/agent-settings" ? "configuration"
+    : pathname === settingsPaths.agents ? "configuration"
     : detail ? "detail" : "page";
-  const className = layout === "configuration" ? "agent-configuration-layout"
-    : detail ? "research-workspace research-detail" : "research-workspace";
+  const className = detail ? "research-workspace research-detail" : "research-workspace";
 
   return (
     <section className={className}>
@@ -268,7 +289,7 @@ function RouteLoading({ en }: { en: boolean }) {
       <LoadingSkeleton
         layout={layout}
         compactRail={compactRail}
-        heading={layout !== "agent"}
+        heading={showHeading}
         label={en ? "Loading page…" : "正在载入页面…"}
       />
     </section>

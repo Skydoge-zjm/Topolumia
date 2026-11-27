@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProjectWorkspace } from "@domain/projects/workspace";
 import { api, projectId } from "@/shared/lib/api";
 import type { CollaborationContext } from "@/shared/types/api";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
+import { settingsPaths } from "@/features/settings/settingsPaths";
+import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import { ProjectWorkspaceFields } from "./ProjectWorkspaceFields";
 import {
   workspaceChoice,
@@ -16,22 +17,14 @@ import styles from "./ProjectWorkspace.module.css";
 export function ProjectWorkspacePanel({
   en,
   editable = false,
-  onSaved,
-  editing,
-  onEditingChange,
 }: {
   en: boolean;
   editable?: boolean;
-  onSaved?: (workspace: ProjectWorkspace) => void;
-  editing?: boolean;
-  onEditingChange?: (value: boolean) => void;
 }) {
   const currentProject = projectId(),
     client = useQueryClient(),
     [params] = useSearchParams();
-  const [ownOpen, setOwnOpen] = useState(params.get("workspace") === "edit");
-  const open = editing ?? ownOpen,
-    setOpen = onEditingChange ?? setOwnOpen;
+  const [open, setOpen] = useState(params.get("workspace") === "edit");
   const query = useQuery({
     queryKey: ["project-workspace", currentProject],
     queryFn: ({ signal }) =>
@@ -54,7 +47,9 @@ export function ProjectWorkspacePanel({
         </button>
       </p>
     );
-  if (!workspace) return null;
+  if (!query.data || !workspace) {
+    return editable ? <LoadingSkeleton layout="rows" label={en ? "Loading workspace…" : "正在读取工作区…"} /> : null;
+  }
   return (
     <>
       <section
@@ -84,7 +79,7 @@ export function ProjectWorkspacePanel({
                   : "更改目录"}
             </button>
           ) : (
-            <Link className="button" to="/tools?workspace=edit">
+            <Link className="button" to={settingsPaths.workspace + "?workspace=edit"}>
               {workspace.kind === "unassigned"
                 ? en
                   ? "Link directory"
@@ -95,16 +90,22 @@ export function ProjectWorkspacePanel({
             </Link>
           ))}
       </section>
+      {editable && (
+        <section className={styles.storage} aria-label={en ? "Project data location" : "项目数据位置"}>
+          <strong>{en ? "Project data" : "项目数据"}</strong>
+          <span>{query.data.localHost}</span>
+          {admin && <code>{query.data.dataDirectory}</code>}
+        </section>
+      )}
       {editable && open && admin && (
         <WorkspaceEditor
           key={workspace.revision}
-          view={query.data!}
+          view={query.data}
           actorId={context.data?.actor?.id ?? ""}
           en={en}
           onClose={() => setOpen(false)}
-          onSaved={(value) => {
+          onSaved={() => {
             setOpen(false);
-            onSaved?.(value);
             void client.invalidateQueries({
               predicate: (entry) => entry.queryKey.includes(currentProject),
             });
@@ -126,7 +127,7 @@ function WorkspaceEditor({
   actorId: string;
   en: boolean;
   onClose: () => void;
-  onSaved: (workspace: ProjectWorkspace) => void;
+  onSaved: () => void;
 }) {
   const [draft, setDraft] = useState(() => workspaceDraft(view.workspace)),
     [busy, setBusy] = useState(false),
@@ -147,16 +148,14 @@ function WorkspaceEditor({
           setBusy(true);
           setError("");
           try {
-            const result = await api<{
-              project: { workspace: ProjectWorkspace };
-            }>("/api/project-workspaces", {
+            await api("/api/project-workspaces", {
               method: "PATCH",
               body: JSON.stringify({
                 workspace: workspaceChoice(draft),
                 expectedRevision: view.workspace.revision,
               }),
             });
-            onSaved(result.project.workspace);
+            onSaved();
           } catch (cause) {
             setError((cause as Error).message);
           } finally {

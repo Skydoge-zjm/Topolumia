@@ -5,9 +5,8 @@ import type { LucideIcon } from "lucide-react";
 
 import { activityKinds } from "@domain/research/node-fields";
 import { api, projectId } from "@/shared/lib/api";
-import { PageHeader as Header } from "@/shared/layout/PageHeader";
 import { useUiStore } from "@/shared/state/ui";
-import type { CollaborationContext, ResearchContext } from "@/shared/types/api";
+import type { ResearchContext } from "@/shared/types/api";
 import { useAgentSessions } from "@/features/agents/sessions/agentQueries";
 import { HistoryEntry } from "@/features/research/history/ResearchHistoryPanel";
 import type { HistoryEvent } from "@/features/research/history/model";
@@ -32,7 +31,6 @@ export function OverviewPage() {
   });
   const context = useQuery({ queryKey: ["research-context", project], queryFn: () => api<ResearchContext>("/api/research/context") });
   const sessions = useAgentSessions();
-  const collaboration = useQuery({ queryKey: ["collaboration-context", project], queryFn: () => api<CollaborationContext>("/api/collaboration/context") });
 
   const graph: Topology = { nodes: topology.data?.nodes ?? [], edges: topology.data?.edges ?? [], groups: topology.data?.groups ?? [] };
   const structure = researchStructure(graph);
@@ -47,20 +45,11 @@ export function OverviewPage() {
   const running = (sessions.data?.sessions ?? []).filter(session => session.status === "running" && !session.archived);
   const overdue = actions.filter(action => action.overdue);
   const name = (id: string) => text(graph.nodes.find(node => node.id === id)?.label, en);
-  const latest = history.data?.items[0]?.occurredAt;
   const time = (value: string) => new Date(value).toLocaleString(en ? "en-GB" : "zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   return (
     <section className={styles.page}>
-      <Header
-        title="研究总览"
-        action={
-          <dl className={styles.meta}>
-            <div><dt>{en ? "Project" : "项目"}</dt><dd>{collaboration.data?.project?.name ?? "—"}</dd></div>
-            <div><dt>{en ? "Last change" : "最近变更"}</dt><dd>{latest ? time(latest) : "—"}</dd></div>
-          </dl>
-        }
-      />
+      <h1 className="visually-hidden">{en ? "Research overview" : "研究总览"}</h1>
       <ProjectWorkspacePanel en={en} />
       <nav className={styles.attention} aria-label={en ? "Needs attention" : "待处理"}>
         <Signal icon={GitPullRequest} label={en ? "Changes to review" : "待审变更"} count={pending.length}

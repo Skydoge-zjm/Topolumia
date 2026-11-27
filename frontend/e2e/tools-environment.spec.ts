@@ -157,7 +157,7 @@ test("progressive environment tree preserves browsing context and keeps connecti
   const before = (
     await (await page.request.get(`${app.url}/api/settings`)).json()
   ).settings.researchEnvironment;
-  await page.goto(`${app.url}/#/tools`);
+  await page.goto(`${app.url}/#/settings/environment`);
   const tree = page.getByRole("table", { name: "科研环境列表" });
   await expect(tree).toBeVisible();
   await expect(tree.getByRole("row")).toHaveCount(4);
@@ -180,6 +180,8 @@ test("progressive environment tree preserves browsing context and keeps connecti
     path: "test-results/environment-tree-desktop.png",
     fullPage: true,
   });
+  await page.getByRole("link", { name: "数据接入", exact: true }).click();
+  await expect(tree).toHaveCount(0);
   await page.locator("summary").filter({ hasText: "项目服务连接" }).click();
   await page
     .getByRole("button", { name: "查看 MLflow 详情", exact: true })
@@ -192,7 +194,8 @@ test("progressive environment tree preserves browsing context and keeps connecti
   await expect(dialog.getByText("可用", { exact: true }).first()).toBeVisible();
   expect(hits).toBe(1);
   await dialog.getByRole("button", { name: "关闭详情", exact: true }).click();
-  await page.locator("summary").filter({ hasText: "Topolumia 运行时" }).click();
+  await page.getByRole("link", { name: "科研环境", exact: true }).click();
+  await page.locator("summary").filter({ hasText: "Topolumia 服务运行时" }).click();
   await expect(
     page.getByRole("button", { name: "查看 Node.js 详情", exact: true }),
   ).toBeVisible();
@@ -223,7 +226,7 @@ test("Agent configuration owns runtime checks, default models and navigation to 
       })
     ).ok(),
   ).toBe(true);
-  await page.goto(`${app.url}/#/tools`);
+  await page.goto(`${app.url}/#/settings/environment`);
   await page.getByRole("link", { name: "Agent 配置", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Agent 配置", exact: true }),
@@ -289,16 +292,18 @@ test("Agent configuration owns runtime checks, default models and navigation to 
     ),
   ).toBe(true);
   const navigation = page.getByRole("complementary").getByRole("navigation");
+  const settingsNavigation = page.getByRole("navigation", { name: "设置", exact: true });
   await expect(navigation).toBeVisible();
+  await expect(settingsNavigation).toHaveCSS("flex-direction", "row");
   await page.screenshot({
     path: "test-results/agent-configuration-mobile.png",
     fullPage: true,
   });
-  await navigation
-    .getByRole("link", { name: "工具与环境", exact: true })
+  await settingsNavigation
+    .getByRole("link", { name: "科研环境", exact: true })
     .click();
   await expect(page.getByRole("table", { name: "科研环境列表" })).toBeVisible();
-  await navigation
+  await settingsNavigation
     .getByRole("link", { name: "Agent 配置", exact: true })
     .click();
   await navigation
@@ -315,7 +320,7 @@ test("SSH editor uses shared menus for connection and authentication, including 
   await page.request.post(`${app.url}/api/auth/login`, {
     data: { username: "tools-audit", password: "Tools-Browser-Audit-2026!" },
   });
-  await page.goto(`${app.url}/#/tools`);
+  await page.goto(`${app.url}/#/settings/environment`);
   await page.getByRole("button", { name: "SSH管理", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "SSH 连接", exact: true });
   await dialog
@@ -366,7 +371,7 @@ test("all-package inventory is searchable and paginated, while use-environment r
   const before = (
     await (await page.request.get(`${app.url}/api/settings`)).json()
   ).settings.researchEnvironment;
-  await page.goto(`${app.url}/#/tools`);
+  await page.goto(`${app.url}/#/settings/environment`);
   await page.getByRole("button", { name: "Conda", exact: true }).click();
   await page
     .getByRole("button", { name: "展开环境 training", exact: true })
@@ -460,7 +465,7 @@ test("SSH alias discovers real remote environments and packages without changing
   const current = (
     await (await page.request.get(`${app.url}/api/ssh/connections`)).json()
   ).current;
-  await page.goto(`${app.url}/#/tools`);
+  await page.goto(`${app.url}/#/settings/environment`);
   await page.getByRole("button", { name: "SSH管理", exact: true }).click();
   const manager = page.getByRole("dialog", { name: "SSH 连接", exact: true });
   await manager

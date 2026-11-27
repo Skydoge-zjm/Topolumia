@@ -1,105 +1,86 @@
-:root[data-desktop] :is(.topbar, .project-topbar) {
-  min-height: 52px;
-  padding-inline: 16px;
-  gap: 12px;
-  background: var(--desktop-rail);
-  color: var(--color-ink);
-  border-color: var(--color-line-soft);
+:root[data-desktop] {
+  --desktop-controls-width: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+  --desktop-header-height: max(36px, env(titlebar-area-height, 0px));
 }
 
-:root[data-desktop] :is(.topbar, .project-topbar) .brand {
-  min-width: 0;
-  color: var(--color-ink);
+:root[data-desktop] .app {
+  grid-template-rows: var(--desktop-header-height) minmax(0, 1fr);
 }
 
-:root[data-desktop] :is(.topbar, .project-topbar) :is(.brand-copy strong, .account-chip, .account-chip b, .topbar-account-trigger, .topbar-account-trigger strong),
-:root[data-desktop] .project-topbar > strong {
-  color: var(--color-ink);
-}
-
-:root[data-desktop] :is(.topbar, .project-topbar) :is(small, svg, .select-menu-trigger) {
-  color: var(--color-muted);
-}
-
-:root[data-desktop] :is(.topbar, .project-topbar) :is(.select-menu-trigger, .button, .topbar-account-trigger) {
-  border-color: var(--color-line-soft);
-  background: transparent;
-  color: var(--color-ink);
-}
-
-:root[data-desktop] :is(.topbar, .project-topbar) :is(.select-menu-trigger, .button, .topbar-account-trigger):hover {
-  background: var(--desktop-hover);
-  border-color: var(--color-line);
-  color: var(--color-ink);
-}
-
-.desktop-project {
-  display: grid;
-  gap: 2px;
-  padding-inline-start: 12px;
-  border-inline-start: 1px solid var(--color-line);
-  min-width: 0;
-}
-
-.desktop-project-name,
-.desktop-project-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.desktop-project-name {
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.desktop-project-path {
-  color: var(--color-muted);
-  font-size: 12px;
-}
-
-.desktop-status {
-  display: inline-flex;
+.desktop-window-bar {
+  display: flex;
   align-items: center;
-  gap: 5px;
-  color: var(--color-muted);
-  font-size: 12px;
-  white-space: nowrap;
+  gap: 4px;
+  height: var(--desktop-header-height);
+  padding-inline: 8px calc(8px + var(--desktop-controls-width));
+  border-bottom: 1px solid var(--color-line-soft);
+  background: var(--desktop-rail);
+  app-region: drag;
+  user-select: none;
 }
 
-:root[data-desktop] .topbar .desktop-tray-button,
-.desktop-tray-button {
-  display: grid;
+.desktop-window-button,
+.desktop-account-trigger {
+  display: inline-grid;
   place-items: center;
   flex: none;
-  width: 30px;
-  height: 30px;
-  min-height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-muted);
+  app-region: no-drag;
 }
 
-:root[data-desktop] .topbar .desktop-tray-button:hover,
-.desktop-tray-button:hover { background: var(--desktop-hover); }
+.desktop-window-button:not(:disabled):hover,
+.desktop-account-trigger:hover {
+  background: var(--desktop-hover);
+  color: var(--color-ink);
+}
 
-:root[data-desktop] .sidebar { background: var(--desktop-rail); }
-:root[data-desktop] .nav-item { min-height: 34px; }
-:root[data-desktop] .nav-item svg { color: var(--color-muted); }
-:root[data-desktop] .nav-item:hover { background: var(--desktop-hover); }
-:root[data-desktop] .nav-item.active { background: var(--desktop-hover); }
-:root[data-desktop] .nav-item.active::before { display: none; }
-.desktop-agent-nav { margin-bottom: 6px; }
-.desktop-settings-nav { margin-top: 16px; }
+.desktop-window-button:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+.desktop-account-trigger > span:nth-child(2) {
+  display: none;
+}
+
+.desktop-account-trigger .avatar {
+  width: 22px;
+  height: 22px;
+  background: var(--desktop-hover);
+  color: var(--color-ink);
+}
+
+.desktop-language-option[data-state="checked"] {
+  font-weight: 650;
+  color: var(--color-ink);
+}
+
+.desktop-connection {
+  margin-inline-end: 4px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.desktop-window-drag-strip {
+  position: absolute;
+  top: 0;
+  left: env(titlebar-area-x, 0px);
+  width: env(titlebar-area-width, 100%);
+  height: env(titlebar-area-height, 0px);
+  app-region: drag;
+}
+
+:root[data-desktop] .project-main {
+  min-height: calc(100dvh - var(--desktop-header-height));
+}
 
 :root[data-desktop] .agent-workspace-main {
   height: 100%;
   padding: 0;
-}
-
-@media (max-width: 760px) {
-  .desktop-status { display: none; }
-  :root[data-desktop] :is(.topbar, .project-topbar) { gap: 8px; }
 }

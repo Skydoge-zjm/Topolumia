@@ -35,12 +35,11 @@ const themeFile = path.join(app.getPath("userData"), "theme");
 const themes = [["system", "跟随系统"], ["light", "浅色"], ["dark", "深色"]];
 
 function chooseTheme(theme) {
+  if (!themes.some(([value]) => value === theme)) throw new Error("Invalid appearance.");
+  writeFileSync(themeFile, theme, "utf8");
   nativeTheme.themeSource = theme;
-  try {
-    writeFileSync(themeFile, theme, "utf8");
-  } catch (error) {
-    console.error("Could not save the appearance preference:", error.message);
-  }
+  refreshTrayMenu();
+  if (window && !window.isDestroyed()) window.webContents.send("desktop:appearance-changed", theme);
 }
 
 function openExternal(value) {
@@ -55,6 +54,38 @@ function isFromWorkbench(event) {
     URL.parse(frame?.url ?? "")?.origin === origin;
 }
 
+function installWindowShortcuts(target) {
+  const contents = target.webContents;
+  const zoomIn = () => { contents.zoomLevel += 0.5; };
+  const shortcuts = new Map([
+    ["w", () => target.close()],
+    ["q", () => app.quit()],
+    ["r", () => contents.reload()],
+    ["=", zoomIn],
+    ["+", zoomIn],
+    ["-", () => { contents.zoomLevel -= 0.5; }],
+    ["0", () => { contents.zoomLevel = 0; }],
+  ]);
+  contents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || input.alt || input.meta || input.isComposing) return;
+    const key = input.key.toLowerCase();
+    if (input.shift && key !== "+") return;
+    const action = input.control
+      ? shortcuts.get(key)
+      : key === "f11" ? () => target.setFullScreen(!target.isFullScreen()) : undefined;
+    if (!action) return;
+    event.preventDefault();
+    action();
+  });
+}
+
+function windowControlsColors() {
+  return {
+    color: "#00000000",
+    symbolColor: nativeTheme.shouldUseDarkColors ? "#d2d2d8" : "#414249",
+  };
+}
+
 function showWindow() {
   if (!origin || quitting) return;
   if (!window || window.isDestroyed()) {
@@ -66,6 +97,8 @@ function showWindow() {
       minHeight: 480,
       show: false,
       icon,
+      titleBarStyle: "hidden",
+      titleBarOverlay: { ...windowControlsColors(), height: 36 },
       backgroundColor: nativeTheme.shouldUseDarkColors ? "#1b1c20" : "#f5f5f6",
       webPreferences: {
         preload: path.join(directory, "preload.cjs"),
@@ -76,6 +109,7 @@ function showWindow() {
     });
     window = created;
     const contents = created.webContents;
+    installWindowShortcuts(created);
     contents.session.setPermissionRequestHandler((requester, permission, callback) => {
       callback(requester === contents && permission === "clipboard-sanitized-write");
     });
@@ -93,7 +127,6 @@ function showWindow() {
           action: "allow",
           overrideBrowserWindowOptions: {
             parent: created,
-            autoHideMenuBar: true,
             webPreferences: { preload: undefined, nodeIntegration: false, contextIsolation: true, sandbox: true },
           },
         };
@@ -101,6 +134,7 @@ function showWindow() {
       openExternal(url);
       return { action: "deny" };
     });
+    contents.on("did-create-window", (child) => installWindowShortcuts(child));
     contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
       if (isMainFrame && URL.parse(url)?.origin === origin) lastUrl = url;
     });
@@ -170,34 +204,36 @@ async function startService() {
   }
 }
 
-function installMenus() {
-  tray = new Tray(icon);
-  tray.setToolTip("Topolumia");
-  tray.on("click", showWindow);
-  tray.setContextMenu(Menu.buildFromTemplate([
+function refreshTrayMenu() {
+  tray?.setContextMenu(Menu.buildFromTemplate([
     { label: "打开 Topolumia", id: "show-window", click: showWindow },
+    {
+      label: "外观",
+      submenu: themes.map(([value, label]) => ({
+        id: `theme-${value}`,
+        type: "radio",
+        label,
+        checked: nativeTheme.themeSource === value,
+        click: () => {
+          try { chooseTheme(value); }
+          catch (error) {
+            refreshTrayMenu();
+            dialog.showErrorBox("无法保存外观设置", error.message);
+          }
+        },
+      })),
+    },
     { type: "separator" },
     { label: "退出 Topolumia", id: "quit", click: () => app.quit() },
   ]));
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: "Topolumia", submenu: [
-      { label: "隐藏到托盘", accelerator: "Ctrl+W", click: () => window?.close() },
-      { label: "退出", accelerator: "Ctrl+Q", click: () => app.quit() },
-    ] },
-    { label: "编辑", role: "editMenu" },
-    { label: "视图", submenu: [
-      { label: "外观", submenu: themes.map(([value, label]) => ({
-        id: `theme-${value}`, type: "radio", label, checked: nativeTheme.themeSource === value,
-        click: () => chooseTheme(value),
-      })) },
-      { type: "separator" },
-      { label: "刷新", role: "reload" },
-      { label: "实际大小", role: "resetZoom" },
-      { label: "放大", role: "zoomIn" },
-      { label: "缩小", role: "zoomOut" },
-      { label: "全屏", role: "togglefullscreen" },
-    ] },
-  ]));
+}
+
+function installTray() {
+  Menu.setApplicationMenu(null);
+  tray = new Tray(icon);
+  tray.setToolTip("Topolumia");
+  tray.on("click", showWindow);
+  refreshTrayMenu();
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -228,8 +264,14 @@ else {
     } catch (error) {
       if (error.code !== "ENOENT") console.error("Could not read the appearance preference:", error.message);
     }
-    ipcMain.on("desktop:hide-window", (event) => {
-      if (isFromWorkbench(event)) window.close();
+    nativeTheme.on("updated", () => window?.setTitleBarOverlay(windowControlsColors()));
+    ipcMain.handle("desktop:get-appearance", (event) => {
+      if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
+      return nativeTheme.themeSource;
+    });
+    ipcMain.handle("desktop:set-appearance", (event, theme) => {
+      if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
+      chooseTheme(theme);
     });
     ipcMain.handle("desktop:select-service-directory", async (event, selection) => {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
@@ -245,7 +287,7 @@ else {
       const directory = result.filePaths[0];
       return result.canceled || !directory ? { action: "cancelled" } : { action: "selected", directory };
     });
-    installMenus();
+    installTray();
     return startService();
   }).catch((error) => {
     dialog.showErrorBox("Topolumia", error.message);

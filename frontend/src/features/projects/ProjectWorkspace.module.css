@@ -378,7 +378,8 @@
   color: var(--color-muted);
   font-size: 14px;
 }
-.summary {
+.summary,
+.storage {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -388,12 +389,17 @@
   font-size: 14px;
   min-width: 0;
 }
-.summary code {
+.storage {
+  border-top: 0;
+}
+.summary code,
+.storage code {
   flex: 1 1 240px;
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.summary strong {
+.summary strong,
+.storage strong {
   font-size: 14px;
   font-weight: 600;
 }

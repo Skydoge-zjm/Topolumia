@@ -4,7 +4,6 @@
 .topology-workspace > [role=alert] { margin: 8px 16px; }
 
 .topology-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 10px 16px; border-bottom: 1px solid var(--color-line); }
-.research-workspace .topology-bar h1 { margin: 0 8px 0 0; font-size: 16px; font-weight: 650; letter-spacing: 0; white-space: nowrap; }
 .topology-search { position: relative; display: flex; align-items: center; flex: 1 1 220px; max-width: 360px; min-width: 160px; }
 .topology-search > svg { position: absolute; left: 10px; color: var(--color-muted); pointer-events: none; }
 .research-workspace .topology-search > input { min-height: 34px; padding: 6px 34px 6px 32px; background: var(--color-paper); border-color: transparent; }

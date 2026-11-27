@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, rmdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { loadConfig } from "../../src/config.js";
@@ -111,6 +111,31 @@ test("user settings reject unsafe endpoints and paths", async () => {
     );
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  }
+});
+
+test("settings retain the saved model on a write failure and allow a retry", async () => {
+  const { root, config } = await makeFixture();
+  const filePath = config.userSettings.file;
+  const store = new UserSettingsStore({ filePath, config });
+  try {
+    await store.initialize();
+    const original = store.settings.curator.model;
+    await mkdir(filePath, { recursive: true });
+    await assert.rejects(store.update({ curator: { model: "fixture-curator" } }));
+    assert.equal(store.settings.curator.model, original);
+    await rmdir(filePath);
+
+    await Promise.all([
+      store.update({ curator: { model: "fixture-curator" } }),
+      store.update({ git: { timeoutSeconds: 12 } }),
+    ]);
+    const restored = new UserSettingsStore({ filePath, config });
+    await restored.initialize();
+    assert.equal(restored.settings.curator.model, "fixture-curator");
+    assert.equal(restored.settings.git.timeoutSeconds, 12);
+  } finally {
+    await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });
 

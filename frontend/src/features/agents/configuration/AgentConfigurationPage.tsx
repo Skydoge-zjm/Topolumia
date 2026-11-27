@@ -8,6 +8,8 @@ import type { CollaborationContext } from "@/shared/types/api";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import { AutocompleteInput } from "@/shared/ui/AutocompleteInput";
 import { useEditorActivity } from "./useEditorActivity";
+import { AgentExecutionLocation } from "../AgentExecutionLocation";
+import { CuratorModelSettings } from "./CuratorModelSettings";
 import {
   FormActions,
   NativeAgentConfigEditor,
@@ -270,26 +272,12 @@ export function AgentConfigurationPage() {
 
   return (
     <section
-      className={`agent-configuration-layout ${styles.page}`}
+      className={styles.page}
       data-testid="agent-configuration-page"
       translate="no"
     >
-      <header className={styles.header}>
-        <h1>{en ? "Agent configuration" : "Agent 配置"}</h1>
-        <button
-          type="button"
-          className="button"
-          disabled={!canManage || allBusy || !inventory.data}
-          onClick={() => startCheck({})}
-        >
-          <RefreshCw size={15} aria-hidden="true" />
-          {check.isPending &&
-          !check.variables?.profileId &&
-          !check.variables?.integration
-            ? localeText(en, "正在检查…", "Checking…")
-            : localeText(en, "检查全部 Agent", "Check all Agents")}
-        </button>
-      </header>
+      <h1 className="visually-hidden">{en ? "Agent configuration" : "Agent 配置"}</h1>
+      <AgentExecutionLocation en={en} />
       {inventory.isPending && (
         <LoadingSkeleton
           layout="configuration"
@@ -327,44 +315,59 @@ export function AgentConfigurationPage() {
           {notice}
         </p>
       )}
-      {agent && (
+      {inventory.data && (
         <Tabs.Root
           className={styles.panel}
-          value={agent.id}
+          value={agent?.id ?? ""}
           onValueChange={chooseAgent}
           activationMode="manual"
         >
-          <Tabs.List
-            className={styles.engines}
-            aria-label={en ? "Agent engine" : "Agent 引擎"}
-          >
-            {agents.map((item) => {
-              const legacy =
-                item.provider === "opencode" &&
-                engineOrder(item) === 4 &&
-                agents.some((engine) => engineOrder(engine) === 2);
-              return (
-                <Tabs.Trigger
-                  key={item.id}
-                  value={item.id}
-                  className={styles.engine}
-                  disabled={allBusy && item.id !== agent.id}
-                >
-                  <span className={styles.engineDot} aria-hidden="true" />
-                  {legacy
-                    ? item.label.replace(/s*[（(][^）)]*[）)]$/, "")
-                    : item.label}
-                  {legacy && <small>{en ? "Legacy" : "旧版"}</small>}
-                  {item.isDefault && (
-                    <small className={styles.defaultLabel}>
-                      {en ? "Default" : "默认"}
-                    </small>
-                  )}
-                </Tabs.Trigger>
-              );
-            })}
-          </Tabs.List>
-          <Tabs.Content
+          <header className={styles.engineBar}>
+            {agent && (
+              <Tabs.List
+                className={styles.engines}
+                aria-label={en ? "Agent engine" : "Agent 引擎"}
+              >
+                {agents.map((item) => {
+                  const legacy =
+                    item.provider === "opencode" &&
+                    engineOrder(item) === 4 &&
+                    agents.some((engine) => engineOrder(engine) === 2);
+                  return (
+                    <Tabs.Trigger
+                      key={item.id}
+                      value={item.id}
+                      className={styles.engine}
+                      disabled={allBusy && item.id !== agent.id}
+                    >
+                      <span className={styles.engineDot} aria-hidden="true" />
+                      {legacy
+                        ? item.label.replace(/s*[（(][^）)]*[）)]$/, "")
+                        : item.label}
+                      {legacy && <small>{en ? "Legacy" : "旧版"}</small>}
+                      {item.isDefault && (
+                        <small className={styles.defaultLabel}>
+                          {en ? "Default" : "默认"}
+                        </small>
+                      )}
+                    </Tabs.Trigger>
+                  );
+                })}
+              </Tabs.List>
+            )}
+            <button
+              type="button"
+              className="button"
+              disabled={!canManage || allBusy}
+              onClick={() => startCheck({})}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              {check.isPending && !check.variables?.profileId && !check.variables?.integration
+                ? localeText(en, "正在检查…", "Checking…")
+                : localeText(en, "检查全部 Agent", "Check all Agents")}
+            </button>
+          </header>
+          {agent && <Tabs.Content
             value={agent.id}
             key={agent.id}
             className={styles.enginePanel}
@@ -422,7 +425,7 @@ export function AgentConfigurationPage() {
                 }
               />
             )}
-          </Tabs.Content>
+          </Tabs.Content>}
         </Tabs.Root>
       )}
       {integration && (
@@ -482,6 +485,7 @@ export function AgentConfigurationPage() {
           </div>
         </section>
       )}
+      {inventory.data && <CuratorModelSettings en={en} canManage={canManage} />}
     </section>
   );
 }

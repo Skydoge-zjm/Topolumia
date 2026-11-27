@@ -17,7 +17,7 @@
 
 Agent 原生配置在各项目应用数据目录编辑与保存，使用配置页或 [配置模块](../technical/modules/agent-workbench/configuration.md) 的机制，不能替换为改用户主目录全局文件。
 
-默认工作区和项目数据位置在创建页分别显示。修改默认工作区设置影响之后创建的默认工作区。已有项目通过“工具与环境”更新目录绑定。 [存储架构](../technical/architecture/data-and-storage.md)
+默认工作区和项目数据位置在创建页分别显示。修改默认工作区设置影响之后创建的默认工作区。已有项目在「设置」的「工作区」查看数据位置并更新目录绑定。 [存储架构](../technical/architecture/data-and-storage.md)
 
 ## 健康检查与排障
 
