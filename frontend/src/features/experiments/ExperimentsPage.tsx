@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChartLine } from "lucide-react";
 import { api, projectId } from "@/shared/lib/api";
 import { useUiStore } from "@/shared/state/ui";
+import { PageBar } from "@/shared/layout/PageSplitShell";
 import { useResearchPermissions } from "@/features/research/useResearch";
 import { nodeUrl } from "@/features/research/model";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
@@ -37,25 +38,25 @@ export function ExperimentsPage() {
     [experiments.data?.items, filter],
   );
   return (
-    <section translate="no" className="research-workspace">
+    <section translate="no" className="research-workspace wb-page">
       <h1 className="visually-hidden">{en ? "Experiments" : "实验"}</h1>
-      <header className="research-view-bar">
+      <PageBar left={
         <nav className="research-tabs" aria-label={en ? "Experiment views" : "实验视图"}>
           <button className={!recordsView ? "is-active" : ""} onClick={() => setParams({})}>{en ? "Experiments" : "实验"}</button>
           <button className={recordsView ? "is-active" : ""} onClick={() => setParams({ view: "records" })}>{en ? "Training records" : "训练记录"}</button>
         </nav>
-        <div className="research-actions">
+      } right={<div className="research-actions">
           <button className="button" onClick={() => setCompare(true)}>
             <ChartLine size={15} />
             {en ? "Compare experiments" : "实验对比"}
           </button>
           {permissions.nodes && (
-            <Link className="button primary" to="/topology/new?kind=experiment">
+            <Link className={recordsView ? "button" : "button primary"} to="/topology/new?kind=experiment">
               {en ? "New experiment" : "新建实验"}
             </Link>
           )}
-        </div>
-      </header>
+        </div>} />
+      <div className="wb-page-content">
       {recordsView ? <TrainingRecordsView en={en} hostId={params.get("hostId") ?? ""} canEdit={permissions.nodes} /> : <>
       <div className="experiment-run-toolbar">
         <SelectMenu
@@ -111,6 +112,7 @@ export function ExperimentsPage() {
         )}
       </div>
       </>}
+      </div>
       {compare && <ExperimentCompareDialog en={en} onClose={() => setCompare(false)} />}
     </section>
   );

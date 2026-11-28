@@ -1,23 +1,9 @@
-:global(.main):has(> .layout) {
-  padding: 0;
-  scrollbar-gutter: auto;
-}
-
-.layout {
-  display: grid;
-  grid-template-columns: var(--settings-category-width, 200px) minmax(0, 1fr);
-  height: 100%;
-  min-height: 0;
-}
-
 .sections {
   display: flex;
   flex-direction: column;
   gap: 16px;
   min-height: 0;
-  padding: 24px 10px 12px;
-  border-inline-end: 1px solid var(--settings-border, var(--color-line));
-  background: var(--settings-navigation, var(--color-paper));
+  padding: 16px 12px 12px;
   overflow: auto;
 }
 
@@ -50,19 +36,20 @@
   gap: 8px;
   min-height: 34px;
   padding: 6px 10px;
-  border-radius: var(--radius-sm);
-  color: var(--color-muted);
+  border-radius: 7px;
+  color: var(--color-ink-soft);
+  font-size: 13px;
 }
 
 .sections svg { flex: none; }
 
 .sections a:hover {
-  background: var(--color-mint-pale);
+  background: var(--wb-nav-hover);
   color: var(--color-ink);
 }
 
 .sections a[aria-current="page"] {
-  background: var(--desktop-hover, var(--color-mint-soft));
+  background: var(--wb-nav-active);
   color: var(--color-ink);
   font-weight: 600;
 }
@@ -73,12 +60,11 @@
   box-shadow: none;
 }
 
+.sections + :global(.wb-pane) { scrollbar-gutter: stable both-edges; }
+
 .pane {
   min-width: 0;
-  overflow: auto;
-  scrollbar-gutter: stable both-edges;
-  padding: 24px 24px 32px;
-  background: var(--settings-canvas, var(--color-canvas));
+  padding: 0 24px 32px;
 }
 
 .content {
@@ -87,11 +73,7 @@
 }
 
 @media (max-width: 760px) {
-  .layout {
-    height: auto;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
+  .sections + :global(.wb-pane) { scrollbar-gutter: auto; }
   .sections {
     flex-direction: row;
     padding: 8px 12px;
@@ -111,7 +93,6 @@
   .group + .group { margin-top: 0; }
 
   .pane {
-    overflow: visible;
-    padding: 20px 16px 24px;
+    padding: 0 16px 24px;
   }
 }

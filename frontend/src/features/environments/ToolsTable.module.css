@@ -62,6 +62,12 @@
 .groupHealth {
   flex: none;
   margin-inline-start: auto;
+  padding: 0 7px;
+  border: 1px solid var(--wb-border);
+  border-radius: 6px;
+  background: var(--wb-surface-subtle);
+  color: var(--color-muted);
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .groupChevron {

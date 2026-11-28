@@ -1,16 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { api, projectId } from "@/shared/lib/api";
-import type { WorkspaceView } from "@/features/projects/projectWorkspace";
 import { Skeleton } from "@/shared/ui/LoadingSkeleton";
 import { SettingsContext } from "@/features/settings/SettingsPrimitives";
 import { SettingsPath } from "@/features/settings/SettingsPath";
+import { useAgentExecutionLocation } from "./sessions/agentQueries";
 
 export function AgentExecutionLocation({ en, settings = false }: { en: boolean; settings?: boolean }) {
-  const location = useQuery({
-    queryKey: ["project-workspace", projectId()],
-    queryFn: ({ signal }) => api<WorkspaceView>("/api/project-workspaces", { signal }),
-    retry: false,
-  });
+  const location = useAgentExecutionLocation();
   if (settings) return (
     <SettingsContext summary={location.isPending ? <Skeleton width={160} /> : location.data?.runnerDirectory && (
       <SettingsPath path={location.data.runnerDirectory} />

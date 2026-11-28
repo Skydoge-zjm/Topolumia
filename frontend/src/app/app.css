@@ -28,7 +28,7 @@
   min-height: 0;
   padding: 8px;
   border-right: 1px solid var(--color-line);
-  background: var(--desktop-rail, var(--color-paper));
+  background: var(--wb-chrome);
 }
 .sidebar nav,
 .sidebar-pages { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 0; }
@@ -44,8 +44,8 @@ a.nav-item {
   color: var(--color-muted);
   transition: background .18s ease, color .18s ease;
 }
-.nav-item:hover { background: var(--desktop-hover, var(--color-mint-pale)); color: var(--color-ink); }
-.nav-item.active { background: var(--desktop-hover, var(--color-mint-soft)); color: var(--color-ink); }
+.nav-item:hover { background: var(--wb-nav-hover); color: var(--color-ink); }
+.nav-item.active { background: var(--wb-nav-active); color: var(--color-ink); }
 .nav-item:focus-visible { outline: 2px solid var(--color-mint); outline-offset: -2px; box-shadow: none; }
 .sidebar-settings { margin-block-start: auto; }
 .sidebar-tooltip {
@@ -251,7 +251,7 @@ a.nav-item {
 .session-rail-toggle, .agent-page .icon-button { color: var(--color-ink-soft); }.session-rail-toggle:hover, .agent-page .icon-button:hover { background: var(--color-mint-soft); color: var(--color-green2); }
 .session-new { border-color: var(--color-line); background: var(--color-paper); color: var(--color-ink); }.session-new:hover { border-color: var(--color-mint); background: var(--color-mint-pale); }.session-new span { color: var(--color-muted); }
 .agent-page .session { color: var(--color-ink); }.agent-page .session:hover { background: var(--color-canvas); }.agent-page .session.active { background: var(--color-mint-soft); box-shadow: inset 2px 0 var(--color-mint); }.session-mark { color: var(--color-ink-soft); }.session.active .session-mark { color: var(--color-green2); }.session-copy strong { color: var(--color-ink); }.session-copy small { color: var(--color-muted); }.session-empty { color: var(--color-muted); }.session-empty svg { color: var(--color-ink-soft); }.session-empty span { color: var(--color-ink); }
-.conversation { background: var(--color-panel) !important; }.conversation-head { border-bottom-color: var(--color-line); background: var(--color-panel); }.conversation-title h2 { color: var(--color-ink); }.conversation-status { color: var(--color-muted); }.conversation-status i { background: var(--color-mint); }
+.conversation { background: var(--wb-canvas); }.conversation-head { border-bottom-color: var(--color-line); background: var(--color-panel); }.conversation-title h2 { color: var(--color-ink); }.conversation-status { color: var(--color-muted); }.conversation-status i { background: var(--color-mint); }
 .agent-page .button { border-color: var(--color-line); background: var(--color-panel); color: var(--color-ink); }.agent-page .button:hover, .agent-page .button.is-active { border-color: var(--color-mint); background: var(--color-mint-pale); color: var(--color-ink); }.agent-page .button.primary { border-color: var(--color-primary-action, var(--color-mint)); background: var(--color-primary-action, var(--color-mint)); color: var(--color-on-primary); }.agent-page .button.primary:hover { background: var(--color-primary-hover); }
 .agent-page .conversation-scroll { background: var(--color-canvas); scrollbar-color: var(--color-scroll-thumb) transparent; }.agent-page .conversation-scroll > .loading { color: var(--color-muted); }.conversation-empty { color: var(--color-muted); }.conversation-empty-mark { border-color: var(--color-line); background: var(--color-mint-soft); color: var(--color-green2); }.conversation-empty strong { color: var(--color-ink); }
 .agent-page .message header { color: var(--color-muted); }.agent-page .message.user header { color: var(--color-green2); }.agent-page .message-body { color: var(--color-ink-soft); }.agent-page .message-body code { background: var(--color-code); color: var(--color-green2); }

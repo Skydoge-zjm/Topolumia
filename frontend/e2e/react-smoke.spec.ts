@@ -261,21 +261,44 @@ test("Agent workspace remains usable at the 1280 desktop width", async ({ page }
   await page.screenshot({ path: "test-results/agent-workspace-1280.png", fullPage: true });
 });
 
-test("React Agent can create a session and render a Codex fixture reply", async ({ page }) => {
+test("the first message creates one conversation even when the create response is lost", async ({ page }) => {
   await page.request.post(`${app.app.url}/api/auth/login`, { data: smokeCredentials });
-  const profiles = await page.request.get(`${app.app.url}/api/agent-profiles`);
-  const profileData = await profiles.json();
-  const codex = profileData.profiles.find((profile: { provider: string }) => profile.provider === "codex");
-  const created = await page.request.post(`${app.app.url}/api/agent-sessions`, { data: { profileId: codex.id, title: "React UI smoke api" } });
-  const session = await created.json();
   await page.goto(`${app.app.url}/#/agents`);
-  await expect(page.getByRole("heading", { level: 1, name: "Agent 会话", exact: true })).toBeVisible({ timeout: 10_000 });
-  await page.getByRole("button", { name: new RegExp(session.title) }).click();
-  await expect(page.getByRole("heading", { name: session.title })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "开始新的科研会话", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "搜索当前会话", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: /选择新会话引擎/ }).click();
+  await expect(page.getByRole("menuitemradio", { name: /Codex/ })).toBeVisible();
+  await page.keyboard.press("Escape");
   const composer = page.getByRole("textbox", { name: "研究消息" });
-  await expect(composer).toBeVisible({ timeout: 10_000 });
+  const send = page.getByRole("button", { name: "发送消息", exact: true });
+  await expect(send).toBeDisabled();
+  await page.getByRole("button", { name: "梳理当前研究结构", exact: true }).click();
+  await expect(composer).toHaveValue(/梳理当前科研项目/);
+  await expect(composer).toBeFocused();
+  const sessions = async () => (await (await page.request.get(`${app.app.url}/api/agent-sessions`)).json()).sessions;
+  expect(await sessions()).toHaveLength(0);
+
+  await page.route(`${app.app.url}/api/agent-sessions`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    expect((await route.fetch()).status()).toBe(201);
+    await route.abort("failed");
+  });
   await composer.fill("Check the current experiment.");
-  await page.getByRole("button", { name: /发送/ }).click();
+  await send.click();
+  await expect(page.getByRole("alert").filter({ hasText: /fetch/i })).toBeVisible();
+  await expect(composer).toHaveValue("Check the current experiment.");
+  const [session] = await sessions();
+  expect(session.turns).toHaveLength(0);
+
+  await page.unroute(`${app.app.url}/api/agent-sessions`);
+  await page.reload();
+  await expect(composer).toHaveValue("Check the current experiment.");
+  await send.click();
+  await expect(page.getByRole("heading", { name: "研究会话", exact: true })).toBeVisible();
   await expect(page.locator(".message-body").filter({ hasText: "已检查当前实验" })).toBeVisible({ timeout: 60_000 });
+  const finalSessions = await sessions();
+  expect(finalSessions).toHaveLength(1);
+  expect(finalSessions[0].id).toBe(session.id);
+  expect(finalSessions[0].turns).toHaveLength(1);
   await page.request.post(`${app.app.url}/api/agent-sessions/${encodeURIComponent(session.id)}/close`);
 });

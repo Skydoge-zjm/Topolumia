@@ -1,6 +1,6 @@
 :root[data-desktop] {
   --desktop-controls-width: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
-  --desktop-header-height: max(36px, env(titlebar-area-height, 0px));
+  --desktop-header-height: max(var(--wb-window-height), env(titlebar-area-height, 0px));
 }
 
 :root[data-desktop] .app {
@@ -14,68 +14,9 @@
   height: var(--desktop-header-height);
   padding-inline: 8px calc(8px + var(--desktop-controls-width));
   border-bottom: 1px solid var(--color-line-soft);
-  background: var(--desktop-rail);
+  background: var(--wb-chrome);
   app-region: drag;
   user-select: none;
-}
-
-:root[data-desktop] .app[data-settings] {
-  --workspace-rail-width: 54px;
-  --settings-category-width: 200px;
-  --settings-navigation-edge: calc(var(--workspace-rail-width) + var(--settings-category-width));
-  background: var(--settings-navigation);
-}
-
-:root[data-desktop]:has(.app[data-settings]) {
-  --settings-navigation: #f5f5f5;
-  --settings-canvas: #fff;
-  --settings-border: #e2e2e5;
-  --settings-subtle: #f7f7f8;
-  --color-primary-action: #27272b;
-  --color-primary-hover: #414147;
-}
-
-:root[data-desktop][data-dark]:has(.app[data-settings]) {
-  --settings-navigation: #24252a;
-  --settings-canvas: #1d1e22;
-  --settings-border: #3b3c43;
-  --settings-subtle: #23242a;
-  --color-primary-action: #4e5058;
-  --color-primary-hover: #62656f;
-}
-
-:root[data-desktop] .app[data-settings]:has(> .is-collapsed) {
-  --settings-navigation-edge: var(--settings-category-width);
-}
-
-:root[data-desktop] .app[data-settings] > .desktop-window-bar {
-  position: relative;
-  isolation: isolate;
-  border-bottom: 0;
-  background: var(--settings-canvas);
-}
-
-:root[data-desktop] .app[data-settings] > .desktop-window-bar::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  z-index: -1;
-  width: var(--settings-navigation-edge);
-  border-inline-end: 1px solid var(--settings-border);
-  background: var(--settings-navigation);
-  pointer-events: none;
-}
-
-:root[data-desktop] .app[data-settings] .sidebar {
-  background: var(--settings-navigation);
-  border-inline-end-color: transparent;
-}
-
-@media (max-width: 760px) {
-  :root[data-desktop] .app[data-settings] > .desktop-window-bar::before {
-    width: 100%;
-    border-inline-end: 0;
-  }
 }
 
 .desktop-window-button,
@@ -95,7 +36,7 @@
 
 .desktop-window-button:not(:disabled):hover,
 .desktop-account-trigger:hover {
-  background: var(--desktop-hover);
+  background: var(--wb-nav-hover);
   color: var(--color-ink);
 }
 
@@ -111,7 +52,7 @@
 .desktop-account-trigger .avatar {
   width: 22px;
   height: 22px;
-  background: var(--desktop-hover);
+  background: var(--wb-nav-hover);
   color: var(--color-ink);
 }
 
@@ -133,13 +74,4 @@
   width: env(titlebar-area-width, 100%);
   height: env(titlebar-area-height, 0px);
   app-region: drag;
-}
-
-:root[data-desktop] .project-main {
-  min-height: calc(100dvh - var(--desktop-header-height));
-}
-
-:root[data-desktop] .agent-workspace-main {
-  height: 100%;
-  padding: 0;
 }

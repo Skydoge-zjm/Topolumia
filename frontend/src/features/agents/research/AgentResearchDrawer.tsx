@@ -5,7 +5,7 @@ import { api, ApiClientError, projectId } from "@/shared/lib/api";
 import type { AgentSession, ResearchContext } from "@/shared/types/api";
 import { ResearchCandidateCard } from "@/features/research/ResearchCandidateCard";
 import { AgentMotionDrawer } from "../motion/AgentMotionDrawer";
-import type { SessionResearch } from "./useSessionResearch";
+import { awaitingResearchReview, type SessionResearch } from "./useSessionResearch";
 
 type Tab = "context" | "changes" | "runtime";
 export function SourcePreview({
@@ -135,6 +135,7 @@ export function AgentResearchDrawer({
   focusedCandidateId?: string;
 }) {
   const [projectChanges, setProjectChanges] = useState(Boolean(focusedCandidateId));
+  const showProjectChanges = projectChanges || !session;
   useEffect(() => { if (focusedCandidateId) setProjectChanges(true); }, [focusedCandidateId]);
   const context = useQuery({
     queryKey: ["agent-research-context", projectId(), session?.id],
@@ -146,11 +147,11 @@ export function AgentResearchDrawer({
   });
   const project = useQuery({
     queryKey: ["research-context", projectId()],
-    enabled: open && tab === "changes" && projectChanges,
+    enabled: open && tab === "changes" && showProjectChanges,
     queryFn: () =>
       api<ResearchContext>("/api/research/context"),
   });
-  const candidates = projectChanges
+  const candidates = showProjectChanges
     ? (project.data?.candidates ?? [])
     : (context.data?.candidates ?? []);
   const selected = context.data?.selection;
@@ -311,14 +312,15 @@ export function AgentResearchDrawer({
             <div className="change-scope">
               <button
                 className="button"
-                aria-pressed={!projectChanges}
+                aria-pressed={!showProjectChanges}
+                disabled={!session}
                 onClick={() => setProjectChanges(false)}
               >
                 {en ? "This session" : "本会话变更"}
               </button>
               <button
                 className="button"
-                aria-pressed={projectChanges}
+                aria-pressed={showProjectChanges}
                 onClick={() => setProjectChanges(true)}
               >
                 {en ? "Project changes" : "项目变更"}
@@ -326,7 +328,7 @@ export function AgentResearchDrawer({
             </div>
             {project.error && <p role="alert">{project.error.message}</p>}
             {candidates
-              .filter((item) => ["pending", "deferred"].includes(String(item.status)) || item.id === focusedCandidateId)
+              .filter((item) => awaitingResearchReview(item) || item.id === focusedCandidateId)
               .map((candidate) => (
                 <ResearchCandidateCard
                   key={String(candidate.id)}
@@ -338,7 +340,7 @@ export function AgentResearchDrawer({
                 />
               ))}
             {!candidates.some((item) =>
-              ["pending", "deferred"].includes(String(item.status)) || item.id === focusedCandidateId,
+              awaitingResearchReview(item) || item.id === focusedCandidateId,
             ) && <p>{en ? "No changes awaiting review" : "暂无候选变化"}</p>}
           </>
         )}

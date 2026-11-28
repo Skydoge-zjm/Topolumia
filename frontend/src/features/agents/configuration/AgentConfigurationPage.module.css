@@ -1,15 +1,10 @@
 .page {
-  --agent-panel-line: var(--settings-border, var(--color-line));
+  --agent-panel-line: var(--wb-border);
   --agent-row-line: var(--color-line-soft);
   --agent-label-width: 190px;
   --agent-control-width: 320px;
   min-width: 0;
   padding-bottom: 24px;
-}
-
-:global([data-dark]) .page {
-  --agent-panel-line: var(--color-line);
-  --agent-row-line: var(--color-line-soft);
 }
 
 .engineBar,
@@ -33,24 +28,31 @@
   gap: 6px;
   overflow-x: auto;
 }
-.modes {
-  padding: 7px 12px;
-  border-bottom: 1px solid var(--agent-row-line);
-}
 .engineBar {
-  margin-bottom: 20px;
+  margin-bottom: 10px;
 }
-.engineBar > button {
+.modeHost {
+  min-width: 0;
+  max-width: 100%;
   margin-inline-start: auto;
 }
-.engines {
+.modeHost:empty { display: none; }
+.runtimeStatus {
+  padding: 7px 12px;
+  border: 1px solid var(--agent-panel-line);
+  border-bottom: 0;
+  border-radius: 10px 10px 0 0;
+  background: var(--wb-surface-subtle);
+}
+.runtimeStatus + .panel { border-radius: 0 0 10px 10px; }
+.engines, .modes {
   min-width: 0;
   max-width: 100%;
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--agent-panel-line);
   border-radius: 8px;
-  background: var(--settings-subtle, var(--color-paper));
+  background: var(--wb-surface-subtle);
 }
 .engine,
 .mode {
@@ -78,7 +80,8 @@
   font-weight: 600;
 }
 .mode[data-state="active"] {
-  background: var(--settings-subtle, var(--color-paper));
+  border-color: var(--agent-panel-line);
+  background: var(--color-panel);
   color: var(--color-ink);
   font-weight: 600;
 }
@@ -350,12 +353,11 @@
   justify-content: flex-end;
   border-top: 1px solid var(--agent-row-line);
   border-radius: 0 0 9px 9px;
-  background: var(--settings-subtle, var(--color-paper));
+  background: var(--wb-review-tint);
   padding: 12px 20px;
 }
 .footer > span {
   margin-inline-end: auto;
-  color: var(--color-muted);
   font-size: 12px;
 }
 .error,

@@ -14,8 +14,8 @@ import "./features/agents/agent-workbench.css";
 import "./shared/styles/typography.css";
 import "./features/research/ResearchWorkspace.css";
 import "./shared/styles/responsive.css";
-import "./shared/styles/desktop-theme.css";
 import "./app/shells/desktop.css";
+import "./shared/styles/workbench-shell.css";
 
 if (desktop) document.documentElement.dataset.desktop = "";
 initializeAppearance();

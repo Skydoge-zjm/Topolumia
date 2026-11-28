@@ -133,6 +133,7 @@ export type AgentSessionSummary = Pick<StoredAgentSession, "id" | "title" | "pro
   pendingApprovals: Pick<RuntimeApproval, "requestId" | "toolName" | "category">[];
 };
 export interface CreateAgentSessionInput {
+  clientSessionId?: string;
   profileId?: string; title?: string; ownerUserId?: string; researchSessionId?: string; model?: string | null;
   reasoningEffort?: string | null; parentSessionId?: string; resumedFrom?: string; context?: SessionContext; locale?: string;
   cwd?: string; developerInstructions?: string; resumeNativeThreadId?: string | null;

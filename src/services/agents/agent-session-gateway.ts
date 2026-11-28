@@ -8,7 +8,7 @@ function agentError(cause: unknown): Error & { code?: string; status?: number } 
 }
 import { codexItemSchema, codexTurnSchema, type CodexItem } from "../../adapters/agents/shared/native-protocol.js";
 import * as z from "zod/v4";
-import { compactId, versionHash } from "../../lib/hash.js";
+import { compactId, sha256, versionHash } from "../../lib/hash.js";
 import { AppError } from "../../lib/errors.js";
 import { AgentHistoryStore } from "./agent-history-store.js";
 import { redactAgentSecrets } from "../../agent/redact-secrets.js";
@@ -143,8 +143,19 @@ export class AgentSessionGateway {
   }
 
   async create(input: CreateAgentSessionInput = {}) {
+    const id = input.clientSessionId
+      ? `agent_session_${sha256(JSON.stringify([input.ownerUserId, input.clientSessionId])).slice(0, 32)}`
+      : compactId("agent_session");
+    if (input.clientSessionId) {
+      if (!this.sessions.has(id)) this.#restoreRecord(this.historyStore?.get(id));
+      const existing = this.sessions.get(id);
+      if (existing) {
+        if (existing.profileId !== input.profileId)
+          throw new AppError("AGENT_SESSION_ID_CONFLICT", "该会话标识已绑定其他 Agent。", { status: 409 });
+        return this.startups.get(id) ?? this.snapshot(id);
+      }
+    }
     this.#checkRuntimeCapacity();
-    const id = compactId("agent_session");
     const now = new Date().toISOString();
     const session: AgentRuntimeSession = {
       schemaVersion: "agent-session.v1",

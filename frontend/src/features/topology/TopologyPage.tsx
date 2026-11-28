@@ -8,6 +8,7 @@ import { nodeRef, groupRef, objectKey } from "@domain/research/object-ref";
 import { api, projectId } from "@/shared/lib/api";
 import { uiPreferences } from "@/shared/platform/preferences";
 import { useUiStore } from "@/shared/state/ui";
+import { PageBar, PageSplitShell } from "@/shared/layout/PageSplitShell";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import { useResearchPermissions } from "@/features/research/useResearch";
 import { objectUrl, text } from "@/features/research/model";
@@ -43,6 +44,11 @@ function TopologyWorkspace() {
   const [groupEditor, setGroupEditor] = useState(false), [compareNodes, setCompareNodes] = useState<string[] | null>(null), [relating, setRelating] = useState<{ from: ResearchObjectRef; label: string; to?: ResearchObjectRef } | null>(null);
   const [groupAction, setGroupAction] = useState<GroupAction>(), [locate, setLocate] = useState<LocateRequest>();
   const actionSequence = useRef(0), handledFocusRequest = useRef<string | null>(null), searchInput = useRef<HTMLInputElement>(null);
+  const focusSearchOnOpen = useRef(false);
+  const changeOutline = useCallback((open: boolean) => {
+    uiPreferences.setItem(outlineKey, open ? "open" : "closed");
+    setOutline(open);
+  }, [outlineKey]);
 
   useEffect(() => { try { const saved = JSON.parse(uiPreferences.getItem(expandedKey) ?? "[]"); setExpanded(Array.isArray(saved) ? saved : []); } catch { setExpanded([]); } }, [expandedKey]);
   useEffect(() => { setOutline(uiPreferences.getItem(outlineKey) !== "closed"); }, [outlineKey]);
@@ -50,10 +56,21 @@ function TopologyWorkspace() {
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
       if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || (event.target as Element).closest?.("input, textarea, [contenteditable], [role=dialog]")) return;
-      event.preventDefault(); searchInput.current?.focus();
+      event.preventDefault();
+      if (searchInput.current) searchInput.current.focus();
+      else {
+        focusSearchOnOpen.current = true;
+        changeOutline(true);
+      }
     };
     window.addEventListener("keydown", focusSearch); return () => window.removeEventListener("keydown", focusSearch);
-  }, []);
+  }, [changeOutline]);
+  useEffect(() => {
+    if (outline && focusSearchOnOpen.current) {
+      focusSearchOnOpen.current = false;
+      searchInput.current?.focus();
+    }
+  }, [outline]);
 
   const focus = params.get("group") ?? "", { nodes, edges, groups } = query.data ?? EMPTY_TOPOLOGY;
   const persistExpanded = useCallback((ids: string[]) => { setExpanded(current => JSON.stringify(current) === JSON.stringify(ids) ? current : ids); uiPreferences.setItem(expandedKey, JSON.stringify(ids)); }, [expandedKey]);
@@ -109,18 +126,29 @@ function TopologyWorkspace() {
     setSelected([key]); setLocate({ id: key, sequence: ++actionSequence.current });
   };
   const toggleKind = (kind: string) => setHiddenKinds(current => current.includes(kind) ? current.filter(item => item !== kind) : [...current, kind]);
-  const toggleOutline = () => { uiPreferences.setItem(outlineKey, outline ? "closed" : "open"); setOutline(!outline); };
-
   const selectedRefs = selected.map(refOf), selectedNodeIds = selectedRefs.filter(ref => ref.kind === "node").map(ref => ref.id);
   const selectedExperiments = selectedNodeIds.filter(id => nodes.some(node => node.id === id && node.kind === "experiment"));
   const inspected = selected.length === 1 ? selectedRefs[0] : null;
   const filtered = Boolean(needle) || hiddenKinds.length > 0;
   const loadingGraph = query.isPending || Boolean(query.error && !query.data);
+  const newNodeMenu = permissions.nodes && (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild><button className={`button ${selectedExperiments.length >= 2 ? "" : "primary"}`}><Plus size={15} />{en ? "New node" : "新建节点"}<ChevronDown size={14} /></button></DropdownMenu.Trigger>
+      <DropdownMenu.Portal><DropdownMenu.Content className="research-menu" align="end" sideOffset={6}>
+        {NODE_KIND_ORDER.map(kind => { const Icon = kindIcon(kind); return <DropdownMenu.Item key={kind} className="research-menu-item" style={{ "--kind": kindColor(kind) } as CSSProperties} onSelect={() => navigate("/topology/new?kind=" + kind)}><Icon size={15} className="kind-icon" />{kindLabel(kind, en)}</DropdownMenu.Item>; })}
+      </DropdownMenu.Content></DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
 
   return (
-    <section translate="no" className={"research-workspace topology-workspace" + (outline ? "" : " is-outline-closed")}>
+    <section translate="no" className="research-workspace topology-workspace">
       <h1 className="visually-hidden">{en ? "Research topology" : "科研拓扑"}</h1>
-      <header className="topology-bar">
+      <PageSplitShell sidebar={outline && (
+        <aside className="wb-sub-sidebar topology-rail">
+          <div className="wb-sidebar-head">
+            <strong>{en ? "Objects" : "对象"}</strong>
+            <button type="button" className="research-icon-button" aria-label={en ? "Hide outline" : "隐藏大纲"} title={en ? "Hide outline" : "隐藏大纲"} aria-expanded onClick={() => changeOutline(false)}><PanelLeftClose size={16} aria-hidden /></button>
+          </div>
         <div className="topology-search">
           <Search size={15} aria-hidden="true" />
           <input ref={searchInput} aria-label={en ? "Search research objects" : "搜索科研对象"} placeholder={en ? "Search names and summaries" : "搜索名称、概要"} value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === "Escape" && search) { event.stopPropagation(); setSearch(""); } }} />
@@ -133,27 +161,25 @@ function TopologyWorkspace() {
             </button>
           ); })}
         </div>
-        {permissions.nodes && <div className="topology-bar-actions">
-          <button className="button" onClick={() => setGroupEditor(true)}><Layers size={15} />{en ? "New group" : "新建节点组"}</button>
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild><button className="button primary"><Plus size={15} />{en ? "New node" : "新建节点"}<ChevronDown size={14} /></button></DropdownMenu.Trigger>
-            <DropdownMenu.Portal><DropdownMenu.Content className="research-menu" align="end" sideOffset={6}>
-              {NODE_KIND_ORDER.map(kind => { const Icon = kindIcon(kind); return <DropdownMenu.Item key={kind} className="research-menu-item" style={{ "--kind": kindColor(kind) } as CSSProperties} onSelect={() => navigate("/topology/new?kind=" + kind)}><Icon size={15} className="kind-icon" />{kindLabel(kind, en)}</DropdownMenu.Item>; })}
-            </DropdownMenu.Content></DropdownMenu.Portal>
-          </DropdownMenu.Root>
-        </div>}
-      </header>
-      {query.error && <p role="alert">{query.error.message}<button className="button" onClick={() => void query.refetch()}>{en ? "Retry" : "重试"}</button></p>}
-
-      <div className="topology-stage">
-        {outline && <aside className="topology-rail">
+        <div className="topology-outline-scroll">
           {query.isPending ? <LoadingSkeleton layout="rows" label={en ? "Loading outline…" : "正在读取大纲…"} />
             : <TopologyOutline nodes={outlineNodes} groups={groups} expanded={needle ? groups.map(group => group.id) : expanded} selection={selected} en={en} onToggle={toggleGroup} onPick={reveal} />}
-          {!query.isPending && !outlineNodes.length && !groups.length && <p className="research-hint">{filtered ? (en ? "Nothing matches." : "没有匹配的对象。") : (en ? "Nothing here yet." : "还没有对象。")}</p>}
-        </aside>}
-        <div className="research-graph-panel">
-          <button className="topology-rail-toggle" aria-label={outline ? (en ? "Hide outline" : "隐藏大纲") : (en ? "Show outline" : "显示大纲")} aria-expanded={outline} title={outline ? (en ? "Hide outline" : "隐藏大纲") : (en ? "Show outline" : "显示大纲")} onClick={toggleOutline}>{outline ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}</button>
-          {loadingGraph ? <div className="research-graph-canvas container-topology-canvas">{query.isPending && <span className="research-layout-status" role="status">{en ? "Loading research topology…" : "正在读取科研拓扑…"}</span>}</div>
+        </div>
+        </aside>
+      )}>
+        <PageBar className="topology-bar"
+          left={<>
+            {!outline && <button type="button" className="research-icon-button" aria-label={en ? "Show outline" : "显示大纲"} title={en ? "Show outline" : "显示大纲"} aria-expanded={false} onClick={() => changeOutline(true)}><PanelLeftOpen size={16} aria-hidden /></button>}
+            {query.data && <span className="topology-view-summary">{filtered ? (en ? `${outlineNodes.length} matching objects` : `${outlineNodes.length} 个匹配对象`) : (en ? `${nodes.length} objects · ${groups.length} groups` : `${nodes.length} 个对象 · ${groups.length} 个节点组`)}</span>}
+          </>}
+          right={permissions.nodes && <>
+            <button className="button" onClick={() => setGroupEditor(true)}><Layers size={15} />{en ? "New group" : "新建节点组"}</button>
+            {newNodeMenu}
+          </>}
+        />
+        {query.error && <p className="topology-error" role="alert">{query.error.message}<button className="button" onClick={() => void query.refetch()}>{en ? "Retry" : "重试"}</button></p>}
+        <div className="research-graph-panel wb-dot-grid">
+          {loadingGraph ? <div className="research-graph-canvas container-topology-canvas wb-dot-grid">{query.isPending && <span className="research-layout-status" role="status">{en ? "Loading research topology…" : "正在读取科研拓扑…"}</span>}</div>
             : graph.nodes.length ? <TopologyCanvas graph={graph} en={en} storageScope={storageScope} groupAction={groupAction} locate={locate} runsByNode={runsByNode} selection={selected} onSelect={select} onRestoreExpanded={persistExpanded} onOpen={node => navigate(objectUrl(node.object))} onExpand={toggleGroup} onConnect={permissions.nodes ? (from, to) => { const source = graph.nodes.find(node => node.id === objectKey(from)); setRelating({ from, to, label: source ? text(source.label, en) : from.id }); } : undefined} />
             : <div className="research-graph-empty">
                 {filtered ? <>
@@ -161,7 +187,11 @@ function TopologyWorkspace() {
                   <button className="button" onClick={() => { setSearch(""); setHiddenKinds([]); }}>{en ? "Clear search and filters" : "清除搜索与筛选"}</button>
                 </> : <>
                   <h2>{en ? "Start the research graph" : "从第一个科研对象开始"}</h2>
-                  {permissions.nodes && <div className="research-actions">{NODE_KIND_ORDER.map(kind => { const Icon = kindIcon(kind); return <button key={kind} className="button" style={{ "--kind": kindColor(kind) } as CSSProperties} onClick={() => navigate("/topology/new?kind=" + kind)}><Icon size={15} className="kind-icon" />{en ? "New " + kindLabel(kind, en).toLowerCase() : "新建" + kindLabel(kind, en)}</button>; })}</div>}
+                  {permissions.nodes && <div className="research-actions">{NODE_KIND_ORDER.map(kind => (
+                    <button key={kind} className="button topology-empty-action" style={{ "--kind": kindColor(kind) } as CSSProperties} onClick={() => navigate("/topology/new?kind=" + kind)}>
+                      <span aria-hidden />{en ? "New " + kindLabel(kind, en).toLowerCase() : "新建" + kindLabel(kind, en)}
+                    </button>
+                  ))}</div>}
                 </>}
               </div>}
           {selected.length > 1 && <div className="topology-selection-bar" role="toolbar" aria-label={en ? "Selected objects" : "已选对象"}>
@@ -172,7 +202,7 @@ function TopologyWorkspace() {
           </div>}
           {inspected && !loadingGraph && <TopologyInspector key={objectKey(inspected)} object={inspected} en={en} canEdit={permissions.nodes} runs={inspected.kind === "node" ? runsByNode.get(inspected.id) : undefined} expanded={inspected.kind === "group" && expanded.includes(inspected.id)} memberships={inspected.kind === "node" ? groups.filter(group => group.members.some(member => member.nodeId === inspected.id)) : groups.filter(group => group.id === groups.find(item => item.id === inspected.id)?.parentId)} onClose={() => setSelected([])} onNavigate={reveal} onToggleGroup={toggleGroup} onRelate={(from, label) => setRelating({ from, label })} />}
         </div>
-      </div>
+      </PageSplitShell>
 
       {groupEditor && <GroupEditor groups={groups} nodes={nodes} initialMembers={selectedNodeIds} en={en} onClose={() => setGroupEditor(false)} onSaved={group => { setGroupEditor(false); setSelected([]); void client.invalidateQueries({ queryKey: ["topology", projectId()] }); navigate(objectUrl(groupRef(group.id))); }} />}
       {compareNodes && <ExperimentCompareDialog en={en} nodeIds={compareNodes} onClose={() => setCompareNodes(null)} />}

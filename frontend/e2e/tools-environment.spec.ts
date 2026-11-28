@@ -310,8 +310,9 @@ test("Agent configuration owns runtime checks, default models and navigation to 
     .getByRole("link", { name: "Agent 会话", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Agent 会话", level: 2, exact: true }),
+    page.getByRole("heading", { name: "OpenCode", level: 2, exact: true }),
   ).toBeVisible();
+  await expect(page.getByText("默认引擎", { exact: true })).toBeVisible();
 });
 
 test("SSH editor uses shared menus for connection and authentication, including narrow screens", async ({

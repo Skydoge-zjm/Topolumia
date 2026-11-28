@@ -1,4 +1,3 @@
-.header,
 .heading,
 .row,
 .context,
@@ -11,22 +10,22 @@
   gap: 8px 12px;
 }
 
-.header,
 .heading,
 .context,
 .row { justify-content: space-between; }
 
 .header {
-  min-height: 36px;
-  margin-bottom: 20px;
-  flex-wrap: wrap;
+  margin-bottom: 18px;
 }
 .header p {
   margin: 0;
   color: var(--color-muted);
   font-size: 13px;
 }
-.header > :global(.button) { margin-inline-start: auto; }
+
+@media (min-width: 761px) {
+  .header { position: sticky; top: 0; z-index: 5; }
+}
 
 .group { margin: 0 0 24px; min-width: 0; }
 .heading { margin-bottom: 8px; min-height: 24px; flex-wrap: wrap; }
@@ -81,7 +80,9 @@
 }
 .status[data-tone="ready"]::before { background: var(--status-succeeded, var(--color-green2)); }
 .status[data-tone="progress"]::before,
-.status[data-tone="warning"]::before { background: var(--color-warn); }
+.status[data-tone="warning"]::before { background: var(--color-muted); }
+.status[data-tone="review"]::before { background: var(--wb-review-dot); }
+.status[data-tone="review"] { color: var(--wb-review); }
 .status[data-tone="error"]::before { background: var(--color-alert); }
 
 .segments {
@@ -136,6 +137,8 @@
 }
 
 @media (max-width: 550px) {
+  .header { gap: 4px 8px; }
+  .header p { line-height: 1.3; }
   .row { padding-inline: 12px; }
   .contextSummary { justify-content: flex-start; }
 }

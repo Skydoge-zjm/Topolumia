@@ -95,8 +95,7 @@ function RuntimeStatus({
   const authenticated =
     agent.authStatus === "ready" || agent.authStatus === "not-required";
   return (
-    <SettingsGroup title={en ? "Runtime status" : "运行时状态"} action={action}>
-      <div className={styles.statusSection}>
+    <section className={styles.runtimeStatus} aria-label={en ? "Runtime status" : "运行时状态"}>
       <div className={styles.statusRow}>
         <div className={styles.statusItems}>
           <Status state={installation}>
@@ -129,6 +128,7 @@ function RuntimeStatus({
             {checkTime(agent.checkedAt, en)}
           </time>}
         </div>
+        {action}
       </div>
       {agent.status !== "unchecked" && (agent.detail || agent.recovery) && (
         <div className={styles.diagnostics}>
@@ -136,13 +136,13 @@ function RuntimeStatus({
           {agent.recovery && <p>{agent.recovery}</p>}
         </div>
       )}
-      </div>
-    </SettingsGroup>
+    </section>
   );
 }
 
 export function AgentConfigurationPage() {
   const en = useUiStore((state) => state.locale === "en");
+  const [modeHost, setModeHost] = useState<HTMLDivElement | null>(null);
   const client = useQueryClient();
   const project = projectId();
   const key = ["agent-configuration", project];
@@ -267,7 +267,14 @@ export function AgentConfigurationPage() {
       translate="no"
     >
       <h1 className="visually-hidden">{en ? "Agent configuration" : "Agent 配置"}</h1>
-      <SettingsHeader>{en ? "Project defaults apply to new or restarted sessions." : "项目配置在新建或重启会话时生效。"}</SettingsHeader>
+      <SettingsHeader action={inventory.data && (
+        <button type="button" className="button" disabled={!canManage || allBusy} onClick={() => startCheck({})}>
+          <RefreshCw size={15} aria-hidden />
+          {check.isPending && !check.variables?.profileId && !check.variables?.integration
+            ? localeText(en, "正在检查…", "Checking…")
+            : localeText(en, "检查全部 Agent", "Check all Agents")}
+        </button>
+      )}>{en ? "Project defaults apply to new or restarted sessions." : "项目配置在新建或重启会话时生效。"}</SettingsHeader>
       <AgentExecutionLocation en={en} settings />
       {inventory.isPending && (
         <LoadingSkeleton
@@ -344,17 +351,7 @@ export function AgentConfigurationPage() {
                 })}
               </Tabs.List>
             )}
-            <button
-              type="button"
-              className="button"
-              disabled={!canManage || allBusy}
-              onClick={() => startCheck({})}
-            >
-              <RefreshCw size={15} aria-hidden="true" />
-              {check.isPending && !check.variables?.profileId && !check.variables?.integration
-                ? localeText(en, "正在检查…", "Checking…")
-                : localeText(en, "检查全部 Agent", "Check all Agents")}
-            </button>
+            <div className={styles.modeHost} ref={setModeHost} />
           </header>
           {agent && <Tabs.Content
             value={agent.id}
@@ -380,7 +377,7 @@ export function AgentConfigurationPage() {
               }
             />
             {canManage && agent.nativeConfiguration?.available ? (
-              <NativeAgentConfigEditor
+              <NativeAgentConfigEditor modeHost={modeHost}
                 agent={agent}
                 en={en}
                 disabled={check.isPending || configure.isPending}

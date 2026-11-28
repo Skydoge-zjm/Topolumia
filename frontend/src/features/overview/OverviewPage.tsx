@@ -48,16 +48,17 @@ export function OverviewPage() {
   const time = (value: string) => new Date(value).toLocaleString(en ? "en-GB" : "zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
   return (
-    <section className={styles.page}>
+    <section className="wb-page">
       <h1 className="visually-hidden">{en ? "Research overview" : "研究总览"}</h1>
       <ProjectWorkspacePanel en={en} />
+      <div className={`wb-page-content ${styles.page}`}>
       <nav className={styles.attention} aria-label={en ? "Needs attention" : "待处理"}>
-        <Signal icon={GitPullRequest} label={en ? "Changes to review" : "待审变更"} count={pending.length}
+        <Signal icon={GitPullRequest} label={en ? "Changes to review" : "待审变更"} count={pending.length} tone="review"
           to={pending[0] ? `/agents?candidate=${encodeURIComponent(String(pending[0].id))}` : "/agents"} />
         <Signal icon={Sparkles} label={en ? "Agents running" : "运行中的会话"} count={running.length} tone="live" to="/agents" />
         <Signal icon={ListTodo} label={en ? "Overdue actions" : "逾期行动"} count={overdue.length}
           to={overdue[0] ? `/records/${encodeURIComponent(overdue[0].recordId)}` : "/records"} />
-        <Signal icon={CircleAlert} label={en ? "Contested objects" : "存在反驳的对象"} count={health.contested.length}
+        <Signal icon={CircleAlert} label={en ? "Contested objects" : "存在反驳的对象"} count={health.contested.length} tone="review"
           to={health.contested[0] ? nodeUrl(health.contested[0]) : "/topology"} />
       </nav>
       <div className={styles.grid}>
@@ -92,7 +93,7 @@ export function OverviewPage() {
                 </ul>
               </>
             )}
-            {!structure.nodes && !topology.isPending && <p className={styles.empty}>{en ? "No research objects yet." : "尚无科研对象。"}</p>}
+            {!structure.nodes && !topology.isPending && <p className={styles.empty}>{en ? "Open the topology to add the first research object." : "在科研拓扑中添加第一个科研对象。"}</p>}
           </section>
           <section className={styles.panel} aria-labelledby="overview-argument">
             <header><h2 id="overview-argument">{en ? "Object connections" : "对象关联"}</h2></header>
@@ -162,6 +163,7 @@ export function OverviewPage() {
           </section>
         </aside>
       </div>
+      </div>
     </section>
   );
 }
@@ -179,11 +181,12 @@ function Meter({ label, value }: { label: string; value: { done: number; total: 
   );
 }
 
-function Signal({ icon: Icon, label, count, to, tone = "alert" }: { icon: LucideIcon; label: string; count: number; to: string; tone?: "alert" | "live" }) {
+function Signal({ icon: Icon, label, count, to, tone = "attention" }: { icon: LucideIcon; label: string; count: number; to: string; tone?: "attention" | "review" | "live" }) {
   return (
     <Link className={styles.signal} to={to} data-active={count > 0 ? tone : undefined}>
       <Icon size={16} aria-hidden="true" />
       <span>{label}</span>
+      {count > 0 && tone !== "attention" && <i className={styles.signalDot} aria-hidden="true" />}
       <strong>{count}</strong>
     </Link>
   );

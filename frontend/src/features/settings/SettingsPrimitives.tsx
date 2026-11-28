@@ -1,12 +1,10 @@
 import { useId, type ReactNode } from "react";
+import { PageBar } from "@/shared/layout/PageSplitShell";
 import styles from "./SettingsPrimitives.module.css";
 
 export function SettingsHeader({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <header className={styles.header}>
-      <p>{children}</p>
-      {action}
-    </header>
+    <PageBar className={styles.header} left={<p>{children}</p>} right={action} />
   );
 }
 
@@ -46,6 +44,6 @@ export function SettingsContext({ children, summary }: { children: ReactNode; su
   );
 }
 
-export function SettingsStatus({ tone = "idle", children }: { tone?: "idle" | "ready" | "progress" | "warning" | "error"; children: ReactNode }) {
+export function SettingsStatus({ tone = "idle", children }: { tone?: "idle" | "ready" | "progress" | "warning" | "review" | "error"; children: ReactNode }) {
   return <span className={styles.status} data-tone={tone}>{children}</span>;
 }

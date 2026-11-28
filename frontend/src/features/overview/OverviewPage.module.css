@@ -1,5 +1,5 @@
 .page {
-  max-width: 1360px;
+  max-width: 1080px;
   margin: 0 auto;
 }
 
@@ -16,7 +16,7 @@
 }
 .signal {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   align-items: center;
   gap: 10px;
   min-height: 64px;
@@ -43,13 +43,15 @@
 .signal[data-active] {
   color: var(--color-ink);
 }
-.signal[data-active="alert"] svg,
-.signal[data-active="alert"] strong {
-  color: var(--color-alert);
+.signal strong { grid-column: -2; }
+.signalDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--wb-review-dot);
 }
-.signal[data-active="live"] svg,
-.signal[data-active="live"] strong {
-  color: var(--color-green2);
+.signal[data-active="live"] .signalDot {
+  background: var(--wb-brand);
 }
 .grid {
   display: grid;
@@ -64,7 +66,7 @@
 }
 .panel {
   min-width: 0;
-  padding: 18px 20px 20px;
+  padding: 14px 16px;
   border: 1px solid var(--color-line);
   border-radius: 8px;
   background: var(--color-panel);
@@ -255,13 +257,13 @@
   color: var(--color-warn);
 }
 .history {
-  margin: 0 -20px -20px;
+  margin: 0 -16px -14px;
   border: 0;
   border-top: 1px solid var(--color-line-soft);
   border-radius: 0 0 8px 8px;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 900px) {
   .grid {
     grid-template-columns: 1fr;
   }

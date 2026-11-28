@@ -1,5 +1,6 @@
 import type { RouteContext } from "../../route-context.js";
 import { readJsonObject, sendJson, requiredString } from "../../../lib/http.js";
+import { AppError } from "../../../lib/errors.js";
 
 import type { AgentRuntimeIdentity } from "../../../domain/agents/agent-types.js";
 import { MCP_SESSION_HINT } from "../../../domain/research/research-mcp-contract.js";
@@ -83,6 +84,7 @@ export async function handleAgentsSessionsRoutes(context: RouteContext) {
     const refresh = ["true", "1"].includes(url.searchParams.get("refresh") ?? "");
     sendJson(response, 200, {
       schemaVersion: "agent-profiles.v1",
+      defaultProfileId: context.userSettings.settings.agent.defaultProfileId,
       profiles: await agentSessionGateway.profiles({ refresh }),
     });
     return true;
@@ -98,9 +100,14 @@ export async function handleAgentsSessionsRoutes(context: RouteContext) {
   }
   if (pathname === "/api/agent-sessions" && request.method === "POST") {
     const body = await readJsonObject(request);
+    const clientSessionId = body.clientSessionId;
+    if (clientSessionId !== undefined &&
+        (typeof clientSessionId !== "string" || !/^[a-zA-Z0-9_-]{8,100}$/.test(clientSessionId)))
+      throw new AppError("AGENT_SESSION_ID_INVALID", "新会话标识无效。", { status: 422 });
     await ensureFreshForContext("before-agent-session");
     const context = agentContextFromRequest(state, topologyService, body);
     const session = await agentSessionGateway.create({
+      clientSessionId,
       profileId: String(body?.profileId ?? ""),
       model: typeof body?.model === "string" ? body.model.trim() : undefined,
       reasoningEffort:

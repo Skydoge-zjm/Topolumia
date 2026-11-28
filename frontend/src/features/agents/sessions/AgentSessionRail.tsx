@@ -5,8 +5,8 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   Archive,
   ArchiveRestore,
-  ChevronLeft,
-  ChevronRight,
+  MessageSquare,
+  PanelLeftClose,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -107,28 +107,23 @@ export function AgentSessionRail({
   let group = "";
   return (
     <aside
-      className={`agent-panel session-rail ${floating ? "is-floating" : ""}`}
+      className={`agent-panel session-rail wb-sub-sidebar ${floating ? "is-floating" : ""}`}
+      hidden={collapsed}
     >
-      <div className="session-rail-head">
-        {!collapsed && <strong>{en ? "Conversations" : "会话"}</strong>}
+      <div className="session-rail-head wb-sidebar-head">
+        <strong>{en ? "Conversations" : "会话"}</strong>
         <button
           className="session-rail-toggle"
           onClick={onToggle}
-          aria-label={
-            collapsed
-              ? en
-                ? "Expand sessions"
-                : "展开会话列表"
-              : en
-                ? "Collapse sessions"
-                : "折叠会话列表"
-          }
+          aria-label={en ? "Collapse sessions" : "折叠会话列表"}
+          title={en ? "Collapse sessions" : "折叠会话列表"}
+          aria-expanded
         >
-          {collapsed ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
+          <PanelLeftClose size={16} aria-hidden />
         </button>
       </div>
       <button
-        className="session-new"
+        className="session-new wb-sidebar-action"
         onClick={onCreate}
         aria-label={en ? "New session" : "新建会话"}
         title={en ? "New session" : "新建会话"}
@@ -158,11 +153,11 @@ export function AgentSessionRail({
               {en ? "Search message contents" : "搜索消息全文"}
             </button>
           )}
-          <div className="session-filters">
-            <button aria-pressed={!archived} onClick={() => setArchived(false)}>
+          <div className="session-filters" role="group" aria-label={en ? "Session list" : "会话范围"}>
+            <button type="button" aria-pressed={!archived} onClick={() => setArchived(false)}>
               {en ? "Recent" : "最近"}
             </button>
-            <button aria-pressed={archived} onClick={() => setArchived(true)}>
+            <button type="button" aria-pressed={archived} onClick={() => setArchived(true)}>
               {en ? "Archived" : "归档"}
               <small>{sessions.filter((s) => s.archived).length || ""}</small>
             </button>
@@ -354,6 +349,7 @@ export function AgentSessionRail({
         ) : (
           !collapsed && (
             <div className="session-empty">
+              {!query && <MessageSquare size={17} aria-hidden />}
               {query
                 ? en
                   ? "No matching conversations"
@@ -365,6 +361,9 @@ export function AgentSessionRail({
                   : en
                     ? "No conversations"
                     : "暂无会话"}
+              {!query && !archived && !sessions.length && (
+                <small>{en ? "Send your first message to start." : "发送首条消息即可创建会话。"}</small>
+              )}
             </div>
           )
         )}

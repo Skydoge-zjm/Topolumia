@@ -1,7 +1,11 @@
 import { projectId } from "../../../shared/lib/api";
 
-export function agentStorageKey(part: string, sessionId = "") {
-  return `topolumia:agent:v1:${localStorage.getItem("topolumia-actor-id") ?? "local"}:${projectId()}:${part}:${sessionId}`;
+export function agentStorageScope() {
+  return `topolumia:agent:v1:${localStorage.getItem("topolumia-actor-id") ?? "local"}:${projectId()}`;
+}
+
+export function agentStorageKey(part: string, sessionId = "", scope = agentStorageScope()) {
+  return `${scope}:${part}:${sessionId}`;
 }
 export function readAgentStorage<T>(key: string, fallback: T): T {
   try {

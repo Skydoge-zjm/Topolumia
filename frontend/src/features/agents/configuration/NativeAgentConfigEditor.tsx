@@ -1,9 +1,11 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { ArrowUpRight } from "lucide-react";
 import { api, projectId, ApiClientError } from "@/shared/lib/api";
 import { CopySettingsPath, SettingsPath } from "@/features/settings/SettingsPath";
+import { SettingsStatus } from "@/features/settings/SettingsPrimitives";
 import { AutocompleteInput } from "@/shared/ui/AutocompleteInput";
 import { CommonAgentSettings } from "./CommonAgentSettings";
 import {
@@ -31,6 +33,7 @@ type EditorProps = {
   en: boolean;
   disabled: boolean;
   defaultControl?: ReactNode;
+  modeHost?: HTMLElement | null;
   onActivity: (state: { dirty: boolean; busy: boolean }) => void;
   onSaved: () => void;
 };
@@ -90,6 +93,7 @@ function NativeConfigForm({
   en,
   disabled,
   defaultControl,
+  modeHost,
   onActivity,
   onSaved,
 }: EditorProps & {
@@ -167,6 +171,15 @@ function NativeConfigForm({
       setError((problem as Error).message);
     }
   };
+  const modes = (
+    <Tabs.List className={styles.modes} aria-label={en ? "Configuration mode" : "配置模式"}>
+      <Tabs.Trigger className={styles.mode} value="common">{en ? "Common settings" : "常用设置"}</Tabs.Trigger>
+      <Tabs.Trigger className={styles.mode} value="fields">{en ? "All settings" : "完整配置项"}</Tabs.Trigger>
+      <Tabs.Trigger className={styles.mode} value="source">
+        <span className="visually-hidden">{en ? "Native file" : "原生文件"} </span><code className={styles.filename}>{initial.filename}</code>
+      </Tabs.Trigger>
+    </Tabs.List>
+  );
 
   return (
     <form
@@ -211,21 +224,7 @@ function NativeConfigForm({
           setMode(next);
         }}
       >
-        <Tabs.List
-          className={styles.modes}
-          aria-label={en ? "Configuration mode" : "配置模式"}
-        >
-          <Tabs.Trigger className={styles.mode} value="common">
-            {en ? "Common settings" : "常用设置"}
-          </Tabs.Trigger>
-          <Tabs.Trigger className={styles.mode} value="fields">
-            {en ? "All settings" : "完整配置项"}
-          </Tabs.Trigger>
-          <Tabs.Trigger className={styles.mode} value="source">
-            {en ? "Native file" : "原生文件"}{" "}
-            <code className={styles.filename}>{initial.filename}</code>
-          </Tabs.Trigger>
-        </Tabs.List>
+        {modeHost ? createPortal(modes, modeHost) : modes}
         <Tabs.Content value="common">
           {defaultControl}
           <fieldset
@@ -531,7 +530,7 @@ export function FormActions({
   if (!dirty && !saving) return null;
   return (
     <footer className={styles.footer}>
-      <span>{en ? "Unsaved changes" : "有未保存修改"}</span>
+      <SettingsStatus tone="review">{en ? "Unsaved changes" : "有未保存修改"}</SettingsStatus>
       <button
         type="button"
         className="button"

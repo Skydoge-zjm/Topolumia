@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { ToolItem, ToolsEnvironment } from "./types/tools";
 export type { ToolItem, ToolsEnvironment } from "./types/tools";
 import { errorMessage } from "./toolDefinitions";
@@ -186,11 +186,6 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
     return {
       ready: list.filter((item) => ["ready", "installed"].includes(item.status))
         .length,
-      missing: list.filter((item) =>
-        ["unavailable", "error", "timeout", "not_installed"].includes(
-          item.status,
-        ),
-      ).length,
       total: list.length,
     };
   };
@@ -218,7 +213,9 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
       data-setup-page
     >
       <h1 className="visually-hidden">{collecting ? (en ? "Data sources" : "数据接入") : (en ? "Research environment" : "科研环境")}</h1>
-      <SettingsHeader action={!collecting && !sshId && (
+      <SettingsHeader action={collecting
+        ? <Link className="button" to={"/experiments?view=records&hostId=" + encodeURIComponent(sshId || "local")}>{en ? "View records" : "查看记录"}</Link>
+        : !sshId && (
           <button
             className="button"
             disabled={busy || !canInspect || !inventory.data}
@@ -249,7 +246,7 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
             )}
           </>
         ) : inventory.data && (
-          <SettingsStatus tone={allTools.missing ? "warning" : allTools.total > 0 && allTools.ready === allTools.total ? "ready" : "idle"}>
+          <SettingsStatus tone={allTools.ready > 0 ? "ready" : "idle"}>
             {en ? `${allTools.ready}/${allTools.total} tools ready` : `工具可用 ${allTools.ready}/${allTools.total}`}
           </SettingsStatus>
         )}
@@ -322,11 +319,7 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
                         <Icon size={14} aria-hidden="true" />
                       </span>
                       <span className={styles.groupTitle}>{group.name}</span>
-                      <span className={styles.groupHealth}>
-                        <SettingsStatus tone={health.missing ? "warning" : health.total > 0 && health.ready === health.total ? "ready" : "idle"}>
-                          {health.ready}/{health.total}
-                        </SettingsStatus>
-                      </span>
+                      <span className={styles.groupHealth}>{health.ready}/{health.total}</span>
                       <ChevronDown
                         size={15}
                         className={styles.groupChevron}

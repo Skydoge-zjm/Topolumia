@@ -99,14 +99,16 @@ function installWindowControls(target) {
 }
 
 function windowControlsColors() {
+  const dark = nativeTheme.shouldUseDarkColors;
   return {
-    color: "#00000000",
-    symbolColor: nativeTheme.shouldUseDarkColors ? "#d2d2d8" : "#414249",
+    color: dark ? "#111620" : "#f3f5f8",
+    symbolColor: dark ? "#94a3b8" : "#475569",
+    height: 38,
   };
 }
 
 function windowBackground() {
-  return nativeTheme.shouldUseDarkColors ? "#1d1e22" : "#f8f8f9";
+  return windowControlsColors().color;
 }
 
 function showWindow() {
@@ -121,7 +123,7 @@ function showWindow() {
       show: false,
       icon,
       titleBarStyle: "hidden",
-      titleBarOverlay: { ...windowControlsColors(), height: 36 },
+      titleBarOverlay: windowControlsColors(),
       backgroundColor: windowBackground(),
       webPreferences: {
         preload: path.join(directory, "preload.cjs"),

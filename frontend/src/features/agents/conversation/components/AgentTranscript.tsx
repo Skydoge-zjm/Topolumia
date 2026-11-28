@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import {
   ArrowDown,
   ChevronDown,
@@ -19,7 +20,7 @@ import type { AgentApprovalSelection } from "@domain/agents/agent-approval";
 import { ConversationItems } from "./ConversationItems";
 import { WorkingIndicator } from "./WorkingIndicator";
 import { ConversationNavigator } from "./ConversationNavigator";
-import { useSessionResearch } from "../../research/useSessionResearch";
+import type { useSessionResearch } from "../../research/useSessionResearch";
 import { TurnResearchChanges } from "../../research/TurnResearchChanges";
 import { useResearchPermissions } from "@/features/research/useResearch";
 const noEvents: AgentEvent[] = [];
@@ -35,7 +36,11 @@ export function AgentTranscript({
   working,
   onSource,
   onReview,
+  searchOpen,
+  onCloseSearch,
   searchTarget,
+  start,
+  research,
 }: {
   session?: AgentSession;
   sessionId?: string;
@@ -47,7 +52,11 @@ export function AgentTranscript({
   working: boolean;
   onSource: (ref: string, version?: string) => void;
   onReview: (id: string, decision: string, revision: unknown) => Promise<void>;
+  searchOpen: boolean;
+  onCloseSearch: () => void;
   searchTarget?: { eventId: string; sequence: number };
+  start?: ReactNode;
+  research: ReturnType<typeof useSessionResearch>;
 }) {
   const loadingHistory = (loading ?? (!ready && Boolean(sessionId))) && !ready;
   const events = session?.conversationEvents ?? session?.events ?? noEvents;
@@ -57,7 +66,6 @@ export function AgentTranscript({
     () => projector.current(events, Boolean(session?.conversationEvents)),
     [events, session?.conversationEvents],
   );
-  const research = useSessionResearch(session, events);
   const turnChanges = useMemo(() => {
     const settled = new Set(
       session?.turns?.filter((turn) => turn.completedAt).map((turn) => turn.id),
@@ -90,8 +98,7 @@ export function AgentTranscript({
   }, [session?.turns, events, items, research.data?.candidates]);
   const scrollRef = useRef<HTMLDivElement>(null),
     client = useQueryClient();
-  const [searchOpen, setSearchOpen] = useState(false),
-    [query, setQuery] = useState(""),
+  const [query, setQuery] = useState(""),
     [match, setMatch] = useState(0);
   const lastRead = useRef(0),
     readInFlight = useRef(false);
@@ -245,22 +252,15 @@ export function AgentTranscript({
       data-motion-enabled={working}
       data-long-conversation={messages.length > 300 || undefined}
     >
-      <div className="transcript-controls">
-        <button
-          className="icon-button"
-          aria-label={en ? "Search this conversation" : "搜索当前会话"}
-          onClick={() => setSearchOpen((open) => !open)}
-        >
-          <Search size={14} />
-        </button>
-        {pending.length > 0 && (
+      {pending.length > 0 && (
+        <div className="transcript-controls">
           <button className="pending-approval-link" onClick={revealApproval}>
             {en
               ? `${pending.length} approvals waiting · View`
               : `等待 ${pending.length} 项操作授权 · 查看`}
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {searchOpen && (
         <div className="transcript-search">
           <Search size={14} />
@@ -275,7 +275,7 @@ export function AgentTranscript({
             onKeyDown={(e) => {
               if (e.key === "Enter" && matches.length)
                 find(e.shiftKey ? match - 1 : match);
-              if (e.key === "Escape") setSearchOpen(false);
+              if (e.key === "Escape") onCloseSearch();
             }}
             placeholder={en ? "Search messages…" : "搜索消息内容…"}
           />
@@ -302,7 +302,7 @@ export function AgentTranscript({
           </button>
           <button
             aria-label={en ? "Close search" : "关闭搜索"}
-            onClick={() => setSearchOpen(false)}
+            onClick={onCloseSearch}
           >
             <X size={14} />
           </button>
@@ -314,15 +314,15 @@ export function AgentTranscript({
         en={en}
         onNavigate={viewport.pause}
       />
-      <div className="conversation-scroll" ref={scrollRef} role="region" aria-label={en ? "Conversation history" : "会话历史"} aria-busy={loadingHistory}>
+      <div className={`conversation-scroll${start ? " is-starting" : ""}`} ref={scrollRef} role="region" aria-label={en ? "Conversation history" : "会话历史"} aria-busy={loadingHistory}>
         <div className="conversation-content">
           {loadError && <div className="form-error" role="alert">{loadError}{onRetry && <button className="button" onClick={onRetry}>{en ? "Retry" : "重试"}</button>}</div>}
           {loadingHistory ? (
             <LoadingSkeleton layout="conversation" label={en ? "Loading conversation…" : "正在读取会话…"} />
-          ) : loadError && !ready ? null : !items.length ? (
+          ) : loadError && !ready ? null : start || (!items.length ? (
             <div className="conversation-empty">
               <strong>
-                {sessionId ? (en ? "No messages" : "暂无消息") : (en ? "No conversation selected" : "尚未选择会话")}
+                {en ? "No messages" : "暂无消息"}
               </strong>
             </div>
           ) : (
@@ -341,7 +341,7 @@ export function AgentTranscript({
                 />
               )}
             />
-          )}
+          ))}
           {research.error && (
             <div className="agent-turn-changes" role="alert">
               {en ? "Could not load research changes." : "科研变更读取失败。"}

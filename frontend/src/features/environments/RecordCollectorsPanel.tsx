@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { api, projectId } from "@/shared/lib/api";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
@@ -32,13 +31,12 @@ export function RecordCollectorsPanel({ en, sshId, canManage, online, query }: {
   };
   return <SettingsGroup
     title={en ? "Experiment record collection" : "实验记录采集"}
-    action={<Link className="button" to={"/experiments?view=records&hostId=" + encodeURIComponent(sshId || "local")}>{en ? "View records" : "查看记录"}</Link>}
   >
     {query.isPending && <LoadingSkeleton layout="rows" label={en ? "Checking adapters…" : "正在检查采集适配器…"} />}
     {(error || query.error) && <p role="alert">{error || query.error?.message}<button className="button" onClick={() => void query.refetch()}>{en ? "Retry" : "重试"}</button></p>}
     {query.data && (
       <div className="research-table-wrap">
-        <table className={`research-table ${styles.collectorsTable}`}>
+        <table className={`research-table ${styles.collectorsTable}`} aria-label={en ? "Experiment collectors" : "实验记录采集列表"}>
           <thead><tr>
             <th>{en ? "Adapter" : "适配器"}</th>
             <th>{en ? "Status" : "状态"}</th>
