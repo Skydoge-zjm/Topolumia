@@ -12,7 +12,7 @@
 
 侧栏齿轮进入外观与语言。项目列表入口只显示应用设置，工作台入口另显示当前项目的工作区、Agent 配置、科研环境和数据接入。各类别对应独立路由，共用分类栏。总览的目录管理链接直达工作区的目录编辑。实验记录的配置入口直达数据接入。 [设置布局](../../../frontend/src/features/settings/SettingsLayout.tsx)
 
-界面语言保存在当前客户端，切换立即生效。浏览器保存在本地的外观偏好支持跟随系统、浅色和深色。桌面设置与托盘调用同一个 Electron 主进程方法，使用同一份外观文件，并同步已打开的设置页。 [外观设置](../../../frontend/src/features/settings/AppearancePage.tsx) · [桌面主进程](../../../desktop/main.mjs)
+界面语言切换立即生效。页面通过同一接口读写语言和布局偏好。网页使用当前站点的本地存储。桌面主进程将偏好保存在 Electron 用户资料，渲染进程在加载工作台前读取，服务重启更换回环端口时继续使用同一份偏好。外观支持跟随系统、浅色和深色。桌面设置与托盘共用外观文件，并同步已打开的设置页。 [前端偏好接口](../../../frontend/src/shared/platform/preferences.ts) · [桌面偏好存储](../../../desktop/preferences.mjs) · [外观设置](../../../frontend/src/features/settings/AppearancePage.tsx)
 
 Windows x64 版使用 Electron 和 NSIS 安装包。主进程启动随包提供的 Node.js 服务，服务通过回环 HTTP 提供工作台页面。主进程管理托盘、外观偏好和服务退出，后端保存科研数据与会话历史。 [桌面主进程](../../../desktop/main.mjs) · [打包入口](../../../scripts/desktop/windows.mjs) · [服务和运行器的启动与退出](agent-integration.md#服务和运行器的启动与退出)
 

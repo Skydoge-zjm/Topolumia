@@ -11,6 +11,8 @@ declare global {
       selectServiceDirectory(directory: string): Promise<DirectorySelection>;
       getAppearance(): Promise<Appearance>;
       setAppearance(theme: Appearance): Promise<void>;
+      getPreferences(): Promise<Record<string, string>>;
+      setPreference(key: string, value: string | null): Promise<void>;
       onAppearanceChanged(listener: (theme: Appearance) => void): () => void;
     };
   }

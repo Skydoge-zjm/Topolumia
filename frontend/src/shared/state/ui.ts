@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { loadDesktopPreferences, uiPreferences } from "@/shared/platform/preferences";
 
 interface UiState {
   locale: "zh" | "en";
@@ -11,22 +12,30 @@ interface UiState {
   toggleAgentFocus: () => void;
 }
 
+function readUiPreferences() {
+  const locale: UiState["locale"] = uiPreferences.getItem("topolumia-locale") === "en" ? "en" : "zh";
+  return {
+    locale,
+    sidebarCollapsed: uiPreferences.getItem("topolumia-sidebar-collapsed") === "true",
+    sessionRailCollapsed: uiPreferences.getItem("topolumia-session-collapsed") === "true",
+    agentFocus: uiPreferences.getItem("topolumia-agent-focus") === "true",
+  };
+}
+
+export async function restoreDesktopUiPreferences() {
+  await loadDesktopPreferences();
+  useUiStore.setState(readUiPreferences());
+}
+
 export const useUiStore = create<UiState>((set) => ({
-  locale:
-    (window.localStorage.getItem("topolumia-locale") as "zh" | "en" | null) ??
-    "zh",
-  sidebarCollapsed:
-    window.localStorage.getItem("topolumia-sidebar-collapsed") === "true",
-  sessionRailCollapsed:
-    window.localStorage.getItem("topolumia-session-collapsed") === "true",
-  agentFocus: window.localStorage.getItem("topolumia-agent-focus") === "true",
+  ...readUiPreferences(),
   setLocale: (locale) => {
-    window.localStorage.setItem("topolumia-locale", locale);
+    uiPreferences.setItem("topolumia-locale", locale);
     set({ locale });
   },
   toggleSidebar: () =>
     set((state) => {
-      window.localStorage.setItem(
+      uiPreferences.setItem(
         "topolumia-sidebar-collapsed",
         String(!state.sidebarCollapsed),
       );
@@ -34,7 +43,7 @@ export const useUiStore = create<UiState>((set) => ({
     }),
   toggleSessionRail: () =>
     set((state) => {
-      window.localStorage.setItem(
+      uiPreferences.setItem(
         "topolumia-session-collapsed",
         String(!state.sessionRailCollapsed),
       );
@@ -42,7 +51,7 @@ export const useUiStore = create<UiState>((set) => ({
     }),
   toggleAgentFocus: () =>
     set((state) => {
-      window.localStorage.setItem(
+      uiPreferences.setItem(
         "topolumia-agent-focus",
         String(!state.agentFocus),
       );

@@ -59,11 +59,17 @@ test("project management opens application preferences outside a project", async
 async function enableDesktopShell(page: Page) {
   await page.addInitScript(() => {
     let appearance = "system";
+    const preferences: Record<string, string> = {};
     const listeners = new Set<(mode: string) => void>();
     Object.defineProperty(window, "topolumiaDesktop", {
       value: {
         selectServiceDirectory: async () => ({ action: "browse" }),
         getAppearance: async () => appearance,
+        getPreferences: async () => ({ ...preferences }),
+        setPreference: async (key: string, value: string | null) => {
+          if (value === null) delete preferences[key];
+          else preferences[key] = value;
+        },
         setAppearance: async (mode: string) => {
           appearance = mode;
           for (const listener of listeners) listener(mode);

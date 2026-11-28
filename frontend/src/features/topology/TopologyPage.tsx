@@ -6,6 +6,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChartLine, ChevronDown, Layers, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from "lucide-react";
 import { nodeRef, groupRef, objectKey } from "@domain/research/object-ref";
 import { api, projectId } from "@/shared/lib/api";
+import { uiPreferences } from "@/shared/platform/preferences";
 import { useUiStore } from "@/shared/state/ui";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import { useResearchPermissions } from "@/features/research/useResearch";
@@ -43,8 +44,8 @@ function TopologyWorkspace() {
   const [groupAction, setGroupAction] = useState<GroupAction>(), [locate, setLocate] = useState<LocateRequest>();
   const actionSequence = useRef(0), handledFocusRequest = useRef<string | null>(null), searchInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { try { const saved = JSON.parse(localStorage.getItem(expandedKey) ?? "[]"); setExpanded(Array.isArray(saved) ? saved : []); } catch { setExpanded([]); } }, [expandedKey]);
-  useEffect(() => { setOutline(localStorage.getItem(outlineKey) !== "closed"); }, [outlineKey]);
+  useEffect(() => { try { const saved = JSON.parse(uiPreferences.getItem(expandedKey) ?? "[]"); setExpanded(Array.isArray(saved) ? saved : []); } catch { setExpanded([]); } }, [expandedKey]);
+  useEffect(() => { setOutline(uiPreferences.getItem(outlineKey) !== "closed"); }, [outlineKey]);
   useEffect(() => { const timer = setTimeout(() => setQuerySearch(search.trim()), 250); return () => clearTimeout(timer); }, [search]);
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
@@ -55,7 +56,7 @@ function TopologyWorkspace() {
   }, []);
 
   const focus = params.get("group") ?? "", { nodes, edges, groups } = query.data ?? EMPTY_TOPOLOGY;
-  const persistExpanded = useCallback((ids: string[]) => { setExpanded(current => JSON.stringify(current) === JSON.stringify(ids) ? current : ids); localStorage.setItem(expandedKey, JSON.stringify(ids)); }, [expandedKey]);
+  const persistExpanded = useCallback((ids: string[]) => { setExpanded(current => JSON.stringify(current) === JSON.stringify(ids) ? current : ids); uiPreferences.setItem(expandedKey, JSON.stringify(ids)); }, [expandedKey]);
   const ancestors = useCallback((groupId: string | null | undefined) => { const chain: string[] = []; let current = groupId; while (current && !chain.includes(current)) { chain.push(current); current = groups.find(group => group.id === current)?.parentId; } return chain; }, [groups]);
 
   // A link such as "focus in topology" opens the group and its ancestors, then frames it once.
@@ -64,7 +65,7 @@ function TopologyWorkspace() {
     if (!groups.some(group => group.id === focus) || handledFocusRequest.current === focus) return;
     handledFocusRequest.current = focus;
     const previousExpanded = [...expanded], next = [...new Set([...expanded, ...ancestors(focus)])];
-    setExpanded(next); localStorage.setItem(expandedKey, JSON.stringify(next));
+    setExpanded(next); uiPreferences.setItem(expandedKey, JSON.stringify(next));
     setGroupAction({ id: focus, kind: "focus", sequence: ++actionSequence.current, previousExpanded });
     setParams({ group: focus }, { replace: true });
   }, [ancestors, expanded, expandedKey, focus, groups, params, setParams]);
@@ -92,7 +93,7 @@ function TopologyWorkspace() {
 
   const toggleGroup = (id: string) => {
     const closing = expanded.includes(id), next = closing ? expanded.filter(item => item !== id) : [...new Set([...expanded, ...ancestors(id)])];
-    setExpanded(next); localStorage.setItem(expandedKey, JSON.stringify(next));
+    setExpanded(next); uiPreferences.setItem(expandedKey, JSON.stringify(next));
     setGroupAction({ id, kind: closing ? "collapse" : "expand", sequence: ++actionSequence.current, previousExpanded: [...expanded] });
   };
   const select = useCallback((key: string | null, additive: boolean) => {
@@ -108,7 +109,7 @@ function TopologyWorkspace() {
     setSelected([key]); setLocate({ id: key, sequence: ++actionSequence.current });
   };
   const toggleKind = (kind: string) => setHiddenKinds(current => current.includes(kind) ? current.filter(item => item !== kind) : [...current, kind]);
-  const toggleOutline = () => { localStorage.setItem(outlineKey, outline ? "closed" : "open"); setOutline(!outline); };
+  const toggleOutline = () => { uiPreferences.setItem(outlineKey, outline ? "closed" : "open"); setOutline(!outline); };
 
   const selectedRefs = selected.map(refOf), selectedNodeIds = selectedRefs.filter(ref => ref.kind === "node").map(ref => ref.id);
   const selectedExperiments = selectedNodeIds.filter(id => nodes.some(node => node.id === id && node.kind === "experiment"));

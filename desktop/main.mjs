@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchLocalService } from "./local-service.mjs";
+import { openPreferences } from "./preferences.mjs";
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.dirname(directory);
@@ -26,6 +27,7 @@ if (stateFlag !== -1) {
 let window;
 let tray;
 let service;
+let preferences;
 let origin;
 let quitting = false;
 let allowQuit = false;
@@ -54,7 +56,7 @@ function isFromWorkbench(event) {
     URL.parse(frame?.url ?? "")?.origin === origin;
 }
 
-function installWindowShortcuts(target) {
+function installWindowControls(target) {
   const contents = target.webContents;
   const zoomIn = () => { contents.zoomLevel += 0.5; };
   const shortcuts = new Map([
@@ -76,6 +78,23 @@ function installWindowShortcuts(target) {
     if (!action) return;
     event.preventDefault();
     action();
+  });
+  contents.on("will-prevent-unload", (event) => {
+    if (!quitting) return;
+    if (target.isMinimized()) target.restore();
+    target.show();
+    const en = preferences?.get("topolumia-locale") === "en";
+    const answer = dialog.showMessageBoxSync(target, {
+      type: "warning",
+      title: "Topolumia",
+      message: en ? "Quit and discard unsaved changes?" : "退出并放弃未保存的修改？",
+      buttons: en ? ["Keep editing", "Discard and quit"] : ["继续编辑", "放弃并退出"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    if (answer === 1) event.preventDefault(); // Override beforeunload after confirmation.
+    else quitting = false;
   });
 }
 
@@ -113,7 +132,7 @@ function showWindow() {
     });
     window = created;
     const contents = created.webContents;
-    installWindowShortcuts(created);
+    installWindowControls(created);
     contents.session.setPermissionRequestHandler((requester, permission, callback) => {
       callback(requester === contents && permission === "clipboard-sanitized-write");
     });
@@ -138,7 +157,7 @@ function showWindow() {
       openExternal(url);
       return { action: "deny" };
     });
-    contents.on("did-create-window", (child) => installWindowShortcuts(child));
+    contents.on("did-create-window", (child) => installWindowControls(child));
     contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
       if (isMainFrame && URL.parse(url)?.origin === origin) lastUrl = url;
     });
@@ -148,7 +167,7 @@ function showWindow() {
       showWindow();
     });
     created.on("close", (event) => {
-      if (allowQuit) return;
+      if (quitting) return;
       event.preventDefault();
       created.hide();
     });
@@ -186,6 +205,7 @@ async function startService() {
   if (window && !window.isDestroyed()) window.destroy();
   try {
     await previous?.stop();
+    if (quitting) return;
     lastUrl = undefined;
     service = launchLocalService({
       root: backendRoot,
@@ -247,14 +267,21 @@ else {
   app.on("window-all-closed", () => {});
   app.on("before-quit", (event) => {
     if (allowQuit) return;
-    event.preventDefault();
-    if (quitting) return;
+    if (quitting) {
+      event.preventDefault();
+      return;
+    }
     quitting = true;
-    window?.hide();
+  });
+  app.on("will-quit", (event) => {
+    if (allowQuit) return;
+    event.preventDefault();
     void (async () => {
-      try { await service?.stop(); }
-      catch (error) { dialog.showErrorBox("Topolumia", error.message); }
-      finally {
+      try {
+        const results = await Promise.allSettled([service?.stop(), preferences?.flush()]);
+        const errors = results.flatMap((result) => result.status === "rejected" ? [result.reason.message] : []);
+        if (errors.length) dialog.showErrorBox("Topolumia", errors.join("\n"));
+      } finally {
         tray?.destroy();
         allowQuit = true;
         app.quit();
@@ -262,6 +289,7 @@ else {
     })();
   });
   void app.whenReady().then(() => {
+    preferences = openPreferences(path.join(app.getPath("userData"), "ui-preferences.json"));
     try {
       const theme = readFileSync(themeFile, "utf8").trim();
       if (themes.some(([value]) => value === theme)) nativeTheme.themeSource = theme;
@@ -280,6 +308,14 @@ else {
     ipcMain.handle("desktop:set-appearance", (event, theme) => {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
       chooseTheme(theme);
+    });
+    ipcMain.handle("desktop:get-preferences", (event) => {
+      if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
+      return preferences.snapshot();
+    });
+    ipcMain.handle("desktop:set-preference", (event, key, value) => {
+      if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
+      return preferences.set(key, value);
     });
     ipcMain.handle("desktop:select-service-directory", async (event, selection) => {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");

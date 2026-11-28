@@ -50,6 +50,8 @@ npm run docs:check
 
 程序化回归使用临时状态目录。服务从测试夹具定位账号库、项目存储和 Runner 文件。重复使用测试数据时先等待 `app.close()` 完成，再重启实例。 [服务进程回归](../../tests/platform/service-process.test.ts)
 
+Windows x64 在完成构建后运行 `npm run test:e2e -- desktop-lifecycle.spec.ts`，验证取消退出后可以继续编辑、确认退出后停止本机服务，以及端口变化后恢复桌面偏好。 [桌面回归](../../frontend/e2e/desktop-lifecycle.spec.ts)
+
 真实模型、SSH、TeX 编译、Python 与实验 provider 测试有外部条件，按需运行并记录跳过或不可用。真实模型任务的质量要检查候选正文、图表证据和失败重试，不能仅看 HTTP 200 或候选数量。
 
 MLflow 真实服务集成使用 package.json 中 setup:experiment-test-env 与 test:experiment-integration；测试启动隔离的本机 MLflow 服务，验证读取、持久化导入及服务断开后的记录再读。其 Python 依赖不是普通回归测试前提。
