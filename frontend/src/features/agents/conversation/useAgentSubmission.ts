@@ -10,7 +10,7 @@ import {
   writeAgentStorage,
 } from "../sessions/agentStorage";
 
-type Failure = { input: AgentSubmission; error: string };
+type Failure = { input: AgentSubmission; error: string; fromReply?: boolean };
 type Requester = <T>(path: string, options?: RequestInit) => Promise<T>;
 type Options = {
   activeId?: string;
@@ -73,11 +73,11 @@ export function useAgentSubmission({
       const acceptedImages = new Set(
         value.input.attachments?.map((image) => image.id),
       );
-      if (acceptedImages.size)
+      if (!value.fromReply && acceptedImages.size)
         setImages((current) =>
           current.filter((image) => !acceptedImages.has(image.id)),
         );
-      if (readAgentStorage(key, "") === value.input.text) {
+      if (!value.fromReply && readAgentStorage(key, "") === value.input.text) {
         writeAgentStorage(key, "");
         setDraftState({ key, value: "" });
       }
@@ -94,7 +94,11 @@ export function useAgentSubmission({
           : { ...current, [activeId]: value },
       );
   }, [activeId, session, key, storageScope, setImages, setDraftState]);
-  const submit = async (input: AgentSubmission, target: AgentSession, retry = false) => {
+  const submit = async (
+    input: AgentSubmission,
+    target: AgentSession,
+    { retry = false, fromReply = false }: { retry?: boolean; fromReply?: boolean } = {},
+  ) => {
     const id = target.id,
       currentSession = id === activeId,
       capturedKey = agentStorageKey("draft", id, storageScope),
@@ -106,15 +110,16 @@ export function useAgentSubmission({
     setSending((current) => [...current, id]);
     writeAgentStorage(outboxKey, {
       input,
+      fromReply,
       error: en
         ? "Previous submission status is uncertain. Retry with the original message ID."
         : "上一条消息的提交状态需要确认，可用原标识重试。",
     });
-    if (currentSession && (!retry || draft === input.text)) setDraft("");
+    if (!fromReply && currentSession && (!retry || draft === input.text)) setDraft("");
     const submittedImages = new Set(
       input.attachments?.map((image) => image.id),
     );
-    if (currentSession && submittedImages.size)
+    if (!fromReply && currentSession && submittedImages.size)
       setImages((current) =>
         current.filter((image) => !submittedImages.has(image.id)),
       );
@@ -163,17 +168,18 @@ export function useAgentSubmission({
           : en
             ? "Message submission failed"
             : "消息发送失败";
-      writeAgentStorage(outboxKey, { input, error: message });
+      writeAgentStorage(outboxKey, { input, error: message, fromReply });
       setFailures((current) => ({
         ...current,
-        [id]: { input, error: message },
+        [id]: { input, error: message, fromReply },
       }));
-      if (!readAgentStorage(capturedKey, "")) {
+      if (!fromReply && !readAgentStorage(capturedKey, "")) {
         writeAgentStorage(capturedKey, input.text);
         if (activeRef.current === id)
           setDraftState({ key: capturedKey, value: input.text });
       }
       if (
+        !fromReply &&
         input.attachments?.length &&
         !readAgentStorage<AgentImageAttachment[]>(capturedImagesKey, []).length
       ) {
@@ -215,6 +221,29 @@ export function useAgentSubmission({
     }
   };
   const failure = activeId ? failures[activeId] : undefined;
+  const isSubmitting = Boolean(activeId && sending.includes(activeId));
+  const canRegenerate = Boolean(session && !session.archived && !failure && !isSubmitting &&
+    !session.queuedMessages?.length && !session.pendingApprovals?.length &&
+    ["ready", "detached", "closed", "failed"].includes(session.status));
+  const regenerate = (prompt: { text?: string; attachments?: AgentImageAttachment[] }) => {
+    if (!session || !canRegenerate) return;
+    try {
+      const input = AgentTurnInputSchema.parse({
+        text: prompt.text ?? "",
+        attachmentIds: prompt.attachments?.map(image => image.id),
+        model: model || undefined,
+        reasoningEffort: effort,
+      });
+      void submit({
+        ...input,
+        reasoningEffort: effort,
+        clientMessageId: crypto.randomUUID(),
+        attachments: prompt.attachments,
+      }, session, { fromReply: true });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "输入无效");
+    }
+  };
   const recover = () => {
     if (!failure) return;
     setDraft(failure.input.text);
@@ -232,9 +261,11 @@ export function useAgentSubmission({
       submit({ text, model: model || undefined, reasoningEffort: effort, clientMessageId: crypto.randomUUID() }, target),
     failure,
     recover,
+    regenerate,
+    canRegenerate,
     retry: () => {
-      if (failure && session) void submit(failure.input, session, true);
+      if (failure && session) void submit(failure.input, session, { retry: true, fromReply: failure.fromReply });
     },
-    isSubmitting: Boolean(activeId && sending.includes(activeId)),
+    isSubmitting,
   };
 }

@@ -20,7 +20,7 @@ import type { AgentApprovalSelection } from "@domain/agents/agent-approval";
 import { ConversationItems } from "./ConversationItems";
 import { WorkingIndicator } from "./WorkingIndicator";
 import { ConversationNavigator } from "./ConversationNavigator";
-import type { useSessionResearch } from "../../research/useSessionResearch";
+import { awaitingResearchReview, type useSessionResearch } from "../../research/useSessionResearch";
 import { TurnResearchChanges } from "../../research/TurnResearchChanges";
 import { useResearchPermissions } from "@/features/research/useResearch";
 const noEvents: AgentEvent[] = [];
@@ -36,6 +36,8 @@ export function AgentTranscript({
   working,
   onSource,
   onReview,
+  onRegenerate,
+  regenerateDisabled,
   searchOpen,
   onCloseSearch,
   searchTarget,
@@ -52,6 +54,8 @@ export function AgentTranscript({
   working: boolean;
   onSource: (ref: string, version?: string) => void;
   onReview: (id: string, decision: string, revision: unknown) => Promise<void>;
+  onRegenerate?: (prompt: Pick<ConversationItem, "text" | "attachments">) => void;
+  regenerateDisabled?: boolean;
   searchOpen: boolean;
   onCloseSearch: () => void;
   searchTarget?: { eventId: string; sequence: number };
@@ -66,6 +70,16 @@ export function AgentTranscript({
     () => projector.current(events, Boolean(session?.conversationEvents)),
     [events, session?.conversationEvents],
   );
+  const turns = useMemo(() => {
+    const groups: { items: ConversationItem[]; prompt?: ConversationItem }[] = [];
+    for (const item of items) {
+      const prompt = item.kind === "message" && item.role === "user" ? item : undefined;
+      if (prompt || !groups.length) groups.push({ items: [item], prompt });
+      else groups[groups.length - 1].items.push(item);
+    }
+    return groups;
+  }, [items]);
+  const commandTurns = useMemo(() => new Set(session?.turns?.filter(turn => turn.kind === "command").map(turn => turn.id)), [session?.turns]);
   const turnChanges = useMemo(() => {
     const settled = new Set(
       session?.turns?.filter((turn) => turn.completedAt).map((turn) => turn.id),
@@ -239,6 +253,14 @@ export function AgentTranscript({
     }
   };
   const pending = session?.pendingApprovals ?? [];
+  const reviewTurns = new Set<string>();
+  for (const approval of pending) {
+    const turnId = approval.turnId ?? session?.activeTurnId;
+    if (turnId) reviewTurns.add(turnId);
+  }
+  for (const candidate of research.data?.candidates ?? []) {
+    if (candidate.turnId && awaitingResearchReview(candidate)) reviewTurns.add(candidate.turnId);
+  }
   const revealApproval = () => {
     viewport.pause();
     const target = scrollRef.current?.querySelector<HTMLElement>(
@@ -313,6 +335,7 @@ export function AgentTranscript({
         scrollRef={scrollRef}
         en={en}
         onNavigate={viewport.pause}
+        reviewTurns={reviewTurns}
       />
       <div className={`conversation-scroll${start ? " is-starting" : ""}`} ref={scrollRef} role="region" aria-label={en ? "Conversation history" : "会话历史"} aria-busy={loadingHistory}>
         <div className="conversation-content">
@@ -326,21 +349,41 @@ export function AgentTranscript({
               </strong>
             </div>
           ) : (
-            <ConversationItems
-              items={items}
-              en={en}
-              groupActivities={false}
-              onApproval={approval}
-              canApproveHighRisk={permissions.approveHighRisk}
-              onSource={onSource}
-              afterItem={(item) => (
-                <TurnResearchChanges
-                  candidates={turnChanges.get(item.key) ?? []}
-                  en={en}
-                  onReview={onReview}
-                />
-              )}
-            />
+            <div className="conversation-thread">
+              {turns.map(({ items: rows, prompt }) => {
+                const reply = prompt && rows.filter(item => item.finalReply && item.turnKey === prompt.turnKey).at(-1);
+                const regenerate = prompt && onRegenerate && reply && !commandTurns.has(prompt.turnKey ?? "") &&
+                  (prompt.text?.trim() || prompt.attachments?.length) ? {
+                    messageKey: reply.key,
+                    disabled: regenerateDisabled,
+                    run: () => {
+                      viewport.latest();
+                      onRegenerate(prompt);
+                    },
+                  } : undefined;
+                return (
+                  <div className="conversation-turn" key={rows[0].key}>
+                    <ConversationItems
+                      items={rows}
+                      en={en}
+                      groupActivities={false}
+                      deferMessages={items.length > 100}
+                      onApproval={approval}
+                      canApproveHighRisk={permissions.approveHighRisk}
+                      onSource={onSource}
+                      regenerate={regenerate}
+                      afterItem={(item) => (
+                        <TurnResearchChanges
+                          candidates={turnChanges.get(item.key) ?? []}
+                          en={en}
+                          onReview={onReview}
+                        />
+                      )}
+                    />
+                  </div>
+                );
+              })}
+            </div>
           ))}
           {research.error && (
             <div className="agent-turn-changes" role="alert">

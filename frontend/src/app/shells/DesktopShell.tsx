@@ -1,9 +1,10 @@
 import { useSyncExternalStore, type PropsWithChildren } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { confirmUnsavedChanges } from "@/features/research/useResearch";
 import { useUiStore } from "@/shared/state/ui";
+import { BrandMark } from "@/shared/ui/BrandMark";
 import styles from "../entry/entry.module.css";
 import {
   AccountMenu,
@@ -43,6 +44,7 @@ function DesktopWindowBar({ area, context, connection, onSignOut }: ShellProps) 
   const { locale, setLocale } = useUiStore();
   const en = locale === "en";
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const canGoBack = useSyncExternalStore(subscribeToHistory, () => navigationHistory?.canGoBack ?? false);
   const canGoForward = useSyncExternalStore(subscribeToHistory, () => navigationHistory?.canGoForward ?? false);
 
@@ -59,6 +61,12 @@ function DesktopWindowBar({ area, context, connection, onSignOut }: ShellProps) 
       <button className="desktop-window-button" type="button" aria-label={en ? "Forward" : "前进"} title={en ? "Forward" : "前进"} disabled={!canGoForward} onClick={() => navigateHistory(1)}>
         <ChevronRight size={16} aria-hidden />
       </button>
+      {pathname === "/agents" && (
+        <div className="desktop-window-title" translate="no">
+          <BrandMark size={15} />
+          <span>Topolumia{context?.project?.name ? ` · ${context.project.name}` : ""}</span>
+        </div>
+      )}
       <span className="topbar-spacer" />
       {connection !== "connected" && (
         <span className="desktop-connection" role="status">

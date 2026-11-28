@@ -281,6 +281,36 @@ describe("Agent workspace interactions", () => {
     expect(requests.at(-1)?.path).toBe("/api/agent-sessions/one/cancel");
   });
 
+  it("regenerates a reply using its own prompt and attachments while leaving the composer draft intact", async () => {
+    const event = (cursor: number, type: string, payload: Record<string, unknown>) => ({
+      id: `regenerate-${cursor}`,
+      cursor,
+      type,
+      payload,
+      sessionId: "one",
+      turnId: "original",
+      occurredAt: "",
+    });
+    rows[0].conversationEvents = [
+      event(1, "user.message", {
+        text: "Explain this chart",
+        attachments: [{ id: "chart-image", name: "chart.png", mimeType: "image/png", width: 32, height: 24 }],
+      }),
+      event(2, "assistant.message.completed", { blockId: "answer", text: "The original reply" }),
+      event(3, "turn.completed", {}),
+    ];
+    const user = await open();
+    const input = screen.getByRole("textbox", { name: "研究消息" });
+    await user.type(input, "A different draft");
+    await user.click(screen.getByRole("button", { name: "重新生成" }));
+    expect(requests[0]).toMatchObject({
+      path: "/api/agent-sessions/one/turns",
+      body: { text: "Explain this chart", attachmentIds: ["chart-image"], clientMessageId: expect.any(String) },
+    });
+    expect(input).toHaveValue("A different draft");
+    expect(screen.getByText("The original reply")).toBeVisible();
+  });
+
   it("retains a session's queued messages across selection changes and removes only the requested entry", async () => {
     rows[0].status = "running";
     rows[0].queuedMessages = [

@@ -1,6 +1,6 @@
 import type { ConversationItem } from "./agentConversation";
 
-export type ConversationWaypoint = { key: string; text: string; reply: string };
+export type ConversationWaypoint = { key: string; turnKey?: string; text: string; reply: string };
 const excerptCache = new WeakMap<
   ConversationItem,
   { text: string; excerpt: string }
@@ -27,6 +27,7 @@ export function conversationWaypoints(
     if (item.role === "user") {
       current = {
         key: item.key,
+        ...(item.turnKey ? { turnKey: item.turnKey } : {}),
         text:
           item.text ||
           item.attachments?.map((image) => image.name).join(", ") ||

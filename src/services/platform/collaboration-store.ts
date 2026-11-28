@@ -507,7 +507,7 @@ export class CollaborationStore extends EventEmitter {
     this.db.prepare("DELETE FROM agent_credentials WHERE project_id=?").run(projectId);
     this.emit("access-changed");
   }
-  updateProjectWorkspace(projectId: string, workspace: ProjectWorkspaceChoice, expectedRevision: number, actor: CollaborationActor | null) {
+  updateProjectWorkspace(projectId: string, workspace: ProjectWorkspaceChoice, expectedRevision: number, actor: CollaborationActor | null, name?: string) {
     this.ensureReady();
     if (!actor?.isServerAdmin || !actor.user) throw new AppError("FORBIDDEN", "只有服务器管理员可以关联项目工作目录。", { status: 403 });
     this.db.exec("BEGIN IMMEDIATE");
@@ -517,7 +517,7 @@ export class CollaborationStore extends EventEmitter {
       const root = workspace.kind === "local" ? workspace.directory : this.projectRootFactory ? this.projectRootFactory(projectId) : project.root;
       this.assertWorkspaceAvailable(root, projectId);
       const value = { ...workspace, ...(workspace.kind === "managed" ? { directory: root } : {}), revision: expectedRevision + 1 };
-      this.db.prepare("UPDATE projects SET root=?,updated_at=? WHERE id=?").run(root, nowIso(), projectId);
+      this.db.prepare("UPDATE projects SET root=?,name=?,updated_at=? WHERE id=?").run(root, name ?? project.name, nowIso(), projectId);
       this.db.prepare("INSERT INTO project_workspaces VALUES(?,?) ON CONFLICT(project_id) DO UPDATE SET body=excluded.body").run(projectId, JSON.stringify(value));
       this.db.exec("COMMIT");
     } catch (error) { this.db.exec("ROLLBACK"); throw error; }

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, Tray } from "electron";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchLocalService } from "./local-service.mjs";
 import { openPreferences } from "./preferences.mjs";
 
@@ -15,6 +15,8 @@ const node = app.isPackaged
   ? path.join(resources, "node", "node.exe")
   : process.env.TOPOLUMIA_DESKTOP_NODE ?? "node";
 const icon = path.join(resources, "icon.png");
+const bootFile = path.join(directory, "boot.html");
+const bootPathname = pathToFileURL(bootFile).pathname;
 
 if (stateFlag !== -1) {
   if (!stateDirectory || !path.isAbsolute(stateDirectory))
@@ -33,6 +35,9 @@ let quitting = false;
 let allowQuit = false;
 let localServiceOrigin;
 let lastUrl;
+let bootLoad;
+let serviceStart;
+let startupError;
 const themeFile = path.join(app.getPath("userData"), "theme");
 const themes = [["system", "跟随系统"], ["light", "浅色"], ["dark", "深色"]];
 
@@ -54,6 +59,11 @@ function isFromWorkbench(event) {
   const frame = event.senderFrame;
   return event.sender === window?.webContents && frame === window.webContents.mainFrame &&
     URL.parse(frame?.url ?? "")?.origin === origin;
+}
+
+function isBootPage(url) {
+  const parsed = URL.parse(url);
+  return parsed?.protocol === "file:" && !parsed.hostname && parsed.pathname === bootPathname;
 }
 
 function installWindowControls(target) {
@@ -111,8 +121,39 @@ function windowBackground() {
   return windowControlsColors().color;
 }
 
+function bootImages() {
+  try {
+    const source = readFileSync(path.join(backendRoot, "frontend", "dist", "brand", "topolumia-logo-variant-5.svg"), "utf8");
+    const cropped = source.replace('viewBox="0 0 512 512"', 'viewBox="88 89 336 336"');
+    const image = (svg) => "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64");
+    return { light: image(cropped), dark: image(cropped.replace('color="#0F172A"', 'color="#A7B8CE"')) };
+  } catch (error) {
+    console.error("Could not load the startup logo:", error.message);
+    return {};
+  }
+}
+
+function loadBoot(target) {
+  const sendState = () => {
+    if (!target.isDestroyed() && isBootPage(target.webContents.getURL()))
+      target.webContents.send("desktop:boot-state", startupError ? { error: startupError } : {});
+  };
+  if (bootLoad?.target === target) return bootLoad.ready;
+  if (isBootPage(target.webContents.getURL())) {
+    sendState();
+    return Promise.resolve();
+  }
+  const ready = target.loadFile(bootFile, {
+    query: { locale: preferences?.get("topolumia-locale") === "en" ? "en" : "zh", ...bootImages() },
+  }).then(sendState).finally(() => {
+    if (bootLoad?.target === target) bootLoad = undefined;
+  });
+  bootLoad = { target, ready };
+  return ready;
+}
+
 function showWindow() {
-  if (!origin || quitting) return;
+  if (quitting) return;
   if (!window || window.isDestroyed()) {
     const created = new BrowserWindow({
       title: "Topolumia",
@@ -175,8 +216,9 @@ function showWindow() {
     });
     created.on("closed", () => { if (window === created) window = undefined; });
     created.once("ready-to-show", () => { if (!quitting) created.show(); });
-    void created.loadURL(lastUrl ?? origin + "/#/login").catch((error) => {
-      if (!quitting) void reportServiceFailure(error.message);
+    const loading = origin ? created.loadURL(lastUrl ?? origin + "/#/login") : loadBoot(created);
+    void loading.catch((error) => {
+      if (origin && window === created && !quitting) void showServiceFailure(error.message);
     });
     return;
   }
@@ -185,49 +227,59 @@ function showWindow() {
   window.focus();
 }
 
-async function reportServiceFailure(detail) {
+async function showServiceFailure(detail) {
   if (quitting) return;
-  const { response } = await dialog.showMessageBox({
-    type: "error",
-    title: "Topolumia",
-    message: "本机服务不可用",
-    detail,
-    buttons: ["重试", "退出"],
-    cancelId: 1,
-  });
-  if (quitting) return;
-  if (response === 1) app.quit();
-  else void startService();
+  startupError = detail;
+  origin = localServiceOrigin = undefined;
+  if (!window || window.isDestroyed()) showWindow();
+  try { await loadBoot(window); }
+  catch {
+    if (!quitting) dialog.showErrorBox("Topolumia", detail);
+  }
 }
 
-async function startService() {
+function startService() {
+  if (quitting || serviceStart) return serviceStart;
   const previous = service;
-  localServiceOrigin = undefined;
-  origin = undefined;
-  if (window && !window.isDestroyed()) window.destroy();
-  try {
+  startupError = undefined;
+  origin = localServiceOrigin = lastUrl = undefined;
+  if (!window || window.isDestroyed()) showWindow();
+  const boot = loadBoot(window);
+  serviceStart = (async () => {
+    let stopped = false;
     await previous?.stop();
     if (quitting) return;
-    lastUrl = undefined;
-    service = launchLocalService({
+    const current = launchLocalService({
       root: backendRoot,
       entry: path.join(backendRoot, "dist", "src", "server.js"),
       executable: node,
       stateDirectory,
       onExit: ({ stderr }) => {
-        if (!quitting && localServiceOrigin) {
-          localServiceOrigin = undefined;
-          if (stderr) console.error(stderr);
-          void reportServiceFailure("本机服务意外停止，请重试。");
+        stopped = true;
+        if (stderr) console.error(stderr);
+        if (service === current && origin && !quitting) {
+          void showServiceFailure(preferences?.get("topolumia-locale") === "en"
+            ? "The local service stopped unexpectedly."
+            : "本机服务意外停止。");
         }
       },
     });
-    localServiceOrigin = await service.ready;
-    origin = localServiceOrigin;
-    showWindow();
-  } catch (error) {
-    if (!quitting) void reportServiceFailure(error.message);
-  }
+    service = current;
+    const [address] = await Promise.all([current.ready, boot]);
+    if (quitting) return;
+    const target = window;
+    await loadBoot(target);
+    if (quitting || target.isDestroyed()) return;
+    if (stopped) throw new Error("本机 Topolumia 服务已退出。");
+    origin = localServiceOrigin = address;
+    target.webContents.send("desktop:boot-state", { ready: true });
+    await target.loadURL(address + "/#/login");
+  })().catch(async (error) => {
+    if (!startupError) await showServiceFailure(error.message);
+  }).finally(() => { serviceStart = undefined; });
+  // Observe the local page load even when stopping the previous service fails.
+  void boot.catch(() => {});
+  return serviceStart;
 }
 
 function refreshTrayMenu() {
@@ -318,6 +370,12 @@ else {
     ipcMain.handle("desktop:set-preference", (event, key, value) => {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
       return preferences.set(key, value);
+    });
+    ipcMain.handle("desktop:retry-boot", (event) => {
+      if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame ||
+          !isBootPage(event.senderFrame.url) || !startupError)
+        throw new Error("Invalid desktop request.");
+      return startService();
     });
     ipcMain.handle("desktop:select-service-directory", async (event, selection) => {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");

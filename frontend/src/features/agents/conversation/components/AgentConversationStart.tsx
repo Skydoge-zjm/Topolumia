@@ -1,4 +1,4 @@
-import { Sparkles } from "lucide-react";
+import { BrandMark } from "@/shared/ui/BrandMark";
 import { Skeleton } from "@/shared/ui/LoadingSkeleton";
 import { useAgentExecutionLocation } from "../../sessions/agentQueries";
 
@@ -30,7 +30,7 @@ export function AgentConversationStart({ en, engine, isDefault, ready, starting,
   const directory = path?.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
   return (
     <div className="agent-start">
-      <span className="agent-start-icon" aria-hidden="true"><Sparkles size={18} /></span>
+      <BrandMark size={28} />
       <h2>{en ? "Start a research conversation" : "开始新的科研会话"}</h2>
       <div className="agent-start-context">
         {engine && <span>{engine}{isDefault && (en ? " (default)" : "（默认）")}</span>}

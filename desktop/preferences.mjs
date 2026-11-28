@@ -9,6 +9,7 @@ const keys = new Set([
   "topolumia-chart-view",
 ]);
 const projectPrefixes = [
+  "topolumia-onboarding:",
   "topolumia-group-expanded:",
   "topolumia-topology-outline:",
   "topolumia-container-layout:",

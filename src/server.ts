@@ -25,6 +25,7 @@ import { handleResearchObjectRoutes } from "./http/routes/research/objects.js";
 import { handlePlatformSettingsRoutes } from "./http/routes/platform/settings.js";
 import { handleExperimentsRoutes } from "./http/routes/experiments.js";
 import { handlePlatformSchemasRoutes } from "./http/routes/platform/schemas.js";
+import { handleOnboardingAgentCheck, handleOnboardingRoutes } from "./http/routes/platform/onboarding.js";
 import { handleAgentsSessionsRoutes } from "./http/routes/agents/sessions.js";
 import { handleResearchEventsRoutes } from "./http/routes/research/events.js";
 import { handlePlatformSourcesRoutes } from "./http/routes/platform/sources.js";
@@ -50,6 +51,7 @@ import { SshConnectionService } from "./ssh/ssh-connection-service.js";
 import { SshEnvironmentHub } from "./ssh/ssh-environment-hub.js";
 
 const routeHandlers = [
+  handleOnboardingRoutes,
   handleAgentsConfigurationRoutes,
   handleManagedRecordRoutes,
   handleEnvironmentsRoutes,
@@ -274,7 +276,8 @@ async function assembleApplication(config: AppConfig, options: ApplicationOption
         response.setHeader("set-cookie", sessionCookie(refreshedSession.token, config.collaboration.sessionTtlMs));
       return await actorContext.run(requestActor, async () => {
         const platformContext: PlatformRouteContext = { request, response, pathname, requestedProjectId, requestActor, collaboration, projectWorkspaces, config, deleteProject };
-        if (await handlePlatformAuthRoutes(platformContext) || await handlePlatformCollaborationRoutes(platformContext) || await handlePlatformSchemasRoutes(platformContext)) return;
+        if (await handlePlatformAuthRoutes(platformContext) || await handlePlatformCollaborationRoutes(platformContext) ||
+            await handlePlatformSchemasRoutes(platformContext) || await handleOnboardingAgentCheck(platformContext, getRuntime)) return;
         if (isStatic) {
           if (!["GET", "HEAD"].includes(request.method ?? "GET"))
             throw new AppError("METHOD_NOT_ALLOWED", "该资源不支持此方法。", { status: 405 });

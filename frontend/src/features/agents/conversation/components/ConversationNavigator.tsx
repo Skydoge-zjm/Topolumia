@@ -19,11 +19,13 @@ export function ConversationNavigator({
   scrollRef,
   en,
   onNavigate,
+  reviewTurns,
 }: {
   items: ConversationItem[];
   scrollRef: RefObject<HTMLDivElement | null>;
   en: boolean;
   onNavigate: () => void;
+  reviewTurns: ReadonlySet<string>;
 }) {
   const waypointCache = useRef(new Map<string, ConversationWaypoint>());
   const waypoints = useMemo(() => {
@@ -31,7 +33,7 @@ export function ConversationNavigator({
     const entries = conversationWaypoints(items).map((item) => {
       const old = waypointCache.current.get(item.key);
       const value =
-        old?.text === item.text && old.reply === item.reply ? old : item;
+        old?.text === item.text && old.reply === item.reply && old.turnKey === item.turnKey ? old : item;
       next.set(item.key, value);
       return value;
     });
@@ -39,6 +41,7 @@ export function ConversationNavigator({
     return entries;
   }, [items]);
   const [activeKey, setActiveKey] = useState<string>();
+  const [previewWidth, setPreviewWidth] = useState(0);
   const navRef = useRef<HTMLElement>(null);
   const highlight = useRef<{
     node: HTMLElement;
@@ -49,8 +52,9 @@ export function ConversationNavigator({
 
   useEffect(() => {
     const scroll = scrollRef.current;
-    if (!scroll || keys === "[]") return;
+    const nav = navRef.current;
     const included = new Set<string>(JSON.parse(keys));
+    if (!scroll || !nav || included.size < 2) return;
     const anchors = [
       ...scroll.querySelectorAll<HTMLElement>("[data-user-message]"),
     ].filter((node) => included.has(node.dataset.userMessage ?? ""));
@@ -77,13 +81,18 @@ export function ConversationNavigator({
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);
     };
+    const resize = () => {
+      const available = Math.floor(window.innerWidth - nav.getBoundingClientRect().right - 30);
+      setPreviewWidth(available >= 160 ? Math.min(260, available) : 0);
+      schedule();
+    };
     scroll.addEventListener("scroll", schedule, { passive: true });
     scroll.addEventListener("toggle", schedule, true);
-    window.addEventListener("resize", schedule);
+    window.addEventListener("resize", resize);
     const observer =
       typeof ResizeObserver === "undefined"
         ? null
-        : new ResizeObserver(schedule);
+        : new ResizeObserver(resize);
     observer?.observe(scroll);
     const contentObserver = new MutationObserver(schedule);
     contentObserver.observe(scroll, {
@@ -91,14 +100,14 @@ export function ConversationNavigator({
       characterData: true,
       subtree: true,
     });
-    schedule();
+    resize();
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
       contentObserver.disconnect();
       scroll.removeEventListener("scroll", schedule);
       scroll.removeEventListener("toggle", schedule, true);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", resize);
     };
   }, [keys, scrollRef]);
 
@@ -187,7 +196,7 @@ export function ConversationNavigator({
     [waypoints.length],
   );
 
-  if (!waypoints.length) return null;
+  if (waypoints.length < 2) return null;
   const selected = activeKey ?? waypoints.at(-1)?.key;
   return (
     <nav
@@ -204,6 +213,8 @@ export function ConversationNavigator({
               index={index}
               total={waypoints.length}
               selected={selected === waypoint.key}
+              review={Boolean(waypoint.turnKey && reviewTurns.has(waypoint.turnKey))}
+              previewWidth={previewWidth}
               en={en}
               onJump={jump}
               onMove={moveFocus}
@@ -220,6 +231,8 @@ const NavigatorMark = memo(function NavigatorMark({
   index,
   total,
   selected,
+  review,
+  previewWidth,
   en,
   onJump,
   onMove,
@@ -228,6 +241,8 @@ const NavigatorMark = memo(function NavigatorMark({
   index: number;
   total: number;
   selected: boolean;
+  review: boolean;
+  previewWidth: number;
   en: boolean;
   onJump: (key: string) => void;
   onMove: (event: KeyboardEvent<HTMLButtonElement>, index: number) => void;
@@ -242,10 +257,11 @@ const NavigatorMark = memo(function NavigatorMark({
             translate="no"
             tabIndex={selected ? 0 : -1}
             aria-current={selected ? "location" : undefined}
+            data-review={review || undefined}
             aria-label={
               en
-                ? `Jump to user message ${index + 1}: ${navigationExcerpt(waypoint.text, 64)}`
-                : `定位到第 ${index + 1} 条用户消息：${navigationExcerpt(waypoint.text, 64)}`
+                ? `Jump to user message ${index + 1}: ${navigationExcerpt(waypoint.text, 64)}${review ? ", awaiting review" : ""}`
+                : `定位到第 ${index + 1} 条用户消息：${navigationExcerpt(waypoint.text, 64)}${review ? "，有待审阅项" : ""}`
             }
             onKeyDown={(event) => onMove(event, index)}
             onClick={() => onJump(waypoint.key)}
@@ -253,12 +269,13 @@ const NavigatorMark = memo(function NavigatorMark({
             <span aria-hidden="true" />
           </button>
         </Tooltip.Trigger>
-        <Tooltip.Portal>
+        {previewWidth > 0 && <Tooltip.Portal>
           <Tooltip.Content
             className="conversation-nav-preview"
             side="right"
             sideOffset={10}
             collisionPadding={12}
+            style={{ width: previewWidth }}
           >
             <div className="conversation-nav-preview-meta">
               <MessageSquare size={13} aria-hidden="true" />
@@ -271,7 +288,7 @@ const NavigatorMark = memo(function NavigatorMark({
             {waypoint.reply && <p translate="no">{waypoint.reply}</p>}
             <Tooltip.Arrow className="conversation-nav-preview-arrow" />
           </Tooltip.Content>
-        </Tooltip.Portal>
+        </Tooltip.Portal>}
       </Tooltip.Root>
     </li>
   );

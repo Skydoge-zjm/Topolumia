@@ -35,9 +35,6 @@
 .composer-send.is-stop .composer-control-arrow { opacity: 0; transform: scale(.85); }
 .composer-queue li[data-exiting] { pointer-events: none; }
 
-.conversation-nav-mark > span { width: 22px; transform: scaleX(.41); transition: transform var(--agent-motion-fast) var(--agent-motion-standard), background-color var(--agent-motion-fast); }
-.conversation-nav-mark:hover > span, .conversation-nav-mark:focus-visible > span { width: 22px; transform: scaleX(.77); }
-.conversation-nav-mark[aria-current] > span { transform: scaleX(1); }
 .conversation-nav-preview[data-state="delayed-open"] { animation: agent-preview-enter 140ms var(--agent-motion-enter); }
 .conversation-nav-preview[data-state="instant-open"] { animation: agent-preview-swap 80ms var(--agent-motion-enter); }
 .conversation-nav-preview[data-state="closed"] { animation: agent-preview-exit 90ms var(--agent-motion-exit); }

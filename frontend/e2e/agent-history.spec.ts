@@ -127,11 +127,12 @@ test("message navigation previews and jumps to repeated questions without follow
   await page.goto(`${app.url}/#/agents`);
   await expect(page.getByRole("heading", { name: "Message navigation audit" })).toBeVisible();
   const input = page.getByRole("textbox", { name: "研究消息" });
+  const rail = page.getByRole("navigation", { name: "消息导航" });
   for (let count = 1; count <= 2; count++) {
     await input.fill("long-stream repeated navigation question"); await input.press("Enter");
     await expect.poll(async () => (await (await page.request.get(`${app.url}/api/agent-sessions/${session.id}`)).json()).turns.filter(turn => turn.status === "completed").length).toBe(count);
+    if (count === 1) await expect(rail).toHaveCount(0);
   }
-  const rail = page.getByRole("navigation", { name: "消息导航" });
   await expect(rail.getByRole("button")).toHaveCount(2);
   const first = rail.getByRole("button", { name: /^定位到第 1 条用户消息/ });
   const second = rail.getByRole("button", { name: /^定位到第 2 条用户消息/ });
@@ -142,6 +143,7 @@ test("message navigation previews and jumps to repeated questions without follow
   await expect(preview).toContainText("科研结果与证据均已核对。");
   const previewBounds = await preview.boundingBox();
   const railBounds = await rail.boundingBox();
+  await expect(preview).toHaveAttribute("data-side", "right");
   expect(previewBounds!.x).toBeGreaterThan(railBounds!.x + railBounds!.width);
   await first.press("Escape");
   await expect(preview).toHaveCount(0);

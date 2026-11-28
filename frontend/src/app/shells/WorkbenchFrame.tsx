@@ -18,6 +18,7 @@ import * as Tooltip from "@radix-ui/react-tooltip";
 import { settingsPaths } from "@/features/settings/settingsPaths";
 import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
+import { BrandMark } from "@/shared/ui/BrandMark";
 import { Skeleton } from "@/shared/ui/LoadingSkeleton";
 import { SelectMenu } from "@/shared/ui/SelectMenu";
 
@@ -34,7 +35,7 @@ export function BrandLink({ to }: { to: string }) {
   return (
     <Link className="brand" to={to} aria-label="Topolumia">
       <span className="brand-mark" aria-hidden="true">
-        <img src="/brand/topolumia-logo-variant-5.svg" alt="" />
+        <BrandMark size={30} />
       </span>
       <span className="brand-copy"><strong>Topolumia</strong></span>
     </Link>

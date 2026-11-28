@@ -8,6 +8,7 @@
 }
 
 .desktop-window-bar {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -18,6 +19,22 @@
   app-region: drag;
   user-select: none;
 }
+
+.desktop-window-title {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: max(108px, calc(var(--desktop-controls-width) + 48px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  color: var(--wb-text-2);
+  font-size: 12px;
+  font-weight: 550;
+}
+.desktop-window-title svg { flex: none; }
+.desktop-window-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .desktop-window-button,
 .desktop-account-trigger {

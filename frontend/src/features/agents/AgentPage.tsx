@@ -318,7 +318,7 @@ function AgentConversationPage() {
     );
     select(value.id);
   };
-  const { send: sendCurrent, sendFirst, failure, retry, recover, isSubmitting } = useAgentSubmission({ activeId, activeRef, session, draft, images, model, effort, uploadingImages, en, storageScope, key, setDraft, setImages, setDraftState, put, refresh, request, setError });
+  const { send: sendCurrent, sendFirst, failure, retry, recover, isSubmitting, regenerate, canRegenerate } = useAgentSubmission({ activeId, activeRef, session, draft, images, model, effort, uploadingImages, en, storageScope, key, setDraft, setImages, setDraftState, put, refresh, request, setError });
   const send = () => {
     if (session) {
       sendCurrent();
@@ -548,6 +548,7 @@ function AgentConversationPage() {
         )}
         <AgentSessionRail
           sessions={rows}
+          profiles={available}
           activeId={activeId}
           collapsed={railHidden}
           floating={narrow && railOverlay}
@@ -816,6 +817,8 @@ function AgentConversationPage() {
             }
             onSource={onSource}
             onReview={onReview}
+            onRegenerate={regenerate}
+            regenerateDisabled={!canRegenerate || stopping || disconnected}
             searchOpen={searching}
             research={research}
             start={newConversation && (

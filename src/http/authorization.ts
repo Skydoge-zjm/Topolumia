@@ -8,6 +8,7 @@ export function requiredProjectPermission(pathname: string, method: string) {
     return null;
   if (pathname === "/api/auth/me" || pathname === "/api/collaboration/context")
     return null;
+  if (pathname === "/api/onboarding/examples" || pathname === "/api/onboarding/agents") return "project.manageSettings";
   if (
     pathname === "/api/projects" ||
     pathname === "/api/users" ||

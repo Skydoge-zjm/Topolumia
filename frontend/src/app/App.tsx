@@ -10,6 +10,7 @@ import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import { PageBoundary, PageReady } from "@/shared/layout/PageBoundary";
 import { SettingsLayout } from "@/features/settings/SettingsLayout";
 import { settingsPaths } from "@/features/settings/settingsPaths";
+import { readFirstRun, saveFirstRun, type FirstRunState } from "@/features/onboarding/firstRun";
 import { EntryPage } from "./entry/EntryPage";
 import { LoginForm } from "./entry/LoginForm";
 import { DesktopLoginLayout, DesktopShell } from "./shells/DesktopShell";
@@ -18,6 +19,8 @@ import { WebLoginLayout, WebShell } from "./shells/WebShell";
 const Shell = desktop ? DesktopShell : WebShell;
 const LoginLayout = desktop ? DesktopLoginLayout : WebLoginLayout;
 const projectManagementPaths = ["/projects", "/project-create", "/collaboration"];
+const OnboardingWizard = lazy(() => import("@/features/onboarding/OnboardingWizard").then(module => ({ default: module.OnboardingWizard })));
+const GettingStartedChecklist = lazy(() => import("@/features/onboarding/GettingStartedChecklist").then(module => ({ default: module.GettingStartedChecklist })));
 
 const ProjectsPage = lazy(() =>
   import("@/features/projects/ProjectsPage").then((module) => ({
@@ -122,6 +125,8 @@ function useProjectContext() {
 export function App() {
   const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [setupMode, setSetupMode] = useState(false);
+  const [actorId, setActorId] = useState("");
+  const [firstRun, setFirstRun] = useState<FirstRunState>();
   const locale = useUiStore((state) => state.locale);
   const location = useLocation();
   const navigate = useNavigate();
@@ -137,12 +142,37 @@ export function App() {
         }
         const payload = await api<{ user: unknown }>("/api/auth/me");
         if (payload.user && typeof payload.user === "object" && "id" in payload.user) {
-          window.localStorage.setItem("topolumia-actor-id", String(payload.user.id));
+          const id = String(payload.user.id);
+          window.localStorage.setItem("topolumia-actor-id", id);
+          setActorId(id);
+          if (desktop) setFirstRun(readFirstRun(id));
         }
         setAuthenticated(Boolean(payload.user));
       })
       .catch(() => setAuthenticated(false));
   }, []);
+
+  const updateFirstRun = (state?: FirstRunState) => {
+    saveFirstRun(actorId, state);
+    setFirstRun(state);
+  };
+
+  const loggedIn = (id?: string) => {
+    const state = id && desktop ? setupMode ? { stage: "agent" } as const : readFirstRun(id) : undefined;
+    if (id) {
+      setActorId(id);
+      if (desktop && setupMode) {
+        window.localStorage.removeItem("research-workbench-project");
+        saveFirstRun(id, state);
+      }
+      setFirstRun(state);
+    }
+    setAuthenticated(true);
+    setSetupMode(false);
+    if (state?.stage === "agent" || state?.stage === "project") return;
+    const from = (location.state as { from?: string } | null)?.from;
+    navigate(from && from !== "/" ? from : state?.stage === "checklist" ? "/overview" : "/projects", { replace: true });
+  };
 
   if (authenticated === null) {
     return (
@@ -154,6 +184,23 @@ export function App() {
     );
   }
 
+  if (desktop && (setupMode || firstRun?.stage === "agent" || firstRun?.stage === "project")) {
+    return (
+      <Suspense fallback={<LoadingSkeleton heading className="page" label={locale === "en" ? "Loading setup…" : "正在载入首次设置…"} />}>
+        <OnboardingWizard
+          state={firstRun?.stage === "agent" || firstRun?.stage === "project" ? firstRun : undefined}
+          onLoggedIn={loggedIn}
+          onChange={updateFirstRun}
+          onFinish={(project, examples) => {
+            window.localStorage.setItem("research-workbench-project", project);
+            updateFirstRun({ stage: "checklist", projectId: project, examples, completed: [] });
+            navigate("/overview", { replace: true });
+          }}
+        />
+      </Suspense>
+    );
+  }
+
   if (!authenticated) {
     return (
       <Routes>
@@ -161,15 +208,7 @@ export function App() {
           path="/login"
           element={
             <LoginLayout>
-              <LoginForm
-                setupMode={setupMode}
-                onLoggedIn={() => {
-                  setAuthenticated(true);
-                  setSetupMode(false);
-                  const from = (location.state as { from?: string } | null)?.from;
-                  navigate(from && from !== "/" ? from : "/projects", { replace: true });
-                }}
-              />
+              <LoginForm setupMode={setupMode} onLoggedIn={loggedIn} />
             </LoginLayout>
           }
         />
@@ -180,13 +219,17 @@ export function App() {
   }
 
   if (location.pathname === "/login" || location.pathname === "/") {
-    return <Navigate to="/projects" replace />;
+    return <Navigate to={firstRun?.stage === "checklist" ? "/overview" : "/projects"} replace />;
   }
 
-  return <Workbench />;
+  return <Workbench actorId={actorId} checklist={firstRun?.stage === "checklist" ? firstRun : undefined} onChecklistChange={updateFirstRun} />;
 }
 
-function Workbench() {
+function Workbench({ actorId, checklist, onChecklistChange }: {
+  actorId: string;
+  checklist?: Extract<FirstRunState, { stage: "checklist" }>;
+  onChecklistChange: (state?: FirstRunState) => void;
+}) {
   const context = useProjectContext();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -251,6 +294,11 @@ function Workbench() {
             </Route>
           </Route>
         </Routes>
+      )}
+      {desktop && checklist && project?.id === checklist.projectId && area === "workspace" && (
+        <Suspense fallback={null}>
+          <GettingStartedChecklist state={checklist} actorId={actorId} onChange={onChecklistChange} />
+        </Suspense>
       )}
     </Shell>
   );

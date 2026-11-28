@@ -1,6 +1,11 @@
 const { contextBridge, ipcRenderer } = require("electron");
 
-if (process.isMainFrame) {
+if (process.isMainFrame && location.protocol === "file:") {
+  contextBridge.exposeInMainWorld("topolumiaBoot", {
+    retry: () => ipcRenderer.invoke("desktop:retry-boot"),
+    onState: (listener) => { ipcRenderer.on("desktop:boot-state", (_event, state) => listener(state)); },
+  });
+} else if (process.isMainFrame) {
   contextBridge.exposeInMainWorld("topolumiaDesktop", {
     selectServiceDirectory: (directory) => ipcRenderer.invoke("desktop:select-service-directory", directory),
     getAppearance: () => ipcRenderer.invoke("desktop:get-appearance"),

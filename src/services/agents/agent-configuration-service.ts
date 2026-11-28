@@ -194,6 +194,19 @@ export class AgentConfigurationService {
         : "integration" in parsed.data
           ? ["@integration"]
           : [...this.profileRegistry.profiles.keys(), "@integration"];
+    await this.probeProfiles(selected, scope);
+    return this.inventory();
+  }
+
+  async checkOnboardingAgents() {
+    const eligible = new Set([...this.profileRegistry.profiles.values()]
+      .filter(profile => profile.driver !== "opencode-server-v1")
+      .map(profile => profile.id));
+    await this.probeProfiles([...eligible]);
+    return { agents: this.inventory().agents.filter(agent => eligible.has(agent.id)) };
+  }
+
+  private async probeProfiles(selected: string[], scope: CheckScope = {}) {
     const generation = this.generation;
     await Promise.all(
       selected.map((id) => {
@@ -214,7 +227,6 @@ export class AgentConfigurationService {
         return pending;
       }),
     );
-    return this.inventory();
   }
 
   async probe(id: string, scope: CheckScope = {}): Promise<CheckResult> {

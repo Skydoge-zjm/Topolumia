@@ -13,7 +13,7 @@ import {
   Plus,
   Search,
 } from "lucide-react";
-import type { AgentSession } from "@/shared/types/api";
+import type { AgentProfile, AgentSession } from "@/shared/types/api";
 import {
   agentStatus,
   sessionGroup,
@@ -23,6 +23,7 @@ import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 
 export function AgentSessionRail({
   sessions,
+  profiles,
   activeId,
   collapsed,
   floating = false,
@@ -36,6 +37,7 @@ export function AgentSessionRail({
   onUpdate,
 }: {
   sessions: AgentSession[];
+  profiles: AgentProfile[];
   activeId?: string;
   collapsed: boolean;
   en: boolean;
@@ -58,6 +60,8 @@ export function AgentSessionRail({
     [error, setError] = useState("");
   const [fullText, setFullText] = useState(false),
     [debounced, setDebounced] = useState("");
+  const engineLabels = new Map(profiles.map(profile => [profile.id, profile.label]));
+  const timeFormat = new Intl.DateTimeFormat(en ? "en-GB" : "zh-CN", { hour: "2-digit", minute: "2-digit" });
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 220);
     return () => clearTimeout(timer);
@@ -202,6 +206,11 @@ export function AgentSessionRail({
             const unread =
               (session.latestMessageCursor ?? 0) >
               (session.lastReadCursor ?? 0);
+            const waiting = session.status === "awaiting_permission" || Boolean(session.pendingApprovals?.length);
+            const status = waiting ? "awaiting_permission" : session.status === "running" ? "running" : undefined;
+            const engine = engineLabels.get(session.profileId) ?? session.provider ?? session.profileId;
+            const updatedAt = session.updatedAt || session.createdAt;
+            const updated = new Date(updatedAt);
             return (
               <div className="session-row" key={session.id}>
                 {showGroup && (
@@ -252,13 +261,17 @@ export function AgentSessionRail({
                           )}
                           {session.title}
                         </strong>
-                        <small>
-                          {agentStatus(session.status, en)}
-                          {Boolean(session.pendingApprovals?.length) && (
-                            <span className="session-approval-count">
-                              {session.pendingApprovals!.length}{" "}
-                              {en ? "approvals" : "项审批"}
+                        <small className="session-meta">
+                          <span className="session-engine" translate="no">{engine}</span>
+                          {status ? (
+                            <span className="session-live-status" data-status={status}>
+                              <i aria-hidden="true" /> {agentStatus(status, en)}
                             </span>
+                          ) : Number.isFinite(updated.getTime()) && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <time dateTime={updatedAt}>{timeFormat.format(updated)}</time>
+                            </>
                           )}
                         </small>
                       </span>

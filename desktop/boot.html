@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:" />
+    <title>Topolumia</title>
+    <style>
+      :root { color-scheme: light dark; --background: #f3f5f8; --ink: #0f172a; --muted: #475569; --panel: #fff; --line: #dce0e7; }
+      @media (prefers-color-scheme: dark) {
+        :root { --background: #111620; --ink: #f1f5f9; --muted: #b4c0d2; --panel: #141b26; --line: #354258; }
+        .logo.light { display: none; }
+      }
+      @media (prefers-color-scheme: light) { .logo.dark { display: none; } }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--background); color: var(--ink); font: 14px "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+      .drag { position: fixed; inset: 0 0 auto; height: 38px; -webkit-app-region: drag; }
+      main { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 40px 24px 24px; text-align: center; }
+      .logo { width: 56px; height: 56px; filter: drop-shadow(0 2px 9px rgb(16 185 129 / 14%)); animation: arrive 250ms ease-out both; }
+      body[data-waiting] .logo { animation: glow 1800ms ease-in-out infinite alternate; }
+      .name { margin: 0; font-size: 17px; font-weight: 600; animation: arrive 260ms 90ms ease-out both; }
+      #status { margin: 0; min-height: 20px; font-size: 13px; color: var(--muted); visibility: hidden; }
+      #status.visible { visibility: visible; }
+      #failure { max-width: 380px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+      #error { margin: 0 0 10px; overflow-wrap: anywhere; }
+      button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+      button:hover { border-color: var(--muted); }
+      body[data-ready] main { opacity: 0; transition: opacity 220ms ease-out; }
+      @keyframes arrive { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+      @keyframes glow { to { filter: drop-shadow(0 2px 12px rgb(16 185 129 / 22%)); } }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+    </style>
+    <script defer src="./boot.js"></script>
+  </head>
+  <body>
+    <div class="drag" aria-hidden="true"></div>
+    <main>
+      <img class="logo light" alt="" hidden />
+      <img class="logo dark" alt="" hidden />
+      <h1 class="name">Topolumia</h1>
+      <p id="status" role="status"></p>
+      <div id="failure" hidden>
+        <p id="error" role="alert"></p>
+        <button id="retry" type="button"></button>
+      </div>
+    </main>
+  </body>
+</html>

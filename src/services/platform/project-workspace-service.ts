@@ -372,6 +372,7 @@ export class ProjectWorkspaceService {
     choice: unknown,
     expectedRevision: number,
     actor: CollaborationActor | null | undefined,
+    name?: string,
   ) {
     this.requireAdministrator(actor);
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0)
@@ -396,7 +397,7 @@ export class ProjectWorkspaceService {
       value.connectionRevision ?? null,
     ];
     if (
-      JSON.stringify(identity(workspace)) ===
+      (name === undefined || name === project.name) && JSON.stringify(identity(workspace)) ===
       JSON.stringify(identity(project.workspace))
     )
       return {
@@ -419,6 +420,7 @@ export class ProjectWorkspaceService {
           workspace,
           expectedRevision,
           actor,
+          name,
         );
       });
       return result;

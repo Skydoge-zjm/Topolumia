@@ -24,8 +24,9 @@ export async function handlePlatformCollaborationRoutes(context: PlatformRouteCo
     }
     if (pathname === "/api/project-workspaces" && request.method === "PATCH") {
       const body = await readJsonObject(request, 16384);
-      if (!body || Object.keys(body).some(key => !["workspace", "expectedRevision"].includes(key))) throw new AppError("PROJECT_INPUT_INVALID", "工作目录配置无效。", { status: 422 });
-      sendJson(response, 200, { project: await projectWorkspaces.update(requestedProjectId, body.workspace, parseInput(z.number().int().nonnegative(), body.expectedRevision), requestActor) }); return true;
+      if (!body || Object.keys(body).some(key => !["workspace", "expectedRevision", "name"].includes(key))) throw new AppError("PROJECT_INPUT_INVALID", "工作目录配置无效。", { status: 422 });
+      const name = parseInput(z.string().trim().min(1).max(120).optional(), body.name);
+      sendJson(response, 200, { project: await projectWorkspaces.update(requestedProjectId, body.workspace, parseInput(z.number().int().nonnegative(), body.expectedRevision), requestActor, name) }); return true;
     }
     if (pathname === "/api/project-workspaces/directories" && request.method === "GET") {
       const params = new URL(request.url ?? "/", "http://localhost").searchParams;

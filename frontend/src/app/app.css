@@ -4,7 +4,7 @@
 .topbar { display: flex; align-items: center; gap: 16px; padding: 0 24px; border-bottom: 1px solid var(--color-line); background: var(--color-paper); color: var(--color-ink); box-shadow: none; }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 180px; color: var(--color-ink); font-weight: 700; letter-spacing: .01em; }
 .brand-mark { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; overflow: hidden; border: 0; border-radius: 8px; background: var(--color-panel); box-shadow: none; }
-.brand-mark img { display: block; width: 100%; height: 100%; padding: 4px; object-fit: contain; }
+.brand-mark > svg { display: block; max-width: 100%; max-height: 100%; }
 .topbar-project { padding-left: 16px; border-left: 1px solid var(--color-line); color: var(--color-ink-soft); font: 500 var(--font-label)/1.4 "Segoe UI", sans-serif; }
 .topbar-spacer { flex: 1; }
 .topbar button, .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 13px; border: 1px solid var(--color-line); border-radius: var(--radius-sm); background: var(--color-panel); color: var(--color-ink); transition: border-color .18s ease, background .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease; }
@@ -108,11 +108,13 @@ a.nav-item {
 .conversation-nav ol::-webkit-scrollbar { display: none; }
 .conversation-nav li { margin: 0; padding: 0; }
 .conversation-nav-mark { display: grid; place-items: center; width: 30px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; }
-.conversation-nav-mark > span { width: 9px; height: 2px; border-radius: 2px; background: var(--color-muted); transition: width .15s ease, background .15s ease; }
+.conversation-nav-mark > span { width: 10px; height: 2px; border-radius: 999px; background: color-mix(in srgb, var(--wb-text) 20%, transparent); transition: width 140ms ease, background-color 140ms ease; }
 .conversation-nav-mark:hover, .conversation-nav-mark:focus-visible { background: var(--color-mint-soft); }
-.conversation-nav-mark:hover > span, .conversation-nav-mark:focus-visible > span { width: 17px; background: var(--color-green2); }
-.conversation-nav-mark[aria-current] > span { width: 22px; height: 3px; background: var(--color-mint); }
-.conversation-nav-preview { z-index: 60; width: min(310px, calc(100vw - 70px)); padding: 12px 14px; border: 1px solid var(--color-line); border-radius: 10px; background: var(--color-panel); color: var(--color-ink); box-shadow: var(--shadow-float); }
+.conversation-nav-mark[data-review] > span { width: 14px; background: var(--wb-review-dot); }
+.conversation-nav-mark[aria-current] > span { width: 18px; background: var(--wb-brand); }
+.conversation-nav-mark[aria-current][data-review] > span { background: var(--wb-review-dot); }
+.conversation-nav-preview { z-index: 60; width: 260px; padding: 12px 14px; border: 1px solid var(--wb-border-strong); border-radius: 10px; background: var(--wb-surface); color: var(--wb-text); box-shadow: var(--shadow-float); }
+.conversation-nav-preview:not([data-side="right"]) { visibility: hidden; pointer-events: none; }
 .conversation-nav-preview-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; color: var(--color-muted); font-size: 12px; }
 .conversation-nav-preview-meta svg { color: var(--color-green2); }
 .conversation-nav-preview-meta span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
@@ -485,10 +487,6 @@ select option { color: var(--color-ink); background: var(--color-panel); }
 .topbar .brand-mark {
   background: transparent;
 }
-.topbar .brand-mark img {
-  padding: 0;
-  transform: scale(1.45);
-}
 .topbar .topbar-locale-select .select-menu-trigger {
   border-color: var(--color-line);
   background: var(--color-paper);
@@ -536,10 +534,6 @@ select option { color: var(--color-ink); background: var(--color-panel); }
 }
 .project-topbar .brand-mark {
   background: transparent;
-}
-.project-topbar .brand-mark img {
-  padding: 0;
-  transform: scale(1.45);
 }
 .project-topbar-divider {
   background: var(--color-line-soft);
