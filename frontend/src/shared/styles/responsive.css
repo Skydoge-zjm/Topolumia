@@ -43,9 +43,9 @@
   .project-topbar .account-chip { margin: 0; }
   .app .shell { display: flex; flex-direction: column; min-width: 0; }
   .sidebar { flex: none; min-width: 0; border-right: 0; border-bottom: 1px solid var(--color-line); }
-  .sidebar nav, .sidebar-pages { flex-direction: row; min-width: 0; }
+  .sidebar nav, .sidebar-pages, .sidebar-footer { flex-direction: row; min-width: 0; }
   .sidebar .nav-item { width: 38px; height: 40px; }
-  .sidebar-settings { margin-block-start: 0; margin-inline-start: auto; }
+  .sidebar-footer { margin-block-start: 0; margin-inline-start: auto; }
   .topbar .web-sidebar-toggle { margin-inline-end: 0; flex: none; }
   .main { width: 100%; padding: 20px 16px; overflow: visible; }
   .project-main { padding: 24px 16px; }

@@ -1,16 +1,16 @@
 import type { PropsWithChildren, ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import {
-  BookOpen,
   ChevronDown,
   FlaskConical,
-  House,
+  Folders,
   LayoutDashboard,
   LogOut,
-  Network,
+  MessagesSquare,
+  NotebookText,
   PanelLeft,
   Settings,
-  Sparkles,
+  Waypoints,
   type LucideIcon,
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -208,18 +208,20 @@ function WorkspaceSidebar({ context, applicationOnly = false }: { context?: Coll
     <aside className="sidebar" id={applicationOnly ? undefined : "workspace-sidebar"}>
       <Tooltip.Provider delayDuration={220} skipDelayDuration={400}>
         <nav aria-label={applicationOnly ? (en ? "Application" : "应用") : (en ? "Workspace" : "工作台")}>
-          <SidebarLink to="/projects" label={en ? "Projects" : "项目列表"} icon={House}>
-            {project && <strong translate="no">{project.name}</strong>}
-            {directory && <small translate="no">{host} · {directory}</small>}
-          </SidebarLink>
           {!applicationOnly && <div className="sidebar-pages">
-            <SidebarLink to="/agents" label={en ? "Agent sessions" : "Agent 会话"} icon={Sparkles} />
+            <SidebarLink to="/agents" label={en ? "Agent sessions" : "Agent 会话"} icon={MessagesSquare} />
             <SidebarLink to="/overview" label={en ? "Research overview" : "研究总览"} icon={LayoutDashboard} />
-            <SidebarLink to="/topology" label={en ? "Research topology" : "科研拓扑"} icon={Network} />
-            <SidebarLink to="/records" label={en ? "Research records" : "研究记录"} icon={BookOpen} />
+            <SidebarLink to="/topology" label={en ? "Research topology" : "科研拓扑"} icon={Waypoints} />
+            <SidebarLink to="/records" label={en ? "Research records" : "研究记录"} icon={NotebookText} />
             <SidebarLink to="/experiments" label={en ? "Experiments" : "实验与复核"} icon={FlaskConical} />
           </div>}
-          <SidebarLink to={settingsPaths.appearance + (applicationOnly ? "?scope=app" : "")} label={en ? "Settings" : "设置"} icon={Settings} className="sidebar-settings" />
+          <div className="sidebar-footer">
+            <SidebarLink to="/projects" label={en ? "Projects" : "项目列表"} icon={Folders}>
+              {project && <strong translate="no">{project.name}</strong>}
+              {directory && <small translate="no">{host} · {directory}</small>}
+            </SidebarLink>
+            <SidebarLink to={settingsPaths.appearance + (applicationOnly ? "?scope=app" : "")} label={en ? "Settings" : "设置"} icon={Settings} />
+          </div>
         </nav>
       </Tooltip.Provider>
     </aside>
@@ -230,13 +232,12 @@ function SidebarLink({
   to,
   label,
   icon: Icon,
-  className,
   children,
-}: PropsWithChildren<{ to: string; label: string; icon: LucideIcon; className?: string }>) {
+}: PropsWithChildren<{ to: string; label: string; icon: LucideIcon }>) {
   return (
     <Tooltip.Root>
       <Tooltip.Trigger asChild>
-        <NavLink className={className ? `nav-item ${className}` : "nav-item"} to={to} aria-label={label}>
+        <NavLink className="nav-item" to={to} aria-label={label}>
           <Icon size={18} aria-hidden />
         </NavLink>
       </Tooltip.Trigger>

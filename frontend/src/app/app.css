@@ -31,9 +31,11 @@
   background: var(--wb-chrome);
 }
 .sidebar nav,
-.sidebar-pages { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 0; }
+.sidebar-pages,
+.sidebar-footer { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 0; }
 .sidebar nav { flex: 1; }
 .sidebar-pages { overflow: auto; }
+.sidebar-footer { flex: none; margin-block-start: auto; }
 a.nav-item {
   display: grid;
   place-items: center;
@@ -47,7 +49,6 @@ a.nav-item {
 .nav-item:hover { background: var(--wb-nav-hover); color: var(--color-ink); }
 .nav-item.active { background: var(--wb-nav-active); color: var(--color-ink); }
 .nav-item:focus-visible { outline: 2px solid var(--color-mint); outline-offset: -2px; box-shadow: none; }
-.sidebar-settings { margin-block-start: auto; }
 .sidebar-tooltip {
   display: grid;
   gap: 2px;
