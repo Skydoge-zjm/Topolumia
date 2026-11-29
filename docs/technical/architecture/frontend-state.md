@@ -14,7 +14,7 @@
 
 研究总览按项目读取 `/api/research-overview`，汇集正式拓扑、待审候选、会话、记录和历程摘要。项目目标保存在项目数据库，并随研究上下文提供给 Agent。目标编辑提交时核对读到的原值。会话摘要携带消息标识，使用会话页现有的消息定位行为。 [总览组件](../../../frontend/src/features/overview/OverviewPage.tsx) · [总览聚合](../../../src/services/research/research-overview.ts)
 
-界面语言切换立即生效。页面通过同一接口读写语言和布局偏好。网页使用当前站点的本地存储。桌面主进程将偏好保存在 Electron 用户资料，渲染进程在加载工作台前读取，服务重启更换回环端口时继续使用同一份偏好。外观支持跟随系统、浅色和深色。桌面设置与托盘共用外观文件，并同步已打开的设置页。 [前端偏好接口](../../../frontend/src/shared/platform/preferences.ts) · [桌面偏好存储](../../../desktop/preferences.mjs) · [外观设置](../../../frontend/src/features/settings/AppearancePage.tsx)
+界面语言切换立即生效。页面通过同一接口读写语言和布局偏好。网页使用当前站点的本地存储。桌面主进程将偏好和 Agent 草稿保存在 Electron 用户资料，渲染进程在加载工作台前读取，服务重启更换回环端口时继续使用同一份数据。外观支持跟随系统、浅色和深色。托盘和桌面设置共用外观文件，前端平台模块统一读取并订阅外观，页面主题、首次引导和外观设置从同一状态更新。 [前端偏好接口](../../../frontend/src/shared/platform/preferences.ts) · [桌面偏好存储](../../../desktop/preferences.mjs) · [外观状态](../../../frontend/src/shared/platform/appearance.ts)
 
 Windows x64 版使用 Electron 和 NSIS 安装包。主窗口先加载安装包内的开屏页，同时由主进程启动随包提供的 Node.js 服务。收到就绪地址后立即切换到回环 HTTP 工作台。开屏页的重试接口只接受该主窗口内本地开屏页的调用。主进程管理托盘、外观偏好和服务退出，后端保存科研数据与会话历史。 [桌面主进程](../../../desktop/main.mjs) · [开屏页](../../../desktop/boot.html) · [打包入口](../../../scripts/desktop/windows.mjs) · [服务和运行器的启动与退出](agent-integration.md#服务和运行器的启动与退出)
 

@@ -16,7 +16,7 @@ import {
   discoverOpenCodeModels,
   openCodeDriver, openCodeVersionProfile,
 } from "../../adapters/agents/opencode/opencode-runtime.js";
-import { nativeFormats, nativeConfigKey, parseNativeConfig, serializeNativeConfig } from "./configuration/native-format.js";
+import { nativeFormats, nativeConfigKey } from "./configuration/native-format.js";
 
 const modelPattern = /^[\p{L}\p{N}][\p{L}\p{N}._:/@+~-]{0,159}$/u;
 const configurationSchema = z
@@ -76,6 +76,12 @@ export class AgentConfigurationService {
         status: 404,
       });
     return profile;
+  }
+
+  requireProjectModelSetting(id: string) {
+    const profile = this.profileRegistry.profiles.get(id);
+    if (profile && this.nativeConfigs && Object.hasOwn(nativeFormats, nativeConfigKey(profile)))
+      throw new AppError("AGENT_NATIVE_CONFIG_REQUIRED", "请在原生配置中修改并保存默认模型。", { status: 422 });
   }
 
   inventory() {
@@ -145,6 +151,7 @@ export class AgentConfigurationService {
     const update = async () => {
       const profile = this.profile(id);
       let model = parsed.data.model;
+      if (model) this.requireProjectModelSetting(id);
       if (model && openCodeDriver(profile.driver)) {
         const configuredProfile = this.nativeConfigs ? await this.nativeConfigs.snapshot(profile) : profile;
         const catalog = await this.discoverModels(
@@ -157,11 +164,6 @@ export class AgentConfigurationService {
         ...(model ? { profileModels: { [id]: model } } : {}),
         ...(parsed.data.makeDefault ? { defaultProfileId: id } : {}),
       };
-      if (model && this.nativeConfigs) {
-        const doc = await this.nativeConfigs.read(nativeConfigKey(profile));
-        if (doc.error) throw doc.error;
-        await this.nativeConfigs!.save(nativeConfigKey(profile), serializeNativeConfig(nativeConfigKey(profile), { ...doc.parsed, model }), doc.revision);
-      }
       const updated = await this.userSettings.update({ agent });
       await this.applySettings(updated.settings);
       if (model && model !== profile.model) this.invalidate([id]);
@@ -178,7 +180,6 @@ export class AgentConfigurationService {
     if (!parsed.success) throw new AppError("AGENT_NATIVE_CONFIG_INVALID", "请提供配置正文和当前修订。", { status: 422 });
     const operation = this.configurationQueue.then(async () => {
       const profile = this.profile(id);
-      parseNativeConfig(nativeConfigKey(profile), parsed.data.content);
       const doc = await this.nativeConfigs!.save(nativeConfigKey(profile), parsed.data.content, parsed.data.expectedRevision);
       this.profileRegistry.applyUserSettings();
       this.invalidate([...this.profileRegistry.profiles.values()].filter(item => nativeConfigKey(item) === nativeConfigKey(profile)).map(item => item.id));

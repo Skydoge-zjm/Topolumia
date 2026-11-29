@@ -69,7 +69,7 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await app.agentSessionGateway.closeAll(); app.server.closeAllConnections(); await new Promise<void>(resolve => app.server.close(resolve));
+  await app.close();
   for (const client of clients) client.end(); nativeServer.closeAllConnections(); await new Promise<void>(resolve => nativeServer.close(resolve));
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });

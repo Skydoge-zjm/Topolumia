@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
-import { browserAppearance, saveBrowserAppearance } from "@/shared/platform/appearance";
-import { desktop, type Appearance } from "@/shared/platform/desktop";
+import { useState } from "react";
+import { setAppearance, useAppearance } from "@/shared/platform/appearance";
+import type { Appearance } from "@/shared/platform/desktop";
 import { useUiStore } from "@/shared/state/ui";
 import { SelectMenu } from "@/shared/ui/SelectMenu";
 import { SettingsGroup, SettingsPage, SettingsRow } from "./SettingsPrimitives";
@@ -9,31 +9,15 @@ import styles from "./SettingsPrimitives.module.css";
 export function AppearancePage() {
   const { locale, setLocale } = useUiStore();
   const en = locale === "en";
-  const [appearance, setAppearance] = useState<Appearance | undefined>(() => desktop ? undefined : browserAppearance());
+  const appearance = useAppearance();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!desktop) return;
-    let active = true;
-    const unsubscribe = desktop.onAppearanceChanged(setAppearance);
-    desktop.getAppearance().then(
-      (theme) => { if (active) setAppearance(theme); },
-      (cause: Error) => { if (active) setError(cause.message); },
-    );
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, []);
 
   const changeAppearance = async (theme: Appearance) => {
     setError("");
     setPending(true);
     try {
-      if (desktop) await desktop.setAppearance(theme);
-      else saveBrowserAppearance(theme);
-      setAppearance(theme);
+      await setAppearance(theme);
     } catch {
       setError(en ? "Could not save the appearance preference." : "无法保存外观设置。");
     } finally {

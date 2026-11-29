@@ -28,10 +28,7 @@ function OverviewWorkspace({ project }: { project: string }) {
   const overview = query.data;
   const decisions = overview?.attention.filter(item => item.kind !== "running") ?? [];
   const runningCount = (overview?.attention.length ?? 0) - decisions.length;
-  const reviewedNodes = new Set(decisions.flatMap(item =>
-    "object" in item && item.object.kind === "node" ? [item.object.id] : [],
-  ));
-  const outputs = overview?.artifacts.filter(item => item.source === "record" || !reviewedNodes.has(item.id)) ?? [];
+  const outputs = overview?.artifacts ?? [];
   const shownTitles = new Set([
     ...decisions.map(item => text(item.title, en)),
     ...outputs.map(item => text(item.title, en)),

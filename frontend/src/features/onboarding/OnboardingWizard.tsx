@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Check, FolderOpen } from "lucide-react";
 import { LoginForm } from "@/app/entry/LoginForm";
 import { api } from "@/shared/lib/api";
 import { copyText } from "@/shared/lib/copyText";
-import { desktop, selectWorkspaceDirectory, type Appearance } from "@/shared/platform/desktop";
+import { selectWorkspaceDirectory, type Appearance } from "@/shared/platform/desktop";
+import { setAppearance, useAppearance } from "@/shared/platform/appearance";
 import { useUiStore } from "@/shared/state/ui";
 import { BrandMark } from "@/shared/ui/BrandMark";
 import { SelectMenu } from "@/shared/ui/SelectMenu";
@@ -39,7 +40,7 @@ export function OnboardingWizard({ state, onLoggedIn, onChange, onFinish }: {
   const { locale, setLocale } = useUiStore();
   const en = locale === "en";
   const step = !state ? 1 : state.stage === "agent" ? 2 : 3;
-  const [appearance, setAppearance] = useState<Appearance>();
+  const appearance = useAppearance();
   const [error, setError] = useState("");
   const [selection, setSelection] = useState<string>();
   const [copiedHint, setCopiedHint] = useState<string>();
@@ -71,20 +72,9 @@ export function OnboardingWizard({ state, onLoggedIn, onChange, onFinish }: {
     ?? available.find(agent => agent.isDefault)?.id
     ?? available[0]?.id;
 
-  useEffect(() => {
-    const platform = desktop;
-    if (!platform) return;
-    let active = true;
-    const unsubscribe = platform.onAppearanceChanged(setAppearance);
-    void platform.getAppearance().then(value => {
-      if (active) setAppearance(value);
-    }).catch(() => { if (active) setAppearance("system"); });
-    return () => { active = false; unsubscribe(); };
-  }, []);
-
   const changeAppearance = async (value: Appearance) => {
     setError("");
-    try { await desktop?.setAppearance(value); }
+    try { await setAppearance(value); }
     catch { setError(en ? "Could not save appearance." : "无法保存外观设置。"); }
   };
   const chooseDirectory = async () => {

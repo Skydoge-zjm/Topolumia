@@ -21,8 +21,7 @@ test.beforeAll(async () => {
   runtime.state.recordEvent({ type: "agentMessage", actor: "agent", nodeIds: [], sourceRefs: [], payload: { text: "RAW_REPLY_MUST_NOT_BECOME_A_RESEARCH_EVENT" } }, { skipValidation: true });
 });
 test.afterAll(async () => {
-  for (const runtime of app.runtimes.values()) { await runtime.agentSessionGateway.closeAll(); await runtime.toolEnvironment.catalog.close(); await runtime.toolEnvironment.research.close(); }
-  await app.sshEnvironments.close(); await app.sshConnections.close(); app.server.closeAllConnections(); await new Promise<void>(resolve => app.server.close(resolve)); await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  await app.close(); await rm(root, { recursive: true, force: true, maxRetries: 3 });
 });
 test.beforeEach(async ({ page }) => {
   await page.request.post(app.url + "/api/auth/login", { data: { username: "history-browser", password } });

@@ -1,9 +1,13 @@
+import { useSyncExternalStore } from "react";
 import { desktop, type Appearance } from "./desktop";
 
 const themeKey = "topolumia-appearance";
 let appearanceFrame = 0;
+let appearance: Appearance | undefined;
+let system: MediaQueryList | undefined;
+const listeners = new Set<() => void>();
 
-export function browserAppearance(): Appearance {
+function browserAppearance(): Appearance {
   const saved = window.localStorage.getItem(themeKey);
   return saved === "light" || saved === "dark" ? saved : "system";
 }
@@ -24,26 +28,50 @@ function applyAppearance(theme: Appearance, system: MediaQueryList) {
   });
 }
 
-export function initializeAppearance() {
-  const system = window.matchMedia("(prefers-color-scheme: dark)");
-  let desktopPreference: Appearance = "system";
-  const refresh = () => applyAppearance(desktop ? desktopPreference : browserAppearance(), system);
-  refresh();
-  system.addEventListener("change", refresh);
-  if (desktop) {
-    const applyDesktopPreference = (theme: Appearance) => {
-      desktopPreference = theme;
-      refresh();
-    };
-    desktop.onAppearanceChanged(applyDesktopPreference);
-    void desktop.getAppearance().then(applyDesktopPreference).catch(console.error);
-  }
-  window.addEventListener("storage", (event) => {
-    if (!desktop && event.key === themeKey) refresh();
-  });
+function refresh() {
+  if (system) applyAppearance(appearance ?? "system", system);
 }
 
-export function saveBrowserAppearance(theme: Appearance) {
+function updateAppearance(theme: Appearance) {
+  appearance = theme;
+  refresh();
+  for (const listener of listeners) listener();
+}
+
+export function initializeAppearance() {
+  if (system) return;
+  system = window.matchMedia("(prefers-color-scheme: dark)");
+  system.addEventListener("change", refresh);
+  if (desktop) {
+    refresh();
+    desktop.onAppearanceChanged(updateAppearance);
+    void desktop.getAppearance().then((theme) => {
+      if (appearance === undefined) updateAppearance(theme);
+    }).catch((error) => {
+      console.error(error);
+      if (appearance === undefined) updateAppearance("system");
+    });
+  } else {
+    updateAppearance(browserAppearance());
+    window.addEventListener("storage", (event) => {
+      if (event.key === themeKey || event.key === null) updateAppearance(browserAppearance());
+    });
+  }
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  initializeAppearance();
+  return () => { listeners.delete(listener); };
+};
+const getAppearance = () => appearance;
+
+export function useAppearance() {
+  return useSyncExternalStore(subscribe, getAppearance);
+}
+
+export async function setAppearance(theme: Appearance) {
+  if (desktop) return desktop.setAppearance(theme);
   window.localStorage.setItem(themeKey, theme);
-  applyAppearance(theme, window.matchMedia("(prefers-color-scheme: dark)"));
+  updateAppearance(theme);
 }

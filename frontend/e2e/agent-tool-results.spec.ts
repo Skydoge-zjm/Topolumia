@@ -37,5 +37,5 @@ test("Topolumia tool actions are bilingual and JSON results render as content wh
     await page.reload(); await expect(source.getByRole("heading", { name: "实验计划" })).toBeVisible();
     await expect(summaries.filter({ hasText: "mcp__papers__search" })).toHaveCount(1);
     await page.screenshot({ path: "test-results/agent-structured-tool-results.png", fullPage: true });
-  } finally { await app.agentSessionGateway.closeAll(); app.server.closeAllConnections(); await new Promise<void>(resolve => app.server.close(resolve)); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+  } finally { await app.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 });

@@ -141,6 +141,7 @@ test("settings retain the saved model on a write failure and allow a retry", asy
 
 test("settings API applies a patch without requiring a config-file edit", async () => {
   const { root, config } = await makeFixture();
+  config.agentSessions.profiles.push({ id: "settings-fixture", label: "Fixture", provider: "fixture", command: process.execPath });
   let app;
   try {
     app = await startMvpServer({
@@ -151,16 +152,23 @@ test("settings API applies a patch without requiring a config-file edit", async 
     const get = await fetch(`${app.url}/api/settings`);
     assert.equal(get.status, 200);
     const initial = await get.json();
+    const nativePatch = await fetch(`${app.url}/api/settings`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ settings: { agent: { profileModels: { "codex-acp": "gpt-5.6-mini" } } } }),
+    });
+    assert.equal(nativePatch.status, 422);
+    assert.equal((await nativePatch.json()).error.code, "AGENT_NATIVE_CONFIG_REQUIRED");
     const patch = await fetch(`${app.url}/api/settings`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ settings: { agent: { profileModels: { "codex-acp": "gpt-5.6-mini" }, reasoningEffort: "high" } } }),
+      body: JSON.stringify({ settings: { agent: { profileModels: { "settings-fixture": "fixture-model" }, reasoningEffort: "high" } } }),
     });
     assert.equal(patch.status, 200);
     const updated = await patch.json();
-    assert.equal(updated.settings.agent.profileModels["codex-acp"], "gpt-5.6-mini");
+    assert.equal(updated.settings.agent.profileModels["settings-fixture"], "fixture-model");
     assert.equal(updated.settings.agent.reasoningEffort, "high");
-    assert.equal(app.config.agentSessions.profiles.find(profile => profile.provider === "codex").model, "gpt-5.6-mini");
+    assert.equal(app.config.agentSessions.profiles.find(profile => profile.provider === "fixture").model, "fixture-model");
     assert.equal(app.config.agentSessions.profiles.find((profile) => profile.provider === "codex").reasoningEffort, "high");
     assert.equal(initial.settings.sources.mlflow.experimentName, "diffusion-sr-reproduction");
   } finally {

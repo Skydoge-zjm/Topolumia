@@ -40,9 +40,39 @@ jobs:
       - run: npm run test:frontend
       - run: npm run build
       - run: node scripts/testing/run-backend-tests.mjs
+      - name: Install Chromium for browser acceptance
+        if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+      - name: Run browser acceptance
+        if: runner.os == 'Linux'
+        run: npm run test:e2e -- project-storage.spec.ts react-smoke.spec.ts research-overview.spec.ts agent-native-config.spec.ts
       - name: Verify source release
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
         run: npm run test:docs && npm run test:release && npm run release:source && node artifacts/github/topolumia/scripts/documentation/check-docs.mjs
       - name: Audit dependencies
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
         run: npm audit --audit-level=high
+
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run package:desktop
+      - name: Run packaged Electron acceptance
+        shell: pwsh
+        run: |
+          $env:TOPOLUMIA_E2E_DESKTOP_EXE = (Resolve-Path artifacts/desktop/release/win-unpacked/Topolumia.exe).Path
+          npm run test:e2e -- --output=artifacts/desktop/e2e desktop-lifecycle.spec.ts
+      - name: Upload desktop acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-acceptance
+          path: artifacts/desktop/e2e
+          if-no-files-found: ignore

@@ -1,4 +1,5 @@
 import { parse as tomlParse, stringify as tomlStringify } from "smol-toml";
+import { parseTOML } from "toml-eslint-parser";
 import {
   applyEdits,
   modify,
@@ -69,6 +70,30 @@ export function setConfigPath(
   return result;
 }
 
+function updateTomlModel(source: string, model: string | undefined) {
+  const content = source.replace(/^\uFEFF/, "");
+  const prefix = source.slice(0, source.length - content.length);
+  const [root] = parseTOML(content, { tomlVersion: "1.1" }).body;
+  const entry = root.body.find((node) => {
+    if (node.type !== "TOMLKeyValue" || node.key.keys.length !== 1) return false;
+    const [key] = node.key.keys;
+    return (key.type === "TOMLBare" ? key.name : key.value) === "model";
+  });
+  const field = model === undefined ? "" : tomlStringify({ model }).trimEnd();
+  if (entry?.type === "TOMLKeyValue") {
+    const [start, end] = field ? entry.value.range : entry.range;
+    const replacement = field ? field.slice(field.indexOf("=") + 1).trimStart() : "";
+    return prefix + content.slice(0, start) + replacement + content.slice(end);
+  }
+  if (!field) return source;
+  const first = root.body[0];
+  const index = first ? content.lastIndexOf("\n", first.range[0] - 1) + 1 : content.length;
+  const before = content.slice(0, index);
+  const newline = content.includes("\r\n") ? "\r\n" : "\n";
+  const separator = before && !before.endsWith("\n") ? newline : "";
+  return prefix + before + separator + field + newline + content.slice(index);
+}
+
 export function updateConfigSource(
   provider: string,
   source: string,
@@ -81,7 +106,13 @@ export function updateConfigSource(
     (key) => JSON.stringify(previous[key]) !== JSON.stringify(next[key]),
   );
   if (!changed.length) return source;
-  if (provider === "codex") return serializeConfig(provider, next);
+  if (provider === "codex") {
+    if (changed.length === 1 && changed[0] === "model" &&
+      (next.model === undefined || typeof next.model === "string") &&
+      (previous.model === undefined || typeof previous.model === "string"))
+      return updateTomlModel(source, next.model);
+    return serializeConfig(provider, next);
+  }
   const formattingOptions = {
     tabSize: 2,
     insertSpaces: true,

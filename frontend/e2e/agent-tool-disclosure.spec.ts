@@ -144,9 +144,7 @@ test("tool summaries expose independent bounded command, input and output panes"
     });
     expect(errors).toEqual([]);
   } finally {
-    await app.agentSessionGateway.closeAll();
-    app.server.closeAllConnections();
-    await new Promise<void>((resolve) => app.server.close(resolve));
+    await app.close();
     await rm(root, {
       recursive: true,
       force: true,

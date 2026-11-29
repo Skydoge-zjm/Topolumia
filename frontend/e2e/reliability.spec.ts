@@ -118,17 +118,7 @@ test("research text keeps its original language and a block conflict can be relo
     await expect(page.locator(".research-layout-status")).toHaveCount(0);
     expect(errors).toEqual([]);
   } finally {
-    for (const runtime of app.runtimes.values()) {
-      await runtime.agentSessionGateway.closeAll();
-      await runtime.agentMedia.close();
-      await runtime.researchCommands.assets.close();
-      await runtime.toolEnvironment.catalog.close();
-      await runtime.toolEnvironment.research.close();
-    }
-    await app.sshEnvironments.close();
-    await app.sshConnections.close();
-    app.server.closeAllConnections();
-    await new Promise<void>((resolve) => app.server.close(resolve));
+    await app.close();
     await rm(root, {
       recursive: true,
       force: true,

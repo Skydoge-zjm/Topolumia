@@ -257,8 +257,7 @@ export function useAgentSubmission({
   };
   return {
     send,
-    sendFirst: (target: AgentSession, text: string) =>
-      submit({ text, model: model || undefined, reasoningEffort: effort, clientMessageId: crypto.randomUUID() }, target),
+    sendFirst: (target: AgentSession, input: AgentSubmission) => submit(input, target),
     failure,
     recover,
     regenerate,

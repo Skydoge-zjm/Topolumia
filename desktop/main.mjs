@@ -97,8 +97,10 @@ function installWindowControls(target) {
     const answer = dialog.showMessageBoxSync(target, {
       type: "warning",
       title: "Topolumia",
-      message: en ? "Quit and discard unsaved changes?" : "退出并放弃未保存的修改？",
-      buttons: en ? ["Keep editing", "Discard and quit"] : ["继续编辑", "放弃并退出"],
+      message: en ? "Quit with unfinished edits?" : "还有内容在编辑，仍要退出吗？",
+      detail: en ? "Agent drafts are kept on this device. Other unsaved edits may be lost."
+        : "Agent 草稿保留在本机，其他未保存的修改可能丢失。",
+      buttons: en ? ["Keep editing", "Quit"] : ["继续编辑", "退出"],
       defaultId: 0,
       cancelId: 0,
       noLink: true,

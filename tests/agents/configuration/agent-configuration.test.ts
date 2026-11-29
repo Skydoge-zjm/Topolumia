@@ -27,12 +27,12 @@ async function fixture(t) {
       id: "opencode-test",
       provider: "opencode",
       label: "OpenCode",
-      driver: "opencode-server",
+      driver: "opencode-server-v2",
     },
   ].map((profile) => ({
     ...profile,
     command: process.execPath,
-    versionArgs: profile.provider === "opencode" ? ["-e", "console.log('1.19.0')"] : ["--version"],
+    versionArgs: profile.provider === "opencode" ? ["-e", "console.log('2.2.7')"] : ["--version"],
     model: "gpt-6-luna",
     models: [{ id: "gpt-6-luna", label: "6 Luna" }],
   }));
@@ -76,12 +76,18 @@ async function fixture(t) {
     return { status: response.status, data: await response.json() };
   };
   t.after(async () => {
-    await app.agentSessionGateway.closeAll();
-    app.server.closeAllConnections();
-    await new Promise<void>((resolve) => app.server.close(() => resolve()));
+    await app.close();
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   });
   return { app, request, admin };
+}
+
+async function saveModel(request, profileId: string, model: string) {
+  const route = `/api/agent-configuration/profiles/${profileId}/native-config`;
+  const current = await request(route);
+  assert.equal(current.status, 200);
+  const content = profileId === "codex-test" ? `model = ${JSON.stringify(model)}\n` : JSON.stringify({ model });
+  return request(route, { method: "PUT", body: { content, expectedRevision: current.data.revision } });
 }
 
 test("Agent configuration owns runtime and CLI checks independently of tool checks", async (t) => {
@@ -135,7 +141,7 @@ test("Agent configuration owns runtime and CLI checks independently of tool chec
   assert.equal(discoveries, 1);
   const selectedDefault = await request("/api/agent-configuration/profiles/claude-test", { method: "PATCH", body: { makeDefault: true } });
   assert.ok(selectedDefault.data.agents.every(agent => agent.status === "ready"));
-  await request("/api/agent-configuration/profiles/codex-test", { method: "PATCH", body: { model: "fixture-other-model" } });
+  assert.equal((await saveModel(request, "codex-test", "fixture-other-model")).status, 200);
   const afterModel = (await request("/api/agent-configuration")).data;
   assert.equal(afterModel.agents[0].status, "unchecked");
   assert.ok(afterModel.agents.slice(1).every(agent => agent.status === "ready"));
@@ -156,12 +162,9 @@ test("Agent defaults persist per project, appear in session settings, and leave 
     method: "POST",
     body: { toolId: "node" },
   });
-  const configured = await request(
-    "/api/agent-configuration/profiles/codex-test",
-    { method: "PATCH", body: { model: "fixture-project-model" } },
-  );
+  const configured = await saveModel(request, "codex-test", "fixture-project-model");
   assert.equal(configured.status, 200);
-  assert.equal(configured.data.agents[0].model, "fixture-project-model");
+  assert.equal((await request("/api/agent-configuration")).data.agents[0].model, "fixture-project-model");
   assert.equal(
     (await request("/api/tools-environment")).data.environment.find(
       (item) => item.id === "node",
@@ -186,7 +189,7 @@ test("Agent defaults persist per project, appear in session settings, and leave 
   assert.equal(settings.agent.defaultProfileId, "claude-test");
   assert.equal(
     settings.agent.profileModels["codex-test"],
-    "fixture-project-model",
+    "gpt-6-luna",
   );
   await request("/api/projects", {
     method: "POST",
@@ -200,20 +203,11 @@ test("Agent defaults persist per project, appear in session settings, and leave 
     other.data.agents.find((agent) => agent.isDefault).id,
     "codex-test",
   );
-  const { UserSettingsStore } =
-    await import("../../../src/services/platform/user-settings-store.js");
-  const restored = new UserSettingsStore({
-    filePath: app.userSettings.filePath,
-    config: app.config,
-  });
-  await restored.initialize();
-  assert.equal(
-    restored.settings.agent.profileModels["codex-test"],
-    "fixture-project-model",
-  );
+  const codex = app.agentProfileRegistry.profiles.get("codex-test");
+  assert.equal((await app.nativeConfigs.snapshot(codex)).model, "fixture-project-model");
 });
 
-test("Agent configuration enforces permissions and rejects invalid defaults and unavailable OpenCode models", async (t) => {
+test("Agent configuration enforces permissions and requires native revisions to change models", async (t) => {
   const { app, request, admin } = await fixture(t);
   assert.equal(
     (
@@ -251,20 +245,14 @@ test("Agent configuration enforces permissions and rejects invalid defaults and 
     ).status,
     422,
   );
-  app.agentConfiguration.discoverModels = async () => ({
-    models: [{ id: "test/gpt-6-luna", label: "Luna", reasoningEfforts: [] }],
-    model: "test/gpt-6-luna",
-  });
-  const badModel = await request(
+  const legacyPatch = await request(
     "/api/agent-configuration/profiles/opencode-test",
-    { method: "PATCH", body: { model: "missing" } },
+    { method: "PATCH", body: { model: "test/gpt-6-luna" } },
   );
-  assert.equal(badModel.status, 422);
-  const goodModel = await request(
-    "/api/agent-configuration/profiles/opencode-test",
-    { method: "PATCH", body: { model: "gpt-6-luna" } },
-  );
-  assert.equal(goodModel.data.agents[2].model, "test/gpt-6-luna");
+  assert.equal(legacyPatch.status, 422);
+  assert.equal(legacyPatch.data.error.code, "AGENT_NATIVE_CONFIG_REQUIRED");
+  assert.equal((await saveModel(request, "opencode-test", "test/gpt-6-luna")).status, 200);
+  assert.equal((await request("/api/agent-configuration")).data.agents[2].model, "test/gpt-6-luna");
   const reader = app.collaboration.createUser(
     {
       username: "reader",
@@ -344,11 +332,11 @@ test("late Agent probes cannot mark a changed model as verified", async (t) => {
     body: { profileId: "opencode-test" },
   });
   await entered;
-  await request("/api/agent-configuration/profiles/codex-test", {
-    method: "PATCH",
-    body: { model: "fixture-model" },
-  });
-  release();
+  try {
+    assert.equal((await saveModel(request, "opencode-test", "test/new-model")).status, 200);
+  } finally {
+    release();
+  }
   const result = await pending;
   assert.equal(
     result.data.agents.find((agent) => agent.id === "opencode-test").status,

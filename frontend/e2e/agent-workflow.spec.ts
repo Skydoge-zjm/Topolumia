@@ -19,9 +19,7 @@ test.beforeAll(async () => {
   await fetch(`${app.url}/api/auth/bootstrap`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "audit", displayName: "Audit Researcher", password }) });
 });
 test.afterAll(async () => {
-  await app.agentSessionGateway.closeAll();
-  app.server.closeAllConnections();
-  await new Promise(resolve => app.server.close(resolve));
+  await app.close();
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 test.beforeEach(async ({ page }) => {

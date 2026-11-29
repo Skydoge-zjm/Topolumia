@@ -189,9 +189,7 @@ test("Codex image views form a thumbnail gallery with a dismissible full image a
       "View 6 imagesDone",
     );
   } finally {
-    await app.agentSessionGateway.closeAll();
-    app.server.closeAllConnections();
-    await new Promise<void>((resolve) => app.server.close(resolve));
+    await app.close();
     await rm(root, {
       recursive: true,
       force: true,

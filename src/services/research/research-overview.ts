@@ -78,38 +78,25 @@ export function readResearchOverview(runtime: ProjectRuntime, actor: ResearchAct
     };
   });
 
-  const records = notebook.list("record");
-  const activeRecords = records.filter(record => record.status !== "cancelled");
-  const actions = activeRecords.flatMap(record => record.actions
-    .filter(action => action.id && action.status === "open")
-    .map(action => ({
-      id: action.id!, text: action.text, assignee: action.assignee, dueDate: action.dueDate,
-      recordId: record.id, revision: record.revision,
-    })))
-    .sort((a, b) => (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"))
-    .slice(0, 5);
-  const now = Date.now();
-  const upcoming = activeRecords.flatMap(record => record.status === "planned" && record.scheduledAt && Date.parse(record.scheduledAt) >= now
-    ? [{ id: record.id, title: record.title, scheduledAt: record.scheduledAt }]
-    : []).sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt)).slice(0, 2);
-
-  const recentReviews = activeRecords.filter(record =>
-    record.type === "experimentReview" && (record.decisions.some(decision => decision.trim()) || record.body.trim()),
-  ).map<ResearchOverview["artifacts"][number]>(record => ({
+  const { hasRecords, actions, upcoming, reviews } = notebook.overviewRecords(new Date().toISOString());
+  const recentReviews = reviews.map<ResearchOverview["artifacts"][number]>(record => ({
     id: record.id, source: "record", kind: "experiment", title: record.title,
-    summary: excerpt(record.decisions.find(decision => decision.trim()) ?? record.body), updatedAt: record.updatedAt,
-  })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    summary: excerpt(record.summary), updatedAt: record.updatedAt,
+  }));
+  const attentionNodeIds = new Set(attention.flatMap(item =>
+    "object" in item && item.object.kind === "node" ? [item.object.id] : [],
+  ));
   const storedNodes = new Map(researchCommands.store.all("nodes").map(node => [node.id, node]));
   const nodes = graph.nodes.flatMap<ResearchOverview["artifacts"][number]>(node => {
     const kind = storedResearchNodeKind(node.kind);
-    if (kind !== "note" && kind !== "experiment") return [];
+    if (attentionNodeIds.has(node.id) || (kind !== "note" && kind !== "experiment")) return [];
     const stored = storedNodes.get(node.id);
     return [{
       id: node.id, source: "node", kind, title: node.label, summary: localizedExcerpt(node.summary),
       updatedAt: stored?.updatedAt ?? stored?.createdAt ?? node.data.createdAt ?? "",
     }];
   }).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const artifacts = [...recentReviews.slice(0, 2), ...nodes].slice(0, 4).map(item => {
+  const artifacts = [...recentReviews, ...nodes].slice(0, 4).map(item => {
     if (item.kind !== "note") return item;
     const body = researchCommands.store.blocksForOwner(nodeRef(item.id))
       .find(block => block.role === "body" && block.lifecycle === "active");
@@ -129,7 +116,7 @@ export function readResearchOverview(runtime: ProjectRuntime, actor: ResearchAct
 
   return {
     goal: researchCommands.researchGoal(),
-    empty: !graph.nodes.length && !graph.groups.length && !allSessions.length && !attention.length && !records.length && !activity.length,
+    empty: !graph.nodes.length && !graph.groups.length && !allSessions.length && !attention.length && !hasRecords && !activity.length,
     counts, attention, artifacts, sessions, actions, upcoming, activity,
   };
 }

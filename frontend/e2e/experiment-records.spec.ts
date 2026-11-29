@@ -460,16 +460,7 @@ test("notes, multi-run records, versioned material links and temporary compariso
     expect(c.records.overview(experiment.id, actor).runs.every(run => run.records.length === 0)).toBe(true);
     expect(errors).toEqual([]);
   } finally {
-    for (const runtime of app.runtimes.values()) {
-      await runtime.agentSessionGateway.closeAll();
-      await runtime.researchCommands.records.close();
-      await runtime.researchCommands.assets.close();
-      await runtime.agentMedia.close();
-      await runtime.toolEnvironment.catalog.close();
-      await runtime.toolEnvironment.research.close();
-    }
-    app.server.closeAllConnections();
-    await new Promise<void>((resolve) => app.server.close(() => resolve()));
+    await app.close();
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });

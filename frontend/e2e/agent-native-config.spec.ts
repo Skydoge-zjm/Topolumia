@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { startMvpServer } from "../../dist/src/server.js";
 import { parseNativeConfig } from "../../dist/src/services/agents/configuration/native-format.js";
-let app: any, root: string;
+let app: Awaited<ReturnType<typeof startMvpServer>>, root: string;
 const password = "Native-Config-Browser-2026!";
 test.beforeAll(async () => {
   root = await mkdtemp(
@@ -22,8 +22,9 @@ test.beforeAll(async () => {
       agentSessions: {
         profiles: ["codex", "claude", "opencode"].map((provider, index) => ({
           id: provider,
-          label: ["Codex", "Claude Code", "OpenCode"][index],
+          label: ["Codex", "Claude Code", "OpenCode 2"][index],
           provider,
+          ...(provider === "opencode" ? { driver: "opencode-server-v2" } : {}),
           command: process.execPath,
           versionArgs: ["--version"],
           model: "gpt-6-luna",
@@ -38,15 +39,7 @@ test.beforeAll(async () => {
   });
 });
 test.afterAll(async () => {
-  for (const runtime of app.runtimes.values()) {
-    await runtime.agentSessionGateway.closeAll();
-    await runtime.toolEnvironment.catalog.close();
-    await runtime.toolEnvironment.research.close();
-  }
-  await app.sshEnvironments.close();
-  await app.sshConnections.close();
-  app.server.closeAllConnections();
-  await new Promise<void>((resolve) => app.server.close(resolve));
+  await app.close();
   await rm(root, { recursive: true, force: true, maxRetries: 3 });
 });
 test.beforeEach(async ({ page }) => {
@@ -58,7 +51,7 @@ test.beforeEach(async ({ page }) => {
 for (const [provider, label] of [
   ["codex", "Codex"],
   ["claude", "Claude Code"],
-  ["opencode", "OpenCode"],
+  ["opencode", "OpenCode 2"],
 ])
   test(`${label} edits its full native configuration and reloads the actual data file`, async ({
     page,
@@ -95,7 +88,7 @@ for (const [provider, label] of [
               null,
               2,
             )
-          : '// JSONC native config\n{"model":"lab/gpt-6-luna","permission":{"bash":"ask"},"provider":{"lab":{"options":{"baseURL":"https://lab.example/v1"}}},}\n';
+          : '// JSONC native config\n{"model":{"providerID":"lab","model":"gpt-6-luna"},"permission":[{"action":"bash","resource":"*","effect":"ask"}],}\n';
     await settings.getByLabel("配置文件内容", { exact: true }).fill(content);
     await settings.getByRole("button", { name: "保存配置", exact: true }).click();
     await expect(settings.getByText(/原生配置已保存/)).toBeVisible();
@@ -177,6 +170,54 @@ test("native text supports nested options, syntax errors and stale-save recovery
   await expect(
     settings.getByRole("button", { name: "保存配置", exact: true }),
   ).toBeDisabled();
+});
+
+test("Codex model saves preserve TOML and a failed native write leaves the inventory unchanged", async ({ page }) => {
+  const route = app.url + "/api/agent-configuration/profiles/codex";
+  const native = route + "/native-config";
+  const current = await (await page.request.get(native)).json();
+  const source = '# Research model\r\n"model" = "gpt-6-luna" # Project default\r\n\r\n[features]\r\nresearch_custom_flag = true # Preserve these options\r\n';
+  const seeded = await page.request.put(native, { data: { content: source, expectedRevision: current.revision } });
+  expect(seeded.ok(), await seeded.text()).toBe(true);
+  await page.reload();
+  const runtime = await app.getRuntime(app.config.project.id);
+  const originalWrite = runtime.nativeConfigs.atomicWrite;
+  const originalUpdate = runtime.userSettings.update;
+  const engine = page.getByRole("region", { name: "可用引擎" }).getByRole("button", { name: "Codex", exact: true });
+  const settings = page.getByTestId("agent-configuration-page");
+  const model = settings.getByRole("combobox", { name: "默认模型", exact: true });
+  const save = settings.getByRole("button", { name: "保存配置", exact: true });
+  try {
+    runtime.userSettings.update = async () => { throw new Error("Injected project settings write failure"); };
+    const legacy = await page.request.patch(route, { data: { model: "wrong-path-model", makeDefault: true } });
+    expect(legacy.status()).toBe(422);
+    expect((await legacy.json()).error.code).toBe("AGENT_NATIVE_CONFIG_REQUIRED");
+    await expect(engine).toContainText("gpt-6-luna");
+    expect(await readFile(current.path, "utf8")).toBe(source);
+
+    await engine.click();
+    await model.fill("saved-codex-model");
+    await save.click();
+    await expect(engine).toContainText("saved-codex-model");
+    const document = await (await page.request.get(native)).json();
+    // A textarea normalizes line endings, so the editor's own source must be checked on disk.
+    expect(await readFile(document.path, "utf8")).toBe(source.replace("gpt-6-luna", "saved-codex-model"));
+
+    runtime.nativeConfigs.atomicWrite = async () => { throw new Error("Injected native write failure"); };
+    await model.fill("unwritten-model");
+    const failed = page.waitForResponse(response => response.url() === native && response.request().method() === "PUT");
+    await save.click();
+    expect((await failed).status()).toBe(500);
+    await expect(settings.getByRole("alert")).toBeVisible();
+    await expect(model).toHaveValue("unwritten-model");
+    await expect(engine).toContainText("saved-codex-model");
+    const unchanged = await (await page.request.get(app.url + "/api/agent-configuration")).json();
+    expect(unchanged.agents.find((agent: { id: string }) => agent.id === "codex").model).toBe("saved-codex-model");
+    expect(await readFile(document.path, "utf8")).toBe(document.content);
+  } finally {
+    runtime.userSettings.update = originalUpdate;
+    runtime.nativeConfigs.atomicWrite = originalWrite;
+  }
 });
 test("common model edits update native files and Agent settings stay out of workspace settings", async ({
   page,

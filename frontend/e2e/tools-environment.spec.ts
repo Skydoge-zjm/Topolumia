@@ -133,12 +133,7 @@ test.beforeAll(async () => {
   });
 });
 test.afterAll(async () => {
-  await app?.toolEnvironment.catalog.close();
-  await app?.toolEnvironment.research.close();
-  await app?.agentSessionGateway.closeAll();
-  app?.server.closeAllConnections();
-  if (app)
-    await new Promise<void>((resolve) => app.server.close(() => resolve()));
+  await app?.close();
   provider?.closeAllConnections();
   if (provider)
     await new Promise<void>((resolve) => provider.close(() => resolve()));

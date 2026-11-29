@@ -9,13 +9,15 @@ import {
   readdir,
   access,
 } from "node:fs/promises";
-import { constants } from "node:fs";
+import { constants, createReadStream } from "node:fs";
 import { backup, DatabaseSync } from "node:sqlite";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import * as z from "zod/v4";
 import { AppError } from "../../lib/errors.js";
 import { projectIdSchema } from "../../domain/projects/workspace.js";
+import type { StoredAsset } from "../../domain/research/types.js";
+import { assetStorageFile } from "../research/assets/asset-storage.js";
 import { ProjectDataStore, projectDataPaths } from "./project-data-store.js";
 
 const manifestSchema = z.strictObject({
@@ -113,6 +115,32 @@ async function copyData(source: string, destination: string, { optional = false 
     );
 }
 
+async function verifyBoundAssets(db: DatabaseSync, projectId: string, root: string) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='research_assets'").get()) return;
+  const rows = db.prepare(`
+    SELECT body FROM research_assets WHERE project_id=?
+    AND json_extract(body, '$.bindingState') IN ('pinned','attached','retained')
+  `);
+  for (const row of rows.iterate(projectId)) {
+    const asset = JSON.parse(String(row.body)) as StoredAsset;
+    try {
+      const file = assetStorageFile(root, asset.storageKey);
+      const info = await lstat(file);
+      if (!info.isFile() || info.size !== asset.sizeBytes) throw new Error("Incomplete asset");
+      const digest = createHash("sha256");
+      for await (const chunk of createReadStream(file)) digest.update(chunk);
+      if ("sha256:" + digest.digest("hex") !== asset.checksum) throw new Error("Asset checksum differs");
+    } catch (cause) {
+      const reason = missing(cause) ? "缺少附件" : "附件不可读取或内容不完整";
+      throw new AppError(
+        "PROJECT_DATA_ASSET_INVALID",
+        `旧项目副本${reason}：${asset.originalName}。请补齐原件后重试。`,
+        { status: 422, cause },
+      );
+    }
+  }
+}
+
 async function publishDirectory(
   project: Project,
   populate: (directory: string) => Promise<void>,
@@ -138,6 +166,7 @@ async function publishDirectory(
       const result = db.db.prepare("PRAGMA integrity_check").get();
       if (result?.integrity_check !== "ok")
         throw new Error("Project database integrity check failed");
+      await verifyBoundAssets(db.db, project.id, projectDataPaths(staging).assets);
     } finally {
       db.close();
     }

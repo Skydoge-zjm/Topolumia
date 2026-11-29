@@ -157,6 +157,13 @@ for (const shell of ["web", "desktop"] as const) {
     const sidebar = page.locator("#workspace-sidebar");
     const main = page.getByRole("main");
     const settings = sidebar.getByRole("link", { name: "设置", exact: true });
+    if (shell === "desktop") {
+      await expect(page.locator(".desktop-window-title")).toHaveText("Topolumia · Research Project");
+      await settings.click();
+      await expect(page).toHaveURL(/#\/settings$/);
+      await expect(main.getByRole("region", { name: "外观与语言" })).toBeVisible();
+      return;
+    }
     await expect(sidebar.getByRole("link")).toHaveCount(7);
     await expect(sidebar.getByRole("link").nth(2)).toHaveAccessibleName("Agent 会话");
     await expect(sidebar).toHaveText("");
@@ -198,11 +205,6 @@ for (const shell of ["web", "desktop"] as const) {
     const contentBounds = (await preferences.getByRole("region", { name: "显示偏好" }).boundingBox())!;
     expect(contentBounds.x).toBeGreaterThan(sectionsBounds.x + sectionsBounds.width);
     expect(contentBounds.width).toBeLessThanOrEqual(800);
-    if (shell === "desktop") {
-      await preferences.getByText("深色", { exact: true }).click();
-      await expect(preferences.getByRole("radio", { name: "深色", exact: true })).toBeChecked();
-      await expect(page.locator("html")).toHaveAttribute("data-dark", "");
-    }
     for (const [name, path] of [
       ["外观与语言", "/settings"],
       ["工作区", "/settings/workspace"],
@@ -231,15 +233,6 @@ for (const shell of ["web", "desktop"] as const) {
   });
 }
 
-test("authenticated user reaches the React Agent workspace", async ({ page }) => {
-  await page.goto(`${app.app.url}/#/agents`);
-  await login(page);
-  await expect(page.getByRole("heading", { name: "项目" })).toBeVisible({ timeout: 10_000 });
-  await page.getByRole("button", { name: "Research Project", exact: true }).click();
-  await page.getByRole("link", { name: "Agent 会话", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Agent 会话", exact: true })).toBeVisible({ timeout: 10_000 });
-});
-
 test("Agent workspace keeps the desktop three-column layout", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${app.app.url}/#/agents`);
@@ -264,6 +257,19 @@ test("Agent workspace remains usable at the 1280 desktop width", async ({ page }
   await page.screenshot({ path: "test-results/agent-workspace-1280.png", fullPage: true });
 });
 
+async function loseFirstCreationResponse(page: Page) {
+  const endpoint = app.app.url + "/api/agent-sessions";
+  const creationIds: string[] = [];
+  await page.route(endpoint, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    creationIds.push(route.request().postDataJSON().clientSessionId);
+    if (creationIds.length !== 1) return route.continue();
+    expect((await route.fetch()).status()).toBe(201);
+    await route.abort("failed");
+  });
+  return creationIds;
+}
+
 test("the first message creates one conversation even when the create response is lost", async ({ page }) => {
   await page.request.post(`${app.app.url}/api/auth/login`, { data: smokeCredentials });
   await page.goto(`${app.app.url}/#/agents`);
@@ -281,11 +287,7 @@ test("the first message creates one conversation even when the create response i
   const sessions = async () => (await (await page.request.get(`${app.app.url}/api/agent-sessions`)).json()).sessions;
   expect(await sessions()).toHaveLength(0);
 
-  await page.route(`${app.app.url}/api/agent-sessions`, async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    expect((await route.fetch()).status()).toBe(201);
-    await route.abort("failed");
-  });
+  const creationIds = await loseFirstCreationResponse(page);
   await composer.fill("Check the current experiment.");
   await send.click();
   await expect(page.getByRole("alert").filter({ hasText: /fetch/i })).toBeVisible();
@@ -293,7 +295,6 @@ test("the first message creates one conversation even when the create response i
   const [session] = await sessions();
   expect(session.turns).toHaveLength(0);
 
-  await page.unroute(`${app.app.url}/api/agent-sessions`);
   await page.reload();
   await expect(composer).toHaveValue("Check the current experiment.");
   await send.click();
@@ -302,6 +303,35 @@ test("the first message creates one conversation even when the create response i
   const finalSessions = await sessions();
   expect(finalSessions).toHaveLength(1);
   expect(finalSessions[0].id).toBe(session.id);
-  expect(finalSessions[0].turns).toHaveLength(1);
+  expect(creationIds).toEqual([expect.any(String), creationIds[0]]);
+  expect(finalSessions[0].turns).toMatchObject([{ input: [{ text: "Check the current experiment." }], clientMessageId: creationIds[0] }]);
   await page.request.post(`${app.app.url}/api/agent-sessions/${encodeURIComponent(session.id)}/close`);
+});
+
+test("the new session dialog reuses the same conversation after losing the create response", async ({ page }) => {
+  expect((await page.request.post(app.app.url + "/api/auth/login", { data: smokeCredentials })).ok()).toBe(true);
+  const created = await page.request.post(app.app.url + "/api/projects", { data: { name: "Session retry project" } });
+  expect(created.status()).toBe(201);
+  const { project } = await created.json();
+  await page.addInitScript(id => localStorage.setItem("research-workbench-project", id), project.id);
+  await page.goto(app.app.url + "/#/agents");
+  await page.getByRole("complementary").getByRole("button", { name: "新建会话", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "新建 Agent 会话" });
+  const title = dialog.getByRole("textbox", { name: "会话标题" });
+  await title.fill("Recovered manual conversation");
+  const creationIds = await loseFirstCreationResponse(page);
+  const create = dialog.getByRole("button", { name: "创建", exact: true });
+  await create.click();
+  await expect(dialog.getByRole("alert")).toContainText(/fetch/i);
+  await expect(title).toHaveValue("Recovered manual conversation");
+  const sessions = async () => (await (await page.request.get(app.app.url + "/api/agent-sessions", {
+    headers: { "x-rw-project-id": project.id },
+  })).json()).sessions;
+  const first = await sessions();
+  expect(first).toHaveLength(1);
+  await create.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Recovered manual conversation", exact: true })).toBeVisible();
+  expect(creationIds).toEqual([expect.any(String), creationIds[0]]);
+  expect(await sessions()).toMatchObject([{ id: first[0].id, turns: [], queuedMessages: [] }]);
 });

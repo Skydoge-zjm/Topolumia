@@ -10,6 +10,8 @@ Codex 为 config.toml，Claude Code 为 settings.json，OpenCode 两版均为 op
 
 Agent 配置页从项目清单读取已保存的模型、推理配置和探测状态。设为默认通过独立的项目设置立即保存。选中引擎的 [NativeAgentConfigEditor](../../../../frontend/src/features/agents/configuration/NativeAgentConfigEditor.tsx) 提供常用设置、完整配置项和原生文件三种视图。完整配置项列出公开 Schema 的顶层字段和已保存的自定义字段，可按 JSON 输入字段值。三种视图共用一个草稿，通过相同的修订校验保存。模型输入框的第一项移除模型覆盖，跟随运行时默认值。原生文件视图提供文件路径和复制操作。科研 MCP 显示独立的检查结果，折叠时保留真实工具数。
 
+支持原生文件的引擎以该文件为默认模型的唯一保存位置。普通项目设置请求要求改用带修订校验的原生配置接口。编辑 Codex 默认模型时仅修改源文件中的 `model`，保留注释与其他配置。写入成功后清单才显示新值，失败时当前编辑仍可重试。 [原生配置回归](../../../../frontend/e2e/agent-native-config.spec.ts)
+
 ## 启动映射
 
 | Agent | 当前实现 |

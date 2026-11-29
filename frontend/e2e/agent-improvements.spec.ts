@@ -18,7 +18,7 @@ test.beforeAll(async () => {
   await writeFile(path.join(app.config.project.root, "README.md"), "# Control protocol\n\nScientific evidence must retain its source version and exact character range.\n", "utf8");
   await fetch(`${app.url}/api/auth/bootstrap`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "workbench", displayName: "Workbench Tester", password }) });
 });
-test.afterAll(async () => { await app.agentSessionGateway.closeAll(); app.server.closeAllConnections(); await new Promise<void>(resolve => app.server.close(resolve)); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+test.afterAll(async () => { await app.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
 test.beforeEach(async ({ page }) => { await page.request.post(`${app.url}/api/auth/login`, { data: { username: "workbench", password } }); await page.request.post(`${app.url}/api/sync`, { data: {} }); });
 async function create(page, title: string) {
   const response = await page.request.post(`${app.url}/api/agent-sessions`, { data: { profileId: "workbench-claude", title } }); expect(response.ok()).toBe(true);

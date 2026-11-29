@@ -46,7 +46,19 @@ async function signIn(page: Page) {
   await page.addInitScript(id => localStorage.setItem("research-workbench-project", id), app.config.project.id);
 }
 
-test("a fresh project starts from its goal and three research actions", async ({ page }, testInfo) => {
+async function relate(page: Page, from: string, to: string, type: string) {
+  const { nodes } = await (await page.request.get(app.url + "/api/topology")).json();
+  const revision = (id: string) => Number(nodes.find((node: { id: string }) => node.id === id)?.data?.researchRevision ?? 1);
+  const response = await page.request.post(app.url + "/api/research-relations", {
+    data: {
+      from: { kind: "node", id: from }, to: { kind: "node", id: to }, type,
+      expectedEndpointRevisions: [from, to].map(id => ({ object: { kind: "node", id }, revision: revision(id) })),
+    },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+}
+
+test("a fresh project starts from its goal and three research actions", async ({ page }) => {
   await page.goto(app.url + "/#/overview");
   await expect(page.getByRole("heading", { name: "登录研究工作台" })).toBeVisible();
   await page.getByLabel("用户名").fill(credentials.username);
@@ -63,7 +75,6 @@ test("a fresh project starts from its goal and three research actions", async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(kickoff.getByRole("link", { name: "发起 Agent 会话" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
-  await page.screenshot({ path: testInfo.outputPath("overview-empty-mobile.png") });
 
   await kickoff.getByRole("link", { name: "导入文献" }).click();
   await expect(page).toHaveURL(/\/topology\/new\?kind=paper$/);
@@ -77,7 +88,7 @@ test("a fresh project starts from its goal and three research actions", async ({
   await expect(page.getByRole("textbox", { name: "研究消息" })).toBeVisible();
 });
 
-test("the overview saves a goal, picks up research, and completes a real record action", async ({ page }, testInfo) => {
+test("the overview saves a goal, picks up research, and completes a real record action", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   const user = app.collaboration.userByUsername(credentials.username);
@@ -92,18 +103,18 @@ test("the overview saves a goal, picks up research, and completes a real record 
     type: "experimentReview", title: "G1 experiment review", decisions: ["The gain needs another seed."],
     actions: [{ text: "Rerun G1 with three seeds", assignee: "Lin", dueDate: "2020-10-10" }],
   }, actor);
+  runtime.records.save({ type: "experimentReview", title: "Blank review", body: "\u3000\n", decisions: ["\t"] }, actor);
+  runtime.records.save({ type: "progress", title: "Cancelled work", status: "cancelled", actions: [{ text: "Ignore cancelled work", dueDate: "2020-01-01" }] }, actor);
+  const planned = (offset: number, title: string) => runtime.records.save({
+    type: "meeting", title, status: "planned", scheduledAt: new Date(Date.now() + offset * 60_000).toISOString(),
+  }, actor);
+  planned(90, "Third meeting");
+  const second = planned(60, "Second meeting");
+  const first = planned(30, "First meeting");
+  planned(-10, "Past meeting");
   await signIn(page);
-  for (const [from, to, type] of [[experiment, hypothesis, "depends_on"], [alternative, hypothesis, "contradicts"]]) {
-    const { nodes } = await (await page.request.get(app.url + "/api/topology")).json();
-    const revision = (id: string) => Number(nodes.find((node: { id: string }) => node.id === id)?.data?.researchRevision ?? 1);
-    const response = await page.request.post(app.url + "/api/research-relations", {
-      data: {
-        from: { kind: "node", id: from }, to: { kind: "node", id: to }, type,
-        expectedEndpointRevisions: [from, to].map(id => ({ object: { kind: "node", id }, revision: revision(id) })),
-      },
-    });
-    expect(response.ok(), await response.text()).toBe(true);
-  }
+  await relate(page, experiment, hypothesis, "depends_on");
+  await relate(page, alternative, hypothesis, "contradicts");
   await page.setViewportSize({ width: 1360, height: 980 });
   await openOverview(page);
   const rail = page.getByRole("complementary", { name: "项目概况与动态" });
@@ -118,6 +129,7 @@ test("the overview saves a goal, picks up research, and completes a real record 
   const outputs = page.getByRole("region", { name: "关键笔记与实验" });
   await expect(outputs).toContainText("The gain needs another seed.");
   await expect(outputs).toContainText("Seed variance explains the gain");
+  await expect(outputs).not.toContainText("Blank review");
   await expect(outputs).not.toContainText(/Conditioning is the main effect|Ablation G1/);
   const activity = rail.getByRole("region", { name: "近期动态" });
   await expect(activity.getByRole("listitem")).toHaveCount(4);
@@ -141,6 +153,9 @@ test("the overview saves a goal, picks up research, and completes a real record 
 
   const plan = page.getByRole("region", { name: "下一步计划" });
   await expect(plan.getByText("已逾期")).toBeVisible();
+  const overview = await (await page.request.get(app.url + "/api/research-overview")).json();
+  expect(overview.upcoming.map((item: { id: string }) => item.id)).toEqual([first.id, second.id]);
+  expect(overview.actions.map((item: { text: string }) => item.text)).toEqual(["Rerun G1 with three seeds"]);
   await plan.getByRole("button", { name: "添加下一步" }).click();
   await plan.getByRole("textbox", { name: "添加下一步" }).fill("Check that all seeds use the same checkpoint");
   await plan.getByRole("button", { name: "添加", exact: true }).click();
@@ -150,7 +165,6 @@ test("the overview saves a goal, picks up research, and completes a real record 
   expect(runtime.records.get(record.id).actions[0].status).toBe("done");
   await expect(plan.getByRole("link", { name: "Check that all seeds use the same checkpoint" })).toBeVisible();
 
-  await page.screenshot({ path: testInfo.outputPath("overview-light.png") });
   await page.getByRole("link", { name: "设置", exact: true }).click();
   await page.getByText("深色", { exact: true }).click();
   await expect(page.getByRole("radio", { name: "深色" })).toBeChecked();
@@ -163,7 +177,6 @@ test("the overview saves a goal, picks up research, and completes a real record 
   await expect(pageBar).toHaveCSS("padding-inline-end", "24px");
   const primaryColor = await pageBar.getByRole("link", { name: "发起会话", exact: true })
     .evaluate(button => getComputedStyle(button).backgroundColor);
-  await page.screenshot({ path: testInfo.outputPath("overview-dark.png") });
   await page.getByRole("link", { name: "研究记录", exact: true }).click();
   await expect(pageBar.getByRole("link", { name: "新建记录", exact: true })).toHaveCSS("background-color", primaryColor);
   await openOverview(page);
@@ -172,7 +185,6 @@ test("the overview saves a goal, picks up research, and completes a real record 
   await expect(pageBar).toHaveCSS("padding-inline-start", "14px");
   expect((await rail.boundingBox())!.y).toBeGreaterThan((await outputs.boundingBox())!.y + (await outputs.boundingBox())!.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
-  await page.screenshot({ path: testInfo.outputPath("overview-mobile.png"), fullPage: true });
   await page.setViewportSize({ width: 1360, height: 980 });
 
   await nav.getByRole("link", { name: "文献 1" }).click();
@@ -189,7 +201,29 @@ test("the overview saves a goal, picks up research, and completes a real record 
   expect(errors).toEqual([]);
 });
 
-test("the decision inbox opens the actual candidate and pending approval", async ({ page }, testInfo) => {
+test("a fifth output remains visible when the four newer notes need decisions", async ({ page }) => {
+  const user = app.collaboration.userByUsername(credentials.username)!;
+  const actor = app.collaboration.actorForUser(user.id, app.config.project.id);
+  const runtime = await app.getRuntime(app.config.project.id);
+  const eligible = runtime.researchNodes.createNode("note", { nodeName: "Keep the older confirmed note" }, actor).node;
+  const store = runtime.researchCommands.store;
+  store.put("nodes", eligible.id, { ...store.get("nodes", eligible.id)!, updatedAt: "2020-01-01T00:00:00.000Z" });
+  const source = runtime.researchNodes.createNode("paper", { nodeName: "Contradictory evidence" }, actor).node;
+  await signIn(page);
+  for (let index = 1; index <= 4; index++) {
+    const note = runtime.researchNodes.createNode("note", { nodeName: `Newer note ${index}` }, actor).node;
+    await relate(page, source.id, note.id, "contradicts");
+  }
+  const overview = await (await page.request.get(app.url + "/api/research-overview")).json();
+  expect(overview.artifacts.map((item: { id: string }) => item.id)).toEqual([eligible.id]);
+  await openOverview(page);
+  await expect(page.getByRole("region", { name: "待你拍板" }).getByRole("listitem")).toHaveCount(4);
+  const outputs = page.getByRole("region", { name: "关键笔记与实验" });
+  await expect(outputs.getByRole("link", { name: /Keep the older confirmed note/ })).toBeVisible();
+  await expect(outputs.getByRole("link", { name: /Newer note/ })).toHaveCount(0);
+});
+
+test("the decision inbox opens the actual candidate and pending approval", async ({ page }) => {
   await signIn(page);
   const user = app.collaboration.userByUsername(credentials.username);
   const actor = app.collaboration.actorForUser(user!.id, app.config.project.id);
@@ -230,7 +264,6 @@ test("the decision inbox opens the actual candidate and pending approval", async
   const recent = page.getByRole("region", { name: "最近会话" }).getByRole("link", { name: /Check experiment settings/ });
   await expect(recent).toContainText("现阶段只能记录");
   await expect(recent).toHaveAttribute("href", new RegExp("session=" + session.id + "&message="));
-  await page.screenshot({ path: testInfo.outputPath("overview-with-review-and-sessions.png") });
   await recent.click();
   await expect(page.getByRole("heading", { name: "Check experiment settings" })).toBeVisible();
   await expect(page.locator(".message-body").filter({ hasText: "现阶段只能记录" })).toBeInViewport();

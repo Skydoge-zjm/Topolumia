@@ -34,6 +34,8 @@ import {
 } from "@/features/agents/conversation/model/agentSession";
 import { liveSessionStatus } from "@/features/agents/conversation/model/agentPresentation";
 import { useUiStore } from "@/shared/state/ui";
+import { desktop } from "@/shared/platform/desktop";
+import { useUnsavedChanges } from "@/features/research/useResearch";
 import { PageBar } from "@/shared/layout/PageSplitShell";
 import type { AgentSession, ResearchContext } from "@/shared/types/api";
 import { useAgentAttachmentDraft } from "./conversation/useAgentAttachmentDraft";
@@ -211,6 +213,7 @@ function AgentConversationPage() {
   }));
   const draft =
     draftState.key === key ? draftState.value : readAgentStorage(key, "");
+  useUnsavedChanges(Boolean(desktop && (draft.trim() || images.length || uploadingImages)), { guardNavigation: false });
   const setDraft = useCallback(
     (value: string) => {
       writeAgentStorage(key, value);
@@ -316,17 +319,31 @@ function AgentConversationPage() {
       setBusy(false);
     }
   };
+  const createSession = async (
+    entry: "new-session" | "new-session-dialog",
+    input: { profileId: string; title: string; model?: string; reasoningEffort?: string },
+  ) => {
+    const attemptKey = agentStorageKey(entry, input.profileId, storageScope);
+    const clientSessionId = readAgentStorage(attemptKey, "") || crypto.randomUUID();
+    writeAgentStorage(attemptKey, clientSessionId);
+    const session = await request<AgentSession>("/api/agent-sessions", {
+      method: "POST",
+      body: JSON.stringify({ ...input, clientSessionId }),
+    });
+    if (!session.id) throw new Error(en ? "The session response was incomplete. Try again." : "会话创建响应不完整，请重试。");
+    writeAgentStorage(attemptKey, undefined);
+    return { session, clientSessionId };
+  };
+  const defaultTitle = en ? "Research conversation" : "研究会话";
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (profile?.availability !== "ready") return;
     await run(async () => {
-      const value = await request<AgentSession>("/api/agent-sessions", {
-        method: "POST",
-        body: JSON.stringify({
-          profileId: profile?.id,
-          title: title.trim() || (en ? "Research conversation" : "研究会话"),
-          model: model || undefined,
-          reasoningEffort: effort,
-        }),
+      const { session: value } = await createSession("new-session-dialog", {
+        profileId: profile.id,
+        title: title.trim() || defaultTitle,
+        model: model || undefined,
+        reasoningEffort: effort,
       });
       enterSession(value);
       setCreating(false);
@@ -354,22 +371,14 @@ function AgentConversationPage() {
     writeAgentStorage(selectionKey, null);
     void run(async () => {
       const input = AgentTurnInputSchema.parse({ text: draft, model: model || undefined, reasoningEffort: effort });
-      const attemptKey = agentStorageKey("new-session", draftEngine.id, storageScope);
-      const clientSessionId = readAgentStorage(attemptKey, "") || crypto.randomUUID();
-      writeAgentStorage(attemptKey, clientSessionId);
-      const value = await request<AgentSession>("/api/agent-sessions", {
-        method: "POST",
-        body: JSON.stringify({
-          clientSessionId,
-          profileId: draftEngine.id,
-          title: en ? "Research conversation" : "研究会话",
-          model: input.model,
-          reasoningEffort: input.reasoningEffort,
-        }),
+      const { session: value, clientSessionId } = await createSession("new-session", {
+        profileId: draftEngine.id,
+        title: defaultTitle,
+        model: input.model,
+        reasoningEffort: input.reasoningEffort,
       });
-      writeAgentStorage(attemptKey, undefined);
       setDraft("");
-      const submitted = sendFirst(value, input.text);
+      const submitted = sendFirst(value, { ...input, reasoningEffort: effort, clientMessageId: clientSessionId });
       enterSession(value);
       setStartingDraft(false);
       requestAnimationFrame(() => composerInput.current?.focus());

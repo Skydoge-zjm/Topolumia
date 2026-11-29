@@ -206,9 +206,7 @@ for (const provider of ["codex", "claude"] as const) {
       );
       expect(crossSession.status()).toBe(404);
     } finally {
-      await app.agentSessionGateway.closeAll();
-      app.server.closeAllConnections();
-      await new Promise<void>((resolve) => app.server.close(resolve));
+      await app.close();
       await rm(root, {
         recursive: true,
         force: true,
