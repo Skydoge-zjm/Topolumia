@@ -6,7 +6,9 @@ import path from "node:path";
 import { startMvpServer } from "../../dist/src/server.js";
 import { smokeCredentials, stopSmokeApp } from "./support/smoke-app";
 
-for (const damage of ["complete", "missing", "corrupt", "block-metadata", "candidate-metadata"] as const) {
+for (const damage of [
+  "complete", "missing", "corrupt", "block-metadata", "candidate-metadata", "node-metadata", "group-metadata",
+] as const) {
   test(`adopting a ${damage} legacy project copy validates its bound attachment before changing the workspace`, async ({ page }) => {
     const root = await mkdtemp(path.join(os.tmpdir(), "topolumia-browser-adoption-"));
     const stateDirectory = path.join(root, "state");
@@ -33,25 +35,41 @@ for (const damage of ["complete", "missing", "corrupt", "block-metadata", "candi
       const headers = { "x-rw-project-id": project.id };
       const runtime = await app.getRuntime(project.id);
       const actor = app.collaboration.actorForUser(user.id, project.id);
-      const note = runtime.researchNodes.createNode("note", { nodeName: "随项目保留的科研笔记" }, actor).node;
       const bytes = Buffer.from([0, 255, 10, 97, 0, 31]);
       const asset = await runtime.researchCommands.assets.upload((async function* () { yield bytes; })(), {
         originalName: "material.bin", idempotencyKey: "legacy-attachment",
       }, actor);
+      const sourceRef = { kind: "file", value: asset.id, assetId: asset.id };
+      const noteTitle = "随项目保留的科研笔记";
+      const noteResponse = await page.request.post(app.url + "/api/research-nodes", {
+        headers,
+        data: { kind: "note", core: { nodeName: noteTitle }, sourceRefs: damage === "node-metadata" ? [sourceRef] : [] },
+      });
+      expect(noteResponse.status(), await noteResponse.text()).toBe(201);
+      const { node: note } = await noteResponse.json();
       const blocks = "/api/research-objects/node/" + encodeURIComponent(note.id) + "/content-blocks";
       let blockId: string | undefined;
       let candidateId: string | undefined;
+      let groupId: string | undefined;
+      const groupTitle = "随项目保留的节点组";
       if (damage === "candidate-metadata") {
         const candidate = runtime.researchCommands.changes.createCompiled({
           idempotencyKey: "legacy-candidate-attachment", reason: "保留候选附件",
           operations: [{
             op: "addNode", kind: "note", clientRef: "candidate-note", core: { nodeName: "含附件的待审笔记" },
-            sourceRefs: [{ kind: "file", value: asset.id, assetId: asset.id }],
+            sourceRefs: [sourceRef],
           }],
         }, actor);
         expect(candidate.assetIds).toEqual([asset.id]);
         candidateId = candidate.id;
-      } else {
+      } else if (damage === "group-metadata") {
+        const group = await page.request.post(app.url + "/api/research-groups", {
+          headers,
+          data: { core: { nodeName: groupTitle }, sourceRefs: [sourceRef] },
+        });
+        expect(group.status(), await group.text()).toBe(201);
+        groupId = (await group.json()).group.id;
+      } else if (damage !== "node-metadata") {
         const binding = await page.request.post(app.url + blocks, {
           headers,
           data: { type: "file", title: "研究附件", representations: [{ kind: "asset", role: "source", assetId: asset.id }] },
@@ -76,7 +94,7 @@ for (const damage of ["complete", "missing", "corrupt", "block-metadata", "candi
       if (damage === "corrupt") await writeFile(legacyAsset, Buffer.alloc(bytes.length));
       const legacyDatabase = path.join(legacy, "research.sqlite");
       let removedAsset: string | undefined;
-      if (damage === "block-metadata" || damage === "candidate-metadata") {
+      if (damage.endsWith("-metadata")) {
         const copy = new DatabaseSync(legacyDatabase);
         try {
           removedAsset = String(copy.prepare("SELECT body FROM research_assets WHERE project_id=? AND id=?").get(project.id, asset.id)?.body);
@@ -124,6 +142,8 @@ for (const damage of ["complete", "missing", "corrupt", "block-metadata", "candi
         if (removedAsset) {
           await expect(alert).toContainText("缺少附件记录");
           await expect(alert).toContainText(asset.id);
+          if (damage === "node-metadata") await expect(alert).toContainText(`节点「${noteTitle}」`);
+          if (damage === "group-metadata") await expect(alert).toContainText(`节点组「${groupTitle}」`);
         } else {
           await expect(alert).toContainText(damage === "missing" ? /缺少附件.*material\.bin/ : /内容不完整.*material\.bin/);
         }
@@ -150,7 +170,14 @@ for (const damage of ["complete", "missing", "corrupt", "block-metadata", "candi
       await expect(workspacePanel).toContainText(workspace);
       const result = await page.request.get(app.url + "/api/research-nodes/" + encodeURIComponent(note.id), { headers });
       expect(result.status()).toBe(200);
-      expect(await result.text()).toContain("随项目保留的科研笔记");
+      const nodeDetail = await result.json();
+      expect(nodeDetail.core.nodeName).toBe(noteTitle);
+      if (damage === "node-metadata") expect(nodeDetail.sourceRefs).toMatchObject([sourceRef]);
+      if (groupId) {
+        const group = await page.request.get(app.url + "/api/research-groups/" + encodeURIComponent(groupId), { headers });
+        expect(group.status()).toBe(200);
+        expect((await group.json()).sourceRefs).toMatchObject([sourceRef]);
+      }
       if (blockId) {
         const block = await page.request.get(app.url + blocks + "/" + encodeURIComponent(blockId), { headers });
         expect(block.status()).toBe(200);

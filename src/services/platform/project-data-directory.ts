@@ -118,23 +118,38 @@ async function copyData(source: string, destination: string, { optional = false 
 async function verifyBoundAssets(db: DatabaseSync, projectId: string, root: string) {
   const tables = new Set(db.prepare(`
     SELECT name FROM sqlite_master WHERE type='table'
-    AND name IN ('research_content_blocks','research_candidates','research_assets')
   `).all().map(row => row.name));
   const references = new Map<string, string>();
+  const rememberReference = (assetId: unknown, location: string) => {
+    if (typeof assetId === "string" && assetId && !references.has(assetId))
+      references.set(assetId, location);
+  };
   if (tables.has("research_content_blocks")) {
-    const blockReferences = db.prepare(`
-      WITH blocks AS (SELECT body FROM research_content_blocks WHERE project_id=?)
-      SELECT json_extract(body,'$.title') AS title, json_extract(ref.value,'$.assetId') AS assetId
-      FROM blocks, json_each(body,'$.representations') AS ref
-      WHERE json_extract(ref.value,'$.kind')='asset'
-      UNION ALL
-      SELECT json_extract(body,'$.title'), json_extract(ref.value,'$.assetId')
-      FROM blocks, json_each(body,'$.sourceRefs') AS ref
-      WHERE json_type(ref.value,'$.assetId')='text'
+    const representations = db.prepare(`
+      SELECT block.id, json_extract(block.body,'$.title') AS title,
+        json_extract(ref.value,'$.assetId') AS assetId
+      FROM research_content_blocks AS block, json_each(block.body,'$.representations') AS ref
+      WHERE block.project_id=? AND json_extract(ref.value,'$.kind')='asset'
     `);
-    for (const { assetId, title } of blockReferences.iterate(projectId)) {
-      if (typeof assetId === "string" && assetId && !references.has(assetId))
-        references.set(assetId, `内容块「${title}」`);
+    for (const { assetId, id, title } of representations.iterate(projectId)) {
+      rememberReference(assetId, `内容块「${title || id}」`);
+    }
+  }
+  const sourceOwners = [
+    { table: "research_content_blocks", label: "内容块", titlePath: "$.title" },
+    { table: "research_nodes", label: "节点", titlePath: "$.core.nodeName" },
+    { table: "research_groups", label: "节点组", titlePath: "$.core.nodeName" },
+  ] as const;
+  for (const { table, label, titlePath } of sourceOwners) {
+    if (!tables.has(table)) continue;
+    const sources = db.prepare(`
+      SELECT owner.id, json_extract(owner.body,?) AS title,
+        json_extract(ref.value,'$.assetId') AS assetId
+      FROM ${quote(table)} AS owner, json_each(owner.body,'$.sourceRefs') AS ref
+      WHERE owner.project_id=? AND json_type(ref.value,'$.assetId')='text'
+    `);
+    for (const { assetId, id, title } of sources.iterate(titlePath, projectId)) {
+      rememberReference(assetId, `${label}「${title || id}」`);
     }
   }
   if (tables.has("research_candidates")) {
@@ -144,8 +159,7 @@ async function verifyBoundAssets(db: DatabaseSync, projectId: string, root: stri
       WHERE candidate.project_id=? AND ref.type='text'
     `);
     for (const { assetId, id } of candidateReferences.iterate(projectId)) {
-      if (typeof assetId === "string" && assetId && !references.has(assetId))
-        references.set(assetId, `候选「${id}」`);
+      rememberReference(assetId, `候选「${id}」`);
     }
   }
 
