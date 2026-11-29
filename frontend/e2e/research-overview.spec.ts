@@ -256,10 +256,32 @@ test("the decision inbox opens the actual candidate and pending approval", async
   await page.getByRole("button", { name: "允许本次", exact: true }).click();
   await expect(page.locator(".conversation-status")).toHaveAttribute("data-session-status", "ready");
   await expect(page.locator(".message-body").filter({ hasText: "现阶段只能记录" })).toBeVisible();
+  const summaries = endpoint + "?view=summary";
+  const staleList = await (await page.request.get(summaries)).json();
+  await page.route(summaries, route => route.fulfill({ json: staleList }));
   const another = await page.request.post(endpoint, { data: { profileId: "overview-fixture", title: "Another research session" } });
   expect(another.ok(), await another.text()).toBe(true);
-  await page.goto(app.url + "/#/agents?session=" + (await another.json()).id);
-  await expect(page.getByRole("heading", { name: "Another research session" })).toBeVisible();
+  const anotherId = encodeURIComponent((await another.json()).id);
+  const detail = endpoint + "/" + anotherId;
+  let releaseDetail!: () => void;
+  const delay = new Promise<void>(resolve => { releaseDetail = resolve; });
+  await page.route(detail, async route => { await delay; await route.continue(); }, { times: 1 });
+  const requested = page.waitForRequest(request => request.url() === detail && request.method() === "GET", { timeout: 6000 });
+  try {
+    await page.goto(app.url + "/#/agents?session=" + anotherId);
+    await requested;
+    await expect(page).toHaveURL(new RegExp("session=" + anotherId + "$"));
+  } finally {
+    releaseDetail();
+  }
+  const anotherHeading = page.getByRole("heading", { name: "Another research session", exact: true });
+  const rail = page.locator(".session-rail");
+  await expect(anotherHeading).toBeVisible();
+  await expect(page).toHaveURL(/#\/agents$/);
+  await expect(rail).not.toContainText("Another research session");
+  await page.unroute(summaries);
+  await expect(rail).toContainText("Another research session", { timeout: 10000 });
+  await expect(anotherHeading).toBeVisible();
   await openOverview(page);
   const recent = page.getByRole("region", { name: "最近会话" }).getByRole("link", { name: /Check experiment settings/ });
   await expect(recent).toContainText("现阶段只能记录");

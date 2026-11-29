@@ -116,13 +116,42 @@ async function copyData(source: string, destination: string, { optional = false 
 }
 
 async function verifyBoundAssets(db: DatabaseSync, projectId: string, root: string) {
-  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='research_assets'").get()) return;
-  const rows = db.prepare(`
-    SELECT body FROM research_assets WHERE project_id=?
-    AND json_extract(body, '$.bindingState') IN ('pinned','attached','retained')
-  `);
-  for (const row of rows.iterate(projectId)) {
-    const asset = JSON.parse(String(row.body)) as StoredAsset;
+  const tables = new Set(db.prepare(`
+    SELECT name FROM sqlite_master WHERE type='table'
+    AND name IN ('research_content_blocks','research_candidates','research_assets')
+  `).all().map(row => row.name));
+  const references = new Map<string, string>();
+  if (tables.has("research_content_blocks")) {
+    const blockReferences = db.prepare(`
+      WITH blocks AS (SELECT body FROM research_content_blocks WHERE project_id=?)
+      SELECT json_extract(body,'$.title') AS title, json_extract(ref.value,'$.assetId') AS assetId
+      FROM blocks, json_each(body,'$.representations') AS ref
+      WHERE json_extract(ref.value,'$.kind')='asset'
+      UNION ALL
+      SELECT json_extract(body,'$.title'), json_extract(ref.value,'$.assetId')
+      FROM blocks, json_each(body,'$.sourceRefs') AS ref
+      WHERE json_type(ref.value,'$.assetId')='text'
+    `);
+    for (const { assetId, title } of blockReferences.iterate(projectId)) {
+      if (typeof assetId === "string" && assetId && !references.has(assetId))
+        references.set(assetId, `内容块「${title}」`);
+    }
+  }
+  if (tables.has("research_candidates")) {
+    const candidateReferences = db.prepare(`
+      SELECT candidate.id, ref.value AS assetId
+      FROM research_candidates AS candidate, json_each(candidate.body,'$.assetIds') AS ref
+      WHERE candidate.project_id=? AND ref.type='text'
+    `);
+    for (const { assetId, id } of candidateReferences.iterate(projectId)) {
+      if (typeof assetId === "string" && assetId && !references.has(assetId))
+        references.set(assetId, `候选「${id}」`);
+    }
+  }
+
+  const hasAssets = tables.has("research_assets");
+  const findAsset = hasAssets && db.prepare("SELECT body FROM research_assets WHERE project_id=? AND id=?");
+  const checkFile = async (asset: StoredAsset) => {
     try {
       const file = assetStorageFile(root, asset.storageKey);
       const info = await lstat(file);
@@ -138,6 +167,24 @@ async function verifyBoundAssets(db: DatabaseSync, projectId: string, root: stri
         { status: 422, cause },
       );
     }
+  };
+  for (const [assetId, reference] of references) {
+    const row = findAsset && findAsset.get(projectId, assetId);
+    if (!row)
+      throw new AppError(
+        "PROJECT_DATA_ASSET_INVALID",
+        `旧项目副本缺少附件记录 ${assetId}，由${reference}引用。请使用完整副本重试。`,
+        { status: 422 },
+      );
+    await checkFile(JSON.parse(String(row.body)) as StoredAsset);
+  }
+  if (!hasAssets) return;
+  const boundAssets = db.prepare(`
+    SELECT id,body FROM research_assets WHERE project_id=?
+    AND json_extract(body,'$.bindingState') IN ('pinned','attached','retained')
+  `);
+  for (const { id, body } of boundAssets.iterate(projectId)) {
+    if (!references.has(String(id))) await checkFile(JSON.parse(String(body)) as StoredAsset);
   }
 }
 

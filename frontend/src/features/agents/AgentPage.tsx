@@ -72,7 +72,7 @@ export function AgentPage() {
 function AgentConversationPage() {
   const [params, setParams] = useSearchParams();
   const focusedCandidateId = params.get("candidate") ?? undefined;
-  const linkedSession = params.get("session");
+  const linkedSession = params.get("session") || undefined;
   const linkedNew = params.get("new") === "1";
   const project = projectId(),
     client = useQueryClient();
@@ -89,13 +89,12 @@ function AgentConversationPage() {
     ),
   );
   const initialSession = rows.find((row) => !row.archived) ?? rows[0];
-  const requestedSession = rows.find(row => row.id === linkedSession)?.id;
   const activeId = linkedNew ? undefined
-    : requestedSession ?? (selected === null ? undefined : rows.find(row => row.id === selected)?.id ?? initialSession?.id);
+    : linkedSession ?? (selected === undefined ? initialSession?.id : selected ?? undefined);
   const detail = useAgentDetail(activeId),
     session = detail.data?.id === activeId ? detail.data : undefined;
   const summary = rows.find(row => row.id === activeId);
-  const loadingSession = sessions.isPending || Boolean(activeId && detail.isPending);
+  const loadingSession = activeId ? detail.isPending : sessions.isPending;
   const newConversation = !activeId && !sessions.isPending && !sessions.error;
   const research = useSessionResearch(session, session?.conversationEvents ?? session?.events);
   const projectResearch = useQuery({
@@ -124,6 +123,7 @@ function AgentConversationPage() {
   } = useAgentAttachmentDraft(activeId, en);
   const [creating, setCreating] = useState(false),
     [title, setTitle] = useState("");
+  const dialogAttempt = useRef<{ input: string; id: string } | null>(null);
   const [startingDraft, setStartingDraft] = useState(false);
   const [draftEngineId, setDraftEngineId] = useState(() => readAgentStorage(draftEngineKey, ""));
   const [profileId, setProfileId] = useState(""),
@@ -149,24 +149,36 @@ function AgentConversationPage() {
     sequence: number;
   }>();
   const [openAt, setOpenAt] = useState<{ sessionId: string; sequence: number; target: "approval" | "latest" }>();
+  const navigationSequence = useRef(0);
+  const rememberSelection = useCallback((id: string | null) => {
+    setSelected(id);
+    writeAgentStorage(selectionKey, id);
+  }, [selectionKey]);
+  const clearSessionLink = useCallback(() => {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      for (const key of ["session", "new", "message", "approval"]) next.delete(key);
+      return next;
+    }, { replace: true });
+  }, [setParams]);
   useEffect(() => {
-    if ((!linkedNew && !linkedSession) || sessions.isPending || sessions.isError) return;
-    const selection = linkedNew ? null : requestedSession;
-    if (selection === undefined && (!sessions.isFetchedAfterMount || sessions.isFetching)) return;
-    if (selection !== undefined) {
-      setSelected(selection);
-      writeAgentStorage(selectionKey, selection);
-      if (selection) {
-        const eventId = params.get("message");
-        const sequence = Date.now();
-        if (eventId) setSearchTarget({ sessionId: selection, eventId, sequence });
-        else setOpenAt({ sessionId: selection, sequence, target: params.get("approval") === "1" ? "approval" : "latest" });
+    if (linkedNew) {
+      rememberSelection(null);
+    } else {
+      if (!linkedSession || session?.id !== linkedSession) return;
+      rememberSelection(linkedSession);
+      const eventId = params.get("message");
+      const sequence = ++navigationSequence.current;
+      if (eventId) {
+        setOpenAt(undefined);
+        setSearchTarget({ sessionId: linkedSession, eventId, sequence });
+      } else {
+        setSearchTarget(undefined);
+        setOpenAt({ sessionId: linkedSession, sequence, target: params.get("approval") === "1" ? "approval" : "latest" });
       }
     }
-    const next = new URLSearchParams(params);
-    for (const key of ["session", "new", "message", "approval"]) next.delete(key);
-    setParams(next, { replace: true });
-  }, [linkedNew, linkedSession, requestedSession, sessions.isPending, sessions.isError, sessions.isFetchedAfterMount, sessions.isFetching, params, selectionKey, setParams]);
+    clearSessionLink();
+  }, [linkedNew, linkedSession, session?.id, params, rememberSelection, clearSessionLink]);
   const [narrow, setNarrow] = useState(() => window.innerWidth <= 900),
     [railOverlay, setRailOverlay] = useState(false);
   const [searchSession, setSearchSession] = useState<string>();
@@ -183,7 +195,10 @@ function AgentConversationPage() {
     }
   };
   const openCreate = () => {
-    if (actionLock.current) return;
+    if (creating || actionLock.current) return;
+    dialogAttempt.current = null;
+    setTitle("");
+    setError("");
     setProfileId(session?.profileId ?? profile?.id ?? "");
     setCreating(true);
   };
@@ -251,15 +266,16 @@ function AgentConversationPage() {
     if (effort && effort !== initialEffort && reasoningKey && !reasoningKey.split("|").includes(effort)) setEffort("");
   }, [effort, initialEffort, reasoningKey]);
   const initialModel = profile?.model || "";
+  const modelSession = creating ? undefined : activeId;
+  const modelDefault = (!creating && session?.model) || initialModel;
   useEffect(() => {
-    setModel((!creating && session?.model) || initialModel);
+    setModel(modelDefault);
     setEffort(initialEffort);
   }, [
-    activeId,
+    modelSession,
     profile?.id,
-    initialModel,
+    modelDefault,
     initialEffort,
-    session?.model,
     creating,
   ]);
   useEffect(() => {
@@ -270,11 +286,13 @@ function AgentConversationPage() {
     setSource(undefined);
   }, [activeId]);
   const select = (id: string, eventId?: string) => {
-    setSelected(id);
+    rememberSelection(id);
     setRailOverlay(false);
-    writeAgentStorage(selectionKey, id);
-    if (eventId)
-      setSearchTarget({ sessionId: id, eventId, sequence: Date.now() });
+    if (linkedSession || linkedNew) clearSessionLink();
+    if (eventId) {
+      setOpenAt(undefined);
+      setSearchTarget({ sessionId: id, eventId, sequence: ++navigationSequence.current });
+    }
   };
   const put = useCallback(
     (value: AgentSession) => {
@@ -320,31 +338,33 @@ function AgentConversationPage() {
     }
   };
   const createSession = async (
-    entry: "new-session" | "new-session-dialog",
     input: { profileId: string; title: string; model?: string; reasoningEffort?: string },
+    clientSessionId: string,
   ) => {
-    const attemptKey = agentStorageKey(entry, input.profileId, storageScope);
-    const clientSessionId = readAgentStorage(attemptKey, "") || crypto.randomUUID();
-    writeAgentStorage(attemptKey, clientSessionId);
     const session = await request<AgentSession>("/api/agent-sessions", {
       method: "POST",
       body: JSON.stringify({ ...input, clientSessionId }),
     });
     if (!session.id) throw new Error(en ? "The session response was incomplete. Try again." : "会话创建响应不完整，请重试。");
-    writeAgentStorage(attemptKey, undefined);
-    return { session, clientSessionId };
+    return session;
   };
   const defaultTitle = en ? "Research conversation" : "研究会话";
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
     if (profile?.availability !== "ready") return;
     await run(async () => {
-      const { session: value } = await createSession("new-session-dialog", {
+      const input = {
         profileId: profile.id,
         title: title.trim() || defaultTitle,
         model: model || undefined,
         reasoningEffort: effort,
-      });
+      };
+      const signature = JSON.stringify(input);
+      const previous = dialogAttempt.current;
+      const clientSessionId = previous?.input === signature ? previous.id : crypto.randomUUID();
+      dialogAttempt.current = { input: signature, id: clientSessionId };
+      const value = await createSession(input, clientSessionId);
+      dialogAttempt.current = null;
       enterSession(value);
       setCreating(false);
       setTitle("");
@@ -367,16 +387,19 @@ function AgentConversationPage() {
     }
     if (!canStart || !draftEngine || actionLock.current || !draft.trim() || draft.trimStart().startsWith("/")) return;
     setStartingDraft(true);
-    setSelected(null);
-    writeAgentStorage(selectionKey, null);
+    rememberSelection(null);
     void run(async () => {
       const input = AgentTurnInputSchema.parse({ text: draft, model: model || undefined, reasoningEffort: effort });
-      const { session: value, clientSessionId } = await createSession("new-session", {
+      const attemptKey = agentStorageKey("new-session", draftEngine.id, storageScope);
+      const clientSessionId = readAgentStorage(attemptKey, "") || crypto.randomUUID();
+      writeAgentStorage(attemptKey, clientSessionId);
+      const value = await createSession({
         profileId: draftEngine.id,
         title: defaultTitle,
         model: input.model,
         reasoningEffort: input.reasoningEffort,
-      });
+      }, clientSessionId);
+      writeAgentStorage(attemptKey, undefined);
       setDraft("");
       const submitted = sendFirst(value, { ...input, reasoningEffort: effort, clientMessageId: clientSessionId });
       enterSession(value);
@@ -938,10 +961,10 @@ function AgentConversationPage() {
       <Dialog.Root
         open={creating}
         onOpenChange={(value) => {
-          if (!busy) {
-            setCreating(value);
-            setError("");
-          }
+          if (value || actionLock.current) return;
+          dialogAttempt.current = null;
+          setCreating(false);
+          setError("");
         }}
       >
         <Dialog.Portal>

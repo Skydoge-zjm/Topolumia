@@ -308,30 +308,52 @@ test("the first message creates one conversation even when the create response i
   await page.request.post(`${app.app.url}/api/agent-sessions/${encodeURIComponent(session.id)}/close`);
 });
 
-test("the new session dialog reuses the same conversation after losing the create response", async ({ page }) => {
-  expect((await page.request.post(app.app.url + "/api/auth/login", { data: smokeCredentials })).ok()).toBe(true);
-  const created = await page.request.post(app.app.url + "/api/projects", { data: { name: "Session retry project" } });
-  expect(created.status()).toBe(201);
-  const { project } = await created.json();
-  await page.addInitScript(id => localStorage.setItem("research-workbench-project", id), project.id);
-  await page.goto(app.app.url + "/#/agents");
-  await page.getByRole("complementary").getByRole("button", { name: "新建会话", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "新建 Agent 会话" });
-  const title = dialog.getByRole("textbox", { name: "会话标题" });
-  await title.fill("Recovered manual conversation");
-  const creationIds = await loseFirstCreationResponse(page);
-  const create = dialog.getByRole("button", { name: "创建", exact: true });
-  await create.click();
-  await expect(dialog.getByRole("alert")).toContainText(/fetch/i);
-  await expect(title).toHaveValue("Recovered manual conversation");
-  const sessions = async () => (await (await page.request.get(app.app.url + "/api/agent-sessions", {
-    headers: { "x-rw-project-id": project.id },
-  })).json()).sessions;
-  const first = await sessions();
-  expect(first).toHaveLength(1);
-  await create.click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole("heading", { name: "Recovered manual conversation", exact: true })).toBeVisible();
-  expect(creationIds).toEqual([expect.any(String), creationIds[0]]);
-  expect(await sessions()).toMatchObject([{ id: first[0].id, turns: [], queuedMessages: [] }]);
-});
+for (const action of ["retry", "cancel"] as const) {
+  test(`the new session dialog handles ${action} after losing the create response`, async ({ page }) => {
+    expect((await page.request.post(app.app.url + "/api/auth/login", { data: smokeCredentials })).ok()).toBe(true);
+    const created = await page.request.post(app.app.url + "/api/projects", { data: { name: `Session ${action} project` } });
+    expect(created.status()).toBe(201);
+    const { project } = await created.json();
+    await page.addInitScript(id => localStorage.setItem("research-workbench-project", id), project.id);
+    await page.goto(app.app.url + "/#/agents");
+    const open = page.getByRole("complementary").getByRole("button", { name: "新建会话", exact: true });
+    await open.click();
+    const dialog = page.getByRole("dialog", { name: "新建 Agent 会话" });
+    const title = dialog.getByRole("textbox", { name: "会话标题" });
+    const firstTitle = "Original manual conversation";
+    const secondTitle = "New conversation after cancellation";
+    await title.fill(firstTitle);
+    const creationIds = await loseFirstCreationResponse(page);
+    const create = dialog.getByRole("button", { name: "创建", exact: true });
+    await create.click();
+    await expect(dialog.getByRole("alert")).toContainText(/fetch/i);
+    await expect(title).toHaveValue(firstTitle);
+    const sessions = async () => (await (await page.request.get(app.app.url + "/api/agent-sessions", {
+      headers: { "x-rw-project-id": project.id },
+    })).json()).sessions;
+    const first = await sessions();
+    expect(first).toMatchObject([{ title: firstTitle, turns: [], queuedMessages: [] }]);
+    if (action === "cancel") {
+      await dialog.getByRole("button", { name: "取消", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await open.click();
+      await title.fill(secondTitle);
+    }
+    await create.click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole("heading", { name: action === "retry" ? firstTitle : secondTitle, exact: true })).toBeVisible();
+    expect(creationIds).toEqual([expect.any(String), expect.any(String)]);
+    const result = await sessions();
+    if (action === "retry") {
+      expect(creationIds[1]).toBe(creationIds[0]);
+      expect(result).toMatchObject([{ id: first[0].id, turns: [], queuedMessages: [] }]);
+    } else {
+      expect(creationIds[1]).not.toBe(creationIds[0]);
+      expect(result).toHaveLength(2);
+      expect(result).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: first[0].id, title: firstTitle }),
+        expect.objectContaining({ title: secondTitle, turns: [], queuedMessages: [] }),
+      ]));
+    }
+  });
+}

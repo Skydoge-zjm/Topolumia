@@ -6,7 +6,7 @@ import path from "node:path";
 import { startMvpServer } from "../../dist/src/server.js";
 import { smokeCredentials, stopSmokeApp } from "./support/smoke-app";
 
-for (const damage of ["complete", "missing", "corrupt"] as const) {
+for (const damage of ["complete", "missing", "corrupt", "block-metadata", "candidate-metadata"] as const) {
   test(`adopting a ${damage} legacy project copy validates its bound attachment before changing the workspace`, async ({ page }) => {
     const root = await mkdtemp(path.join(os.tmpdir(), "topolumia-browser-adoption-"));
     const stateDirectory = path.join(root, "state");
@@ -39,14 +39,28 @@ for (const damage of ["complete", "missing", "corrupt"] as const) {
         originalName: "material.bin", idempotencyKey: "legacy-attachment",
       }, actor);
       const blocks = "/api/research-objects/node/" + encodeURIComponent(note.id) + "/content-blocks";
-      const binding = await page.request.post(app.url + blocks, {
-        headers,
-        data: { type: "file", title: "研究附件", representations: [{ kind: "asset", role: "source", assetId: asset.id }] },
-      });
-      expect(binding.status(), await binding.text()).toBe(201);
-      const { contentBlock } = await binding.json();
+      let blockId: string | undefined;
+      let candidateId: string | undefined;
+      if (damage === "candidate-metadata") {
+        const candidate = runtime.researchCommands.changes.createCompiled({
+          idempotencyKey: "legacy-candidate-attachment", reason: "保留候选附件",
+          operations: [{
+            op: "addNode", kind: "note", clientRef: "candidate-note", core: { nodeName: "含附件的待审笔记" },
+            sourceRefs: [{ kind: "file", value: asset.id, assetId: asset.id }],
+          }],
+        }, actor);
+        expect(candidate.assetIds).toEqual([asset.id]);
+        candidateId = candidate.id;
+      } else {
+        const binding = await page.request.post(app.url + blocks, {
+          headers,
+          data: { type: "file", title: "研究附件", representations: [{ kind: "asset", role: "source", assetId: asset.id }] },
+        });
+        expect(binding.status(), await binding.text()).toBe(201);
+        blockId = (await binding.json()).contentBlock.id;
+      }
       const attachment = runtime.researchCommands.assets.assert(asset.id, actor);
-      expect(attachment.bindingState).toBe("attached");
+      expect(attachment.bindingState).toBe(candidateId ? "pinned" : "attached");
       const dataDirectory = path.dirname(runtime.projectData.filePath);
       const assetPath = path.relative(dataDirectory, runtime.researchCommands.assets.file(attachment));
       const accountsFile = app.collaboration.filePath;
@@ -60,6 +74,19 @@ for (const damage of ["complete", "missing", "corrupt"] as const) {
       const legacyAsset = path.join(legacy, assetPath);
       if (damage === "missing") await rm(legacyAsset);
       if (damage === "corrupt") await writeFile(legacyAsset, Buffer.alloc(bytes.length));
+      const legacyDatabase = path.join(legacy, "research.sqlite");
+      let removedAsset: string | undefined;
+      if (damage === "block-metadata" || damage === "candidate-metadata") {
+        const copy = new DatabaseSync(legacyDatabase);
+        try {
+          removedAsset = String(copy.prepare("SELECT body FROM research_assets WHERE project_id=? AND id=?").get(project.id, asset.id)?.body);
+          expect(copy.prepare("DELETE FROM research_assets WHERE project_id=? AND id=?").run(project.id, asset.id).changes).toBe(1);
+          expect(copy.prepare("PRAGMA integrity_check").get()?.integrity_check).toBe("ok");
+          expect(await readFile(legacyAsset)).toEqual(bytes);
+        } finally {
+          copy.close();
+        }
+      }
       const manifestFile = path.join(legacy, "project.json");
       const manifest = await readFile(manifestFile);
       const registry = new DatabaseSync(accountsFile);
@@ -93,14 +120,28 @@ for (const damage of ["complete", "missing", "corrupt"] as const) {
         const rejected = await saveWorkspace();
         expect(rejected.status()).toBe(422);
         expect((await rejected.json()).error.code).toBe("PROJECT_DATA_ASSET_INVALID");
-        await expect(dialog.getByRole("alert")).toContainText(damage === "missing" ? /缺少附件.*material\.bin/ : /内容不完整.*material\.bin/);
+        const alert = dialog.getByRole("alert");
+        if (removedAsset) {
+          await expect(alert).toContainText("缺少附件记录");
+          await expect(alert).toContainText(asset.id);
+        } else {
+          await expect(alert).toContainText(damage === "missing" ? /缺少附件.*material\.bin/ : /内容不完整.*material\.bin/);
+        }
         await expect(field).toHaveValue(workspace);
         const retained = await (await page.request.get(endpoint, { headers })).json();
         expect(retained.workspace).toMatchObject({ directory, revision: project.workspace.revision });
         expect(await readFile(manifestFile)).toEqual(manifest);
         expect(await readFile(path.join(backup, assetPath))).toEqual(bytes);
         await expect(access(dataDirectory)).rejects.toMatchObject({ code: "ENOENT" });
-        await writeFile(legacyAsset, bytes);
+        if (removedAsset) {
+          expect(await readFile(legacyAsset)).toEqual(bytes);
+          const copy = new DatabaseSync(legacyDatabase);
+          try {
+            copy.prepare("INSERT INTO research_assets(project_id,id,body) VALUES(?,?,?)").run(project.id, asset.id, removedAsset);
+          } finally {
+            copy.close();
+          }
+        } else await writeFile(legacyAsset, bytes);
       }
       const adopted = await saveWorkspace();
       expect(adopted.status(), await adopted.text()).toBe(200);
@@ -110,9 +151,15 @@ for (const damage of ["complete", "missing", "corrupt"] as const) {
       const result = await page.request.get(app.url + "/api/research-nodes/" + encodeURIComponent(note.id), { headers });
       expect(result.status()).toBe(200);
       expect(await result.text()).toContain("随项目保留的科研笔记");
-      const block = await page.request.get(app.url + blocks + "/" + encodeURIComponent(contentBlock.id), { headers });
-      expect(block.status()).toBe(200);
-      expect((await block.json()).representations).toMatchObject([{ kind: "asset", assetId: asset.id }]);
+      if (blockId) {
+        const block = await page.request.get(app.url + blocks + "/" + encodeURIComponent(blockId), { headers });
+        expect(block.status()).toBe(200);
+        expect((await block.json()).representations).toMatchObject([{ kind: "asset", assetId: asset.id }]);
+      }
+      if (candidateId) {
+        const adoptedRuntime = await app.getRuntime(project.id);
+        expect(adoptedRuntime.researchCommands.store.get("candidates", candidateId)?.assetIds).toEqual([asset.id]);
+      }
       const download = await page.request.get(app.url + "/api/research/assets/" + encodeURIComponent(asset.id) + "/content", { headers });
       expect(download.status()).toBe(200);
       expect(await download.body()).toEqual(bytes);

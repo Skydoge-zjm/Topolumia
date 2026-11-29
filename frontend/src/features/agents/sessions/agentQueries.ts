@@ -33,10 +33,11 @@ export function useAgentDetail(sessionId?: string) {
   return useQuery({
     queryKey: key,
     enabled: Boolean(sessionId),
-    queryFn: async () =>
+    queryFn: async ({ signal }) =>
       mergeAgentSnapshot(
         await api<AgentSession>(
           `/api/agent-sessions/${encodeURIComponent(sessionId!)}`,
+          { signal },
         ),
         client.getQueryData<AgentSession>(key),
       ),

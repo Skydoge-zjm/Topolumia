@@ -23,7 +23,7 @@ Topolumia 服务按项目 ID 定位项目数据，内置 Runner 根据工作区�
 
 默认实例在 `~/.topolumia` 保存账号、登录、全局配置和缓存。全局配置为 `topolumia.config.json`，账号库位于 `data/`。从外部启动时可以指定整个实例的状态目录。 [实例路径](../../../src/lib/app-paths.ts) · [运行维护](../../playbooks/operations.md)
 
-项目目录的 `project.json` 保存 ID 和名称。对旧版已登记的项目，首次加载时将原目录内的 `.topolumia/` 复制到服务数据根的暂存目录。发布前核对项目身份、SQLite 完整性，以及候选和正式科研对象绑定的资产原件大小与 SHA-256。校验失败时丢弃暂存副本，保留原目录与工作区绑定。已完成接管的项目由账号库记录初始化状态，缺失或损坏时报告数据不可用。 [项目目录](../../../src/services/platform/project-data-directory.ts) · [浏览器回归](../../../frontend/e2e/project-storage.spec.ts)
+项目目录的 `project.json` 保存 ID 和名称。对旧版已登记的项目，首次加载时将原目录内的 `.topolumia/` 复制到服务数据根的暂存目录。发布前核对项目身份和 SQLite 完整性，从正式内容块与候选的附件引用查找资产记录，再校验相关原件的大小与 SHA-256。校验失败时丢弃暂存副本，保留原目录与工作区绑定。已完成接管的项目由账号库记录初始化状态，缺失或损坏时报告数据不可用。 [项目目录](../../../src/services/platform/project-data-directory.ts) · [浏览器回归](../../../frontend/e2e/project-storage.spec.ts)
 
 Python 记录读取器在所在主机使用同一根下 data/record-readers 保存私有凭据、依赖和队列；测试或受控部署可显式覆盖其数据位置。用户选择的现有本机或 SSH 科研目录保持原位置，应用默认工作区与其分别表达。
 
