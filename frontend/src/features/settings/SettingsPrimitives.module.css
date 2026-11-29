@@ -14,17 +14,22 @@
 .context,
 .row { justify-content: space-between; }
 
-.header {
-  margin-bottom: 18px;
-}
 .header p {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   color: var(--color-muted);
   font-size: 13px;
+  line-height: 1.3;
 }
 
-@media (min-width: 761px) {
-  .header { position: sticky; top: 0; z-index: 5; }
+.content {
+  width: min(calc(100% - 48px), 800px);
+  margin-inline: auto;
+  padding-block: 18px 32px;
 }
 
 .group { margin: 0 0 24px; min-width: 0; }
@@ -60,6 +65,8 @@
 .contextMain, .contextSummary { min-width: 0; flex-wrap: wrap; gap: 6px 10px; }
 .contextSummary { flex: 1 1 180px; justify-content: flex-end; color: var(--color-muted); font-size: 12px; }
 .contextSummary code { overflow-wrap: anywhere; }
+.contextPath { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.contextPath > button { flex: none; }
 
 .status {
   display: inline-flex;
@@ -136,9 +143,11 @@
   overflow-wrap: anywhere;
 }
 
+@media (max-width: 760px) {
+  .content { width: min(calc(100% - 28px), 800px); padding-block-end: 24px; }
+}
+
 @media (max-width: 550px) {
-  .header { gap: 4px 8px; }
-  .header p { line-height: 1.3; }
   .row { padding-inline: 12px; }
   .contextSummary { justify-content: flex-start; }
 }

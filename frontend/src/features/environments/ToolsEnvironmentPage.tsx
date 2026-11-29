@@ -26,7 +26,7 @@ import { EnvironmentTree } from "@/features/environments/catalog/tree/Environmen
 import { SshEnvironmentSelector } from "@/features/environments/ssh/SshEnvironmentSelector";
 import { RecordCollectorsPanel } from "./RecordCollectorsPanel";
 import { useRecordCollectors } from "./recordCollectorQueries";
-import { SettingsGroup, SettingsHeader, SettingsStatus } from "@/features/settings/SettingsPrimitives";
+import { SettingsGroup, SettingsPage, SettingsStatus } from "@/features/settings/SettingsPrimitives";
 import {
   environmentHeaders,
   sshOverviewKey,
@@ -207,13 +207,14 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
   const inspectLabel = (item: ToolItem) =>
     en ? `View ${label(item)} details` : `查看 ${label(item)} 详情`;
   return (
-    <section
+    <SettingsPage
       className={base.page}
       data-testid="tools-environment-page"
-      data-setup-page
-    >
-      <h1 className="visually-hidden">{collecting ? (en ? "Data sources" : "数据接入") : (en ? "Research environment" : "科研环境")}</h1>
-      <SettingsHeader action={collecting
+      heading={collecting ? (en ? "Data sources" : "数据接入") : (en ? "Research environment" : "科研环境")}
+      description={collecting
+        ? (en ? "Manage automatic collection and external record sources." : "配置自动采集和外部实验记录来源。")
+        : (en ? "Choose the environment used for this project’s research." : "选择项目使用的科研环境，检查主机工具。")}
+      action={collecting
         ? <Link className="button" to={"/experiments?view=records&hostId=" + encodeURIComponent(sshId || "local")}>{en ? "View records" : "查看记录"}</Link>
         : !sshId && (
           <button
@@ -224,11 +225,8 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
             <RefreshCw size={14} className={busy ? styles.spinning : undefined} />
             {en ? "Re-check tools" : "重新检查工具"}
           </button>
-      )}>
-        {collecting
-          ? (en ? "Manage automatic collection and external record sources." : "配置自动采集和外部实验记录来源。")
-          : (en ? "Choose the environment used for this project’s research." : "选择项目使用的科研环境，检查主机工具。")}
-      </SettingsHeader>
+      )}
+    >
       <SshEnvironmentSelector
         overview={ssh.data}
         error={ssh.error}
@@ -371,6 +369,6 @@ export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "envir
         setDraft={setDraft}
         setNotice={setNotice}
       />
-    </section>
+    </SettingsPage>
   );
 }

@@ -227,13 +227,37 @@ test("Agent configuration owns runtime checks, default models and navigation to 
     ).ok(),
   ).toBe(true);
   await page.goto(`${app.url}/#/settings/environment`);
-  await page.getByRole("link", { name: "Agent 配置", exact: true }).click();
+  const pageBar = page.locator("main .wb-page-bar");
+  const settingsNav = page.getByRole("navigation", { name: "设置", exact: true });
+  const expectFullWidthBar = async (inset: string) => {
+    await expect(pageBar).toHaveCSS("height", "44px");
+    await expect(pageBar).toHaveCSS("padding-inline-start", inset);
+    await expect(pageBar).toHaveCSS("padding-inline-end", inset);
+    const edges = await pageBar.evaluate((bar) => {
+      const pane = bar.closest(".wb-pane")!;
+      const { left, width } = bar.getBoundingClientRect();
+      return {
+        inset: left - pane.getBoundingClientRect().left - pane.clientLeft,
+        remaining: pane.clientWidth - width,
+      };
+    });
+    expect(Math.abs(edges.inset)).toBeLessThan(1);
+    expect(Math.abs(edges.remaining)).toBeLessThan(1);
+  };
+  await expectFullWidthBar("24px");
+  await settingsNav.getByRole("link", { name: "数据接入", exact: true }).click();
+  await expect(pageBar.getByRole("link", { name: "查看记录", exact: true })).toBeVisible();
+  await expectFullWidthBar("24px");
+  await settingsNav.getByRole("link", { name: "Agent 配置", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Agent 配置", exact: true }),
   ).toBeVisible();
-  for (const name of [/^Codex/, /^Claude Code/, /^OpenCode/])
-    await expect(page.getByRole("tab", { name })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "科研 MCP" })).toBeVisible();
+  await expectFullWidthBar("24px");
+  const engines = page.getByRole("region", { name: "可用引擎" });
+  for (const name of ["Codex", "Claude Code", "OpenCode"])
+    await expect(engines.getByRole("button", { name, exact: true })).toBeVisible();
+  const mcp = page.getByRole("button", { name: "科研 MCP", exact: true });
+  await expect(mcp).toHaveAttribute("aria-expanded", "false");
   await expect(
     page.getByRole("heading", { name: "Python", exact: true }),
   ).toHaveCount(0);
@@ -243,13 +267,14 @@ test("Agent configuration owns runtime checks, default models and navigation to 
   await expect(
     page.getByRole("button", { name: "检查全部 Agent", exact: true }),
   ).toBeEnabled({ timeout: 20000 });
-  await page.getByRole("tab", { name: /^Codex/ }).click();
+  await engines.getByRole("button", { name: "Codex", exact: true }).click();
   await expect(page.getByText("无需单独认证", { exact: true })).toBeVisible();
-  await expect(
-    page.getByText(
-      /^科研 MCP 握手、授权与 CLI 往返通过；\d+ 个工具，使用只读凭据探测。$/,
-    ),
-  ).toBeVisible();
+  await expect(mcp).toContainText(/\d+ 个工具/);
+  const mcpDetails = page.getByText(/^科研 MCP 握手、授权与 CLI 往返通过；\d+ 个工具，使用只读凭据探测。$/);
+  await expect(mcpDetails).toBeHidden();
+  await mcp.click();
+  await expect(mcpDetails).toBeVisible();
+  await mcp.click();
   await page.getByRole("button", { name: "显示模型建议", exact: true }).click();
   await expect(
     page.getByRole("listbox", { name: "默认模型", exact: true }),
@@ -272,9 +297,10 @@ test("Agent configuration owns runtime checks, default models and navigation to 
   await page.getByRole("button", { name: "保存配置", exact: true }).click();
   await expect(page.getByText(/原生配置已保存/)).toBeVisible();
   await expect(page.getByRole("combobox", { name: "默认模型", exact: true })).toHaveValue("fixture-project-model");
-  await page.getByRole("tab", { name: /^OpenCode/ }).click();
-  await page.getByRole("switch", { name: /设为默认 Agent/ }).click();
-  await expect(page.getByRole("tab", { name: /OpenCode.*默认/ })).toBeVisible();
+  await engines.getByRole("button", { name: "将 OpenCode 设为默认 Agent", exact: true }).click();
+  const openCodeRow = engines.getByRole("listitem").filter({ has: page.getByRole("button", { name: "OpenCode", exact: true }) });
+  await expect(openCodeRow.getByText("默认", { exact: true })).toBeVisible();
+  await expect(engines.getByRole("button", { name: "Codex", exact: true })).toHaveAttribute("aria-pressed", "true");
   const settings = await (
     await page.request.get(`${app.url}/api/settings`)
   ).json();
@@ -285,6 +311,13 @@ test("Agent configuration owns runtime checks, default models and navigation to 
     path: "test-results/agent-configuration-desktop.png",
     fullPage: true,
   });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
+  await page.screenshot({
+    path: "test-results/agent-configuration-dark.png",
+    fullPage: true,
+  });
+  await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(
@@ -295,6 +328,10 @@ test("Agent configuration owns runtime checks, default models and navigation to 
   const settingsNavigation = page.getByRole("navigation", { name: "设置", exact: true });
   await expect(navigation).toBeVisible();
   await expect(settingsNavigation).toHaveCSS("flex-direction", "row");
+  await expectFullWidthBar("14px");
+  const localeWidth = await page.locator(".topbar-locale-select").evaluate(
+    (control) => getComputedStyle(control).width,
+  );
   await page.screenshot({
     path: "test-results/agent-configuration-mobile.png",
     fullPage: true,
@@ -303,6 +340,8 @@ test("Agent configuration owns runtime checks, default models and navigation to 
     .getByRole("link", { name: "科研环境", exact: true })
     .click();
   await expect(page.getByRole("table", { name: "科研环境列表" })).toBeVisible();
+  await expectFullWidthBar("14px");
+  await expect(page.locator(".topbar-locale-select")).toHaveCSS("width", localeWidth);
   await settingsNavigation
     .getByRole("link", { name: "Agent 配置", exact: true })
     .click();
@@ -312,7 +351,7 @@ test("Agent configuration owns runtime checks, default models and navigation to 
   await expect(
     page.getByRole("heading", { name: "OpenCode", level: 2, exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("默认引擎", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "选择新会话引擎 · OpenCode", exact: true })).toBeVisible();
 });
 
 test("SSH editor uses shared menus for connection and authentication, including narrow screens", async ({

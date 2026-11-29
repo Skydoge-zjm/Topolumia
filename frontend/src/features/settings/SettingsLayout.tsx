@@ -1,4 +1,5 @@
 import { Bot, Database, FlaskConical, Folder, Palette } from "lucide-react";
+import { Fragment } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { PageSplitShell } from "@/shared/layout/PageSplitShell";
 import { useUiStore } from "@/shared/state/ui";
@@ -44,11 +45,9 @@ export function SettingsLayout({ projectName }: { projectName?: string }) {
         )}
       </nav>
     }>
-      <div className={styles.pane} key={pathname}>
-        <div className={styles.content}>
-          <Outlet />
-        </div>
-      </div>
+      <Fragment key={pathname}>
+        <Outlet />
+      </Fragment>
     </PageSplitShell>
   );
 }

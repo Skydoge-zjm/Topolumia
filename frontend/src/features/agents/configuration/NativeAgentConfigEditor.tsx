@@ -1,11 +1,10 @@
 import { useId, useMemo, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { ArrowUpRight } from "lucide-react";
 import { api, projectId, ApiClientError } from "@/shared/lib/api";
 import { CopySettingsPath, SettingsPath } from "@/features/settings/SettingsPath";
-import { SettingsStatus } from "@/features/settings/SettingsPrimitives";
+import { SettingsGroup, SettingsStatus } from "@/features/settings/SettingsPrimitives";
 import { AutocompleteInput } from "@/shared/ui/AutocompleteInput";
 import { CommonAgentSettings } from "./CommonAgentSettings";
 import {
@@ -32,8 +31,7 @@ type EditorProps = {
   agent: ConfiguredAgent;
   en: boolean;
   disabled: boolean;
-  defaultControl?: ReactNode;
-  modeHost?: HTMLElement | null;
+  runtimeStatus?: ReactNode;
   onActivity: (state: { dirty: boolean; busy: boolean }) => void;
   onSaved: () => void;
 };
@@ -52,28 +50,29 @@ export function NativeAgentConfigEditor(props: EditorProps) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  if (query.isPending)
-    return (
-      <div className={styles.loading} role="status">
-        {props.en ? "Reading configuration…" : "读取配置…"}
-      </div>
-    );
+  const title = props.en ? props.agent.label + " settings" : props.agent.label + " 参数配置";
   if (!query.data)
     return (
-      <div className={styles.error} role="alert">
-        {query.error?.message}
-        <button
-          type="button"
-          className="button"
-          onClick={() => void query.refetch()}
-        >
-          {props.en ? "Retry" : "重试"}
-        </button>
-      </div>
+      <SettingsGroup title={title}>
+        {props.runtimeStatus}
+        {query.isPending ? (
+          <div className={styles.loading} role="status">
+            {props.en ? "Reading configuration…" : "读取配置…"}
+          </div>
+        ) : (
+          <div className={styles.formError} role="alert">
+            {query.error?.message}
+            <button type="button" className="button" onClick={() => void query.refetch()}>
+              {props.en ? "Retry" : "重试"}
+            </button>
+          </div>
+        )}
+      </SettingsGroup>
     );
   return (
     <NativeConfigForm
       {...props}
+      title={title}
       document={query.data}
       project={project}
       url={url}
@@ -92,8 +91,8 @@ function NativeConfigForm({
   agent,
   en,
   disabled,
-  defaultControl,
-  modeHost,
+  runtimeStatus,
+  title,
   onActivity,
   onSaved,
 }: EditorProps & {
@@ -101,6 +100,7 @@ function NativeConfigForm({
   project: string;
   url: string;
   queryKey: string[];
+  title: string;
 }) {
   const client = useQueryClient();
   const sourceId = useId();
@@ -108,13 +108,11 @@ function NativeConfigForm({
   const [initial, setInitial] = useState(document);
   const [source, setSource] = useState(document.content);
   const [mode, setMode] = useState("common");
-  const [emptyModelSelected, setEmptyModelSelected] = useState(false);
   const [field, setField] = useState<FieldDraft | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [reloading, setReloading] = useState(false);
-  const dirty =
-    source !== initial.content || emptyModelSelected || Boolean(field?.error);
+  const dirty = source !== initial.content || Boolean(field?.error);
   const busy = saving || reloading;
   useEditorActivity(dirty, busy, onActivity);
 
@@ -138,10 +136,8 @@ function NativeConfigForm({
           model.model +
           (model.variant ? "#" + model.variant : "")
         : "";
-  const specifyModel = Boolean(modelLabel) || emptyModelSelected;
-  const invalid = Boolean(
-    parsed.error || field?.error || (specifyModel && !modelLabel.trim()),
-  );
+  const invalid = Boolean(parsed.error || field?.error || (modelLabel && !modelLabel.trim()));
+  const defaultModelLabel = en ? "Follow the local runtime default" : "跟随本机运行时默认值";
 
   const apply = (path: string[], item: unknown, common = false) => {
     if (!parsed.value) return;
@@ -161,7 +157,6 @@ function NativeConfigForm({
     setInitial(next);
     setSource(next.content);
     setField(null);
-    setEmptyModelSelected(false);
     setError("");
   };
   const updateCommon = (path: string[], item: unknown) => {
@@ -181,7 +176,7 @@ function NativeConfigForm({
     </Tabs.List>
   );
 
-  return (
+  const form = (
     <form
       className={styles.panel}
       onSubmit={async (event) => {
@@ -217,134 +212,90 @@ function NativeConfigForm({
         }
       }}
     >
-      <Tabs.Root
-        value={mode}
-        onValueChange={(next) => {
-          if (!field?.error) setField(null);
-          setMode(next);
-        }}
-      >
-        {modeHost ? createPortal(modes, modeHost) : modes}
-        <Tabs.Content value="common">
-          {defaultControl}
-          <fieldset
-            className={styles.fields}
-            disabled={busy || disabled || Boolean(field?.error || parsed.error)}
-            aria-label={en ? "Common settings" : "常用设置"}
-          >
-            <div className={styles.settingRow}>
-              <span>{en ? "Default model" : "默认模型"}</span>
-              <div
-                className={styles.modelOptions}
-                role="group"
-                aria-label={en ? "Default model mode" : "默认模型模式"}
-              >
-                <label>
-                  <input
-                    type="radio"
-                    name={sourceId + "-model"}
-                    checked={!specifyModel}
-                    onChange={() => {
-                      setEmptyModelSelected(false);
-                      updateCommon(["model"], undefined);
-                    }}
-                  />
-                  {en
-                    ? "Follow the local runtime default"
-                    : "跟随本机运行时默认值"}
-                </label>
-                <label>
-                  <input
-                    type="radio"
-                    name={sourceId + "-model"}
-                    checked={specifyModel}
-                    onChange={() => setEmptyModelSelected(true)}
-                  />
-                  {en ? "Specify a model" : "指定模型"}
-                </label>
-                {specifyModel && (
-                  <AutocompleteInput
-                    ariaLabel={en ? "Default model" : "默认模型"}
-                    suggestionsLabel={
-                      en ? "Show model suggestions" : "显示模型建议"
-                    }
-                    options={agent.models.map((option) => ({
-                      value: option.id,
-                      label: option.label,
-                    }))}
-                    value={modelLabel}
-                    maxLength={160}
-                    disabled={
-                      busy || disabled || Boolean(parsed.error || field?.error)
-                    }
-                    onChange={(value) => {
-                      setEmptyModelSelected(!value.trim());
-                      updateCommon(["model"], value || undefined);
-                    }}
-                  />
-                )}
-              </div>
+      <Tabs.Content value="common">
+        <fieldset
+          className={styles.fields}
+          disabled={busy || disabled || Boolean(field?.error || parsed.error)}
+          aria-label={en ? "Common settings" : "常用设置"}
+        >
+          <div className={styles.settingRow}>
+            <span>{en ? "Default model" : "默认模型"}</span>
+            <div className={styles.settingControl}>
+              <AutocompleteInput
+                ariaLabel={en ? "Default model" : "默认模型"}
+                suggestionsLabel={en ? "Show model suggestions" : "显示模型建议"}
+                options={[
+                  { value: "", label: defaultModelLabel },
+                  ...agent.models.map((option) => ({
+                    value: option.id,
+                    label: option.label,
+                  })),
+                ]}
+                value={modelLabel}
+                placeholder={defaultModelLabel}
+                maxLength={160}
+                disabled={busy || disabled || Boolean(parsed.error || field?.error)}
+                onChange={(value) => updateCommon(["model"], value || undefined)}
+              />
             </div>
-            <ConfigPath path={initial.path} en={en} />
-            <CommonAgentSettings
-              agent={agent}
-              configKey={initial.configKey}
-              en={en}
-              value={parsed.value ?? {}}
-              update={updateCommon}
-            />
-          </fieldset>
-        </Tabs.Content>
-        <Tabs.Content value="fields" className={styles.editorPane}>
-          {parsed.value && (
-            <FullSettings
-              en={en}
-              value={parsed.value}
-              schema={initial.schema}
-              field={field}
-              disabled={busy || disabled}
-              onSelect={() => setField(null)}
-              onChange={(name, text) => {
-                try {
-                  apply([name], text.trim() ? JSON.parse(text) : undefined);
-                  setField({ name, text, error: "" });
-                  setEmptyModelSelected(false);
-                } catch (problem) {
-                  setField({ name, text, error: (problem as Error).message });
-                }
-              }}
-            />
-          )}
-        </Tabs.Content>
-        <Tabs.Content value="source" className={styles.editorPane}>
-          <div className={styles.sourceHeader}>
-            <label htmlFor={sourceId}>
-              <code className={styles.filename}>{initial.filename}</code>
-            </label>
-            <a href={initial.docsUrl} target="_blank" rel="noopener noreferrer">
-              {en ? "Configuration reference" : "配置参考"}
-              <ArrowUpRight size={13} aria-hidden="true" />
-            </a>
           </div>
-          <textarea
-            id={sourceId}
-            className={styles.source}
-            aria-label={en ? "Configuration file content" : "配置文件内容"}
-            aria-invalid={Boolean(parsed.error)}
-            value={source}
+          <CommonAgentSettings
+            agent={agent}
+            configKey={initial.configKey}
+            en={en}
+            value={parsed.value ?? {}}
+            update={updateCommon}
+          />
+        </fieldset>
+      </Tabs.Content>
+      <Tabs.Content value="fields" className={styles.editorPane}>
+        {parsed.value && (
+          <FullSettings
+            en={en}
+            value={parsed.value}
+            schema={initial.schema}
+            field={field}
             disabled={busy || disabled}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            onChange={(event) => {
-              setSource(event.target.value);
-              setEmptyModelSelected(false);
-              setField(null);
-              setError("");
+            onSelect={() => setField(null)}
+            onChange={(name, text) => {
+              try {
+                apply([name], text.trim() ? JSON.parse(text) : undefined);
+                setField({ name, text, error: "" });
+              } catch (problem) {
+                setField({ name, text, error: (problem as Error).message });
+              }
             }}
           />
-        </Tabs.Content>
-      </Tabs.Root>
+        )}
+      </Tabs.Content>
+      <Tabs.Content value="source" className={styles.editorPane}>
+        <ConfigPath path={initial.path} en={en} />
+        <div className={styles.sourceHeader}>
+          <label htmlFor={sourceId}>
+            <code className={styles.filename}>{initial.filename}</code>
+          </label>
+          <a href={initial.docsUrl} target="_blank" rel="noopener noreferrer">
+            {en ? "Configuration reference" : "配置参考"}
+            <ArrowUpRight size={13} aria-hidden="true" />
+          </a>
+        </div>
+        <textarea
+          id={sourceId}
+          className={styles.source}
+          aria-label={en ? "Configuration file content" : "配置文件内容"}
+          aria-invalid={Boolean(parsed.error)}
+          value={source}
+          disabled={busy || disabled}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          onChange={(event) => {
+            setSource(event.target.value);
+            setField(null);
+            setError("");
+          }}
+        />
+      </Tabs.Content>
       {parsed.error && (
         <p className={styles.formError} role="alert">
           {en ? "Check the configuration syntax: " : "请检查配置语法："}
@@ -413,11 +364,25 @@ function NativeConfigForm({
       />
     </form>
   );
+  return (
+    <Tabs.Root
+      value={mode}
+      onValueChange={(next) => {
+        if (!field?.error) setField(null);
+        setMode(next);
+      }}
+    >
+      <SettingsGroup title={title} action={modes}>
+        {runtimeStatus}
+        {form}
+      </SettingsGroup>
+    </Tabs.Root>
+  );
 }
 
 function ConfigPath({ en, path }: { en: boolean; path: string }) {
   return (
-    <div className={styles.settingRow}>
+    <div className={styles.rawPath}>
       <span>{en ? "Configuration path" : "配置文件路径"}</span>
       <div className={styles.pathControl}>
         <SettingsPath path={path} />

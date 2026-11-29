@@ -60,20 +60,7 @@
   box-shadow: none;
 }
 
-.sections + :global(.wb-pane) { scrollbar-gutter: stable both-edges; }
-
-.pane {
-  min-width: 0;
-  padding: 0 24px 32px;
-}
-
-.content {
-  width: min(100%, 800px);
-  margin-inline: auto;
-}
-
 @media (max-width: 760px) {
-  .sections + :global(.wb-pane) { scrollbar-gutter: auto; }
   .sections {
     flex-direction: row;
     padding: 8px 12px;
@@ -91,8 +78,4 @@
   }
   .groupLabel { display: none; }
   .group + .group { margin-top: 0; }
-
-  .pane {
-    padding: 0 16px 24px;
-  }
 }

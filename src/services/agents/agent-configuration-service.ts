@@ -83,29 +83,35 @@ export class AgentConfigurationService {
       schemaVersion: "agent-configuration.v1",
       project: { id: this.config.project.id, name: this.config.project.name },
       agents: [...this.profileRegistry.profiles.values()].map((profile) => {
+        const configured = this.nativeConfigs?.effective(profile) ?? profile;
+        const configKey = nativeConfigKey(profile);
         const models = (
           this.catalogs.get(profile.id)?.models ??
           profile.models ??
           []
         ).map((model) => ({ id: model.id, label: model.label ?? model.id }));
         if (
-          profile.model &&
-          !models.some((model) => model.id === profile.model)
+          configured.model &&
+          !models.some((model) => model.id === configured.model)
         )
-          models.unshift({ id: profile.model, label: profile.model });
+          models.unshift({ id: configured.model, label: configured.model });
         return {
           id: profile.id,
           label: profile.label,
           provider: profile.provider,
-          model: profile.model ?? "",
+          model: configured.model ?? "",
           models,
+          reasoningEffort: profile.provider === "codex" || profile.provider === "claude"
+            ? configured.reasoningEffort ?? null : null,
+          approvalPolicy: profile.provider === "codex" ? configured.approvalPolicy ?? null : null,
+          legacy: profile.driver === "opencode-server-v1",
           isDefault:
             this.userSettings.settings.agent.defaultProfileId === profile.id,
           installed: null,
           version: null,
           authStatus: "unchecked",
           resolvedModel: null,
-          nativeConfiguration: this.nativeConfigs && nativeFormats[nativeConfigKey(profile)] ? { available: true, provider: profile.provider, configKey: nativeConfigKey(profile), filename: nativeFormats[nativeConfigKey(profile)].filename } : null,
+          nativeConfiguration: this.nativeConfigs && nativeFormats[configKey] ? { available: true, provider: profile.provider, configKey, filename: nativeFormats[configKey].filename } : null,
           ...unchecked,
           ...this.results.get(profile.id),
         };

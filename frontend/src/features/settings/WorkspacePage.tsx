@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ProjectWorkspacePanel } from "@/features/projects/ProjectWorkspacePanel";
 import { api, projectId } from "@/shared/lib/api";
 import { useUiStore } from "@/shared/state/ui";
-import { SettingsGroup, SettingsHeader, SettingsRow } from "./SettingsPrimitives";
+import { SettingsGroup, SettingsPage, SettingsRow } from "./SettingsPrimitives";
 
 export function WorkspacePage() {
   const en = useUiStore((state) => state.locale === "en");
@@ -19,9 +19,10 @@ export function WorkspacePage() {
   const memberDetail = en ? "Manage collaborators and access." : "管理协作者与访问权限。";
 
   return (
-    <section>
-      <h1 className="visually-hidden">{en ? "Workspace" : "工作区"}</h1>
-      <SettingsHeader>{en ? "Project directories and access." : "查看项目目录和成员访问权限。"}</SettingsHeader>
+    <SettingsPage
+      heading={en ? "Workspace" : "工作区"}
+      description={en ? "Project directories and access." : "查看项目目录和成员访问权限。"}
+    >
       <ProjectWorkspacePanel en={en} />
       <SettingsGroup title={en ? "Collaboration" : "协作"}>
         <SettingsRow
@@ -33,6 +34,6 @@ export function WorkspacePage() {
           </Link>
         </SettingsRow>
       </SettingsGroup>
-    </section>
+    </SettingsPage>
   );
 }

@@ -39,13 +39,14 @@ beforeEach(() => {
   data = {
     schemaVersion: "agent-configuration.v1",
     project: { id: "project-a", name: "Project A" },
-    agents: ["Codex", "Claude Code", "OpenCode"].map((label, index) => ({
-      id: ["codex", "claude", "opencode"][index],
-      provider: ["codex", "claude", "opencode"][index],
+    agents: ["Codex", "Claude Code", "OpenCode 2", "OpenCode 1"].map((label, index) => ({
+      id: ["codex", "claude", "opencode-v2", "opencode"][index],
+      provider: ["codex", "claude", "opencode", "opencode"][index],
       label,
       model: "gpt-6-luna",
       models: [{ id: "gpt-6-luna", label: "6 Luna" }],
       isDefault: index === 0,
+      legacy: index === 3,
       status: "unchecked",
       detail: "",
       recovery: null,
@@ -102,6 +103,7 @@ beforeEach(() => {
       if (!body.profileId || body.integration)
         data.integration = {
           status: "ready",
+          toolCount: 15,
           detail: "MCP 握手、授权与 CLI 往返通过",
           checkedAt: "2026-10-26T12:00:00Z",
           recovery: null,
@@ -138,17 +140,22 @@ async function open() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await screen.findByRole("tab", { name: /^Codex/ });
+  await screen.findByRole("button", { name: "Codex" });
   return userEvent.setup();
 }
-const panel = () => within(screen.getByRole("tabpanel"));
+const panel = () => within(screen.getByRole("region", { name: / 参数配置$/ }));
+const engineList = () => within(screen.getByRole("region", { name: "可用引擎" }));
+const engineButton = (name: string) => engineList().getByRole("button", { name });
 
-it("groups the three Agents and research integration without duplicating tool configuration", async () => {
-  await open();
-  for (const name of [/^Codex/, "Claude Code", "OpenCode"])
-    expect(screen.getByRole("tab", { name })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "科研 MCP" })).toBeInTheDocument();
-  expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+it("shows the current engines together and expands legacy engines on demand", async () => {
+  const user = await open();
+  for (const name of ["Codex", "Claude Code", "OpenCode 2"])
+    expect(engineButton(name)).toHaveTextContent("gpt-6-luna");
+  expect(engineList().queryByRole("button", { name: "OpenCode 1" })).not.toBeInTheDocument();
+  await user.click(engineList().getByRole("button", { name: "显示旧版接入 (1)" }));
+  expect(engineButton("OpenCode 1")).toBeVisible();
+  await user.click(engineList().getByRole("button", { name: "隐藏旧版接入" }));
+  expect(engineList().queryByRole("button", { name: "OpenCode 1" })).not.toBeInTheDocument();
   expect(screen.getByRole("combobox", { name: "默认模型" })).toHaveValue(
     "gpt-6-luna",
   );
@@ -161,21 +168,36 @@ it("groups the three Agents and research integration without duplicating tool co
   expect(requests).toHaveLength(0);
 });
 
+it("checks the shared Research MCP while its details stay collapsed", async () => {
+  const user = await open();
+  const mcp = screen.getByRole("button", { name: "科研 MCP" });
+  expect(mcp).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByText("连接模式")).not.toBeVisible();
+  await user.click(screen.getByRole("button", { name: "检查科研接口" }));
+  expect(await screen.findByText("15 个工具")).toBeVisible();
+  expect(screen.getByText("MCP 握手、授权与 CLI 往返通过")).not.toBeVisible();
+  await user.click(mcp);
+  expect(screen.getByText("本地 MCP · 项目上下文")).toBeVisible();
+  expect(screen.getByText("MCP 握手、授权与 CLI 往返通过")).toBeVisible();
+  expect(requests[0].body).toEqual({ integration: true });
+});
+
 it("checks one Agent and distinguishes installation from missing authentication", async () => {
   const user = await open();
   holdCheck = true;
-  await user.click(screen.getByRole("tab", { name: "Claude Code" }));
+  await user.click(engineButton("Claude Code"));
   await user.click(panel().getByRole("button", { name: "检查" }));
   await waitFor(() => expect(release).toBeTypeOf("function"));
   expect(screen.getByRole("button", { name: "检查中…" })).toBeDisabled();
   release!();
   expect(await panel().findByText("需要登录")).toBeInTheDocument();
   expect(panel().getByText("已安装 · 1.2.3")).toBeInTheDocument();
+  expect(engineList().getByText("待登录")).toBeVisible();
   expect(requests[0]).toMatchObject({
     path: "/api/agent-configuration/check",
     body: { profileId: "claude" },
   });
-  await user.click(screen.getByRole("tab", { name: /^Codex/ }));
+  await user.click(engineButton("Codex"));
   expect(panel().getByText("安装待检")).toBeVisible();
 });
 
@@ -198,13 +220,15 @@ it("saves the selected Agent's default model", async () => {
   });
 });
 
-it("selects the default Agent independently of its model and probe state", async () => {
+it("sets a default Agent from its row without switching or discarding the current draft", async () => {
   const user = await open();
-  await user.click(screen.getByRole("tab", { name: "OpenCode" }));
-  await user.click(panel().getByRole("switch"));
-  await screen.findByRole("tab", { name: /OpenCode.*默认/ });
-  expect(panel().getByRole("switch")).toBeChecked();
-  expect(screen.getByRole("tab", { name: "Codex" })).toBeVisible();
+  const model = panel().getByRole("combobox", { name: "默认模型" });
+  await user.type(model, "-draft");
+  await user.click(engineList().getByRole("button", { name: "将 OpenCode 2 设为默认 Agent" }));
+  expect(await screen.findByText("已更新默认 Agent。")).toBeVisible();
+  expect(within(engineButton("OpenCode 2").closest("li")!).getByText("默认")).toBeVisible();
+  expect(engineButton("Codex")).toHaveAttribute("aria-pressed", "true");
+  expect(model).toHaveValue("gpt-6-luna-draft");
   expect(requests).toHaveLength(1);
   expect(requests[0].body).toEqual({ makeDefault: true });
 });
@@ -250,11 +274,11 @@ it("shows a retryable error instead of fabricated Agent availability", async () 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Agent 配置暂时不可用",
   );
-  expect(screen.queryByRole("tab", { name: /^Codex/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Codex" })).not.toBeInTheDocument();
   loadError = false;
   await userEvent.click(screen.getByRole("button", { name: "重试" }));
   expect(
-    await screen.findByRole("tab", { name: /^Codex/ }),
+    await screen.findByRole("button", { name: "Codex" }),
   ).toBeInTheDocument();
 });
 
@@ -267,13 +291,13 @@ it("preserves an unsaved draft when the engine switch is canceled", async () => 
       panel().getByRole("combobox", { name: "默认模型" }),
       "unsaved-model",
     );
-    await user.click(screen.getByRole("tab", { name: "Claude Code" }));
+    await user.click(engineButton("Claude Code"));
     expect(confirm).toHaveBeenCalledOnce();
     expect(panel().getByRole("combobox", { name: "默认模型" })).toHaveValue(
       "unsaved-model",
     );
     confirm.mockReturnValue(true);
-    await user.click(screen.getByRole("tab", { name: "Claude Code" }));
+    await user.click(engineButton("Claude Code"));
     expect(panel().getByRole("combobox", { name: "默认模型" })).toHaveValue(
       "gpt-6-luna",
     );

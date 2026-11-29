@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useUnsavedChanges } from "@/features/research/useResearch";
 import { api, projectId } from "@/shared/lib/api";
-import { SettingsGroup, SettingsRow } from "@/features/settings/SettingsPrimitives";
+import { SettingsRow } from "@/features/settings/SettingsPrimitives";
 import styles from "./AgentConfigurationPage.module.css";
 
 type CuratorSettings = { settings: { curator: { enabled: boolean; model: string } } };
@@ -43,29 +43,27 @@ export function CuratorModelSettings({ en, canManage }: { en: boolean; canManage
 
   const label = en ? "Curator model" : "科研整理模型";
   return (
-    <SettingsGroup title={en ? "Research curation" : "科研整理"}>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        if (dirty && model.trim() && !save.isPending) save.mutate();
-      }}>
-        <SettingsRow title={label}>
-          <input
-            className={styles.curatorInput}
-            aria-label={label}
-            value={model}
-            onChange={(event) => setDraft(event.target.value)}
-            disabled={!canManage || save.isPending}
-            maxLength={160}
-          />
-          {dirty && (
-            <button type="submit" className="button primary" disabled={!model.trim() || save.isPending}>
-              {save.isPending ? (en ? "Saving…" : "保存中…") : (en ? "Save model" : "保存模型")}
-            </button>
-          )}
-        </SettingsRow>
-        {save.error && <p className={styles.error} role="alert">{save.error.message}</p>}
-        {save.isSuccess && !dirty && <p className={styles.notice} role="status">{en ? "Curator model saved." : "科研整理模型已保存。"}</p>}
-      </form>
-    </SettingsGroup>
+    <form className={styles.curatorForm} onSubmit={(event) => {
+      event.preventDefault();
+      if (dirty && model.trim() && !save.isPending) save.mutate();
+    }}>
+      <SettingsRow title={label}>
+        <input
+          className={styles.curatorInput}
+          aria-label={label}
+          value={model}
+          onChange={(event) => setDraft(event.target.value)}
+          disabled={!canManage || save.isPending}
+          maxLength={160}
+        />
+        {dirty && (
+          <button type="submit" className="button primary" disabled={!model.trim() || save.isPending}>
+            {save.isPending ? (en ? "Saving…" : "保存中…") : (en ? "Save model" : "保存模型")}
+          </button>
+        )}
+      </SettingsRow>
+      {save.error && <p className={styles.error} role="alert">{save.error.message}</p>}
+      {save.isSuccess && !dirty && <p className={styles.notice} role="status">{en ? "Curator model saved." : "科研整理模型已保存。"}</p>}
+    </form>
   );
 }

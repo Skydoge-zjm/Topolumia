@@ -63,20 +63,20 @@ for (const [provider, label] of [
   test(`${label} edits its full native configuration and reloads the actual data file`, async ({
     page,
   }) => {
-    const engine = page.getByRole("tab", { name: new RegExp("^" + label) });
+    const engine = page.getByRole("region", { name: "可用引擎" }).getByRole("button", { name: label, exact: true });
     await engine.click();
     const settings = page.getByTestId("agent-configuration-page");
     await expect(settings.getByRole("tab", { name: "完整配置项" })).toBeVisible();
     if (provider === "codex") {
-      const desktop = await settings.boundingBox();
+      const engineList = settings.getByRole("region", { name: "可用引擎" });
+      const desktop = await engineList.boundingBox();
       await page.setViewportSize({ width: 1920, height: 960 });
-      const wide = await settings.boundingBox();
-      const main = (await page.getByRole("main").boundingBox())!;
-      const navigation = (await page.getByRole("navigation", { name: "设置", exact: true }).boundingBox())!;
+      const wide = await engineList.boundingBox();
+      const canvas = (await settings.boundingBox())!;
       expect(wide!.width).toBeGreaterThanOrEqual(desktop!.width);
       expect(wide!.width).toBe(800);
-      const leftGap = wide!.x - navigation.x - navigation.width;
-      const rightGap = main.x + main.width - wide!.x - wide!.width;
+      const leftGap = wide!.x - canvas.x;
+      const rightGap = canvas.x + canvas.width - wide!.x - wide!.width;
       expect(leftGap).toBeGreaterThan(32);
       expect(Math.abs(leftGap - rightGap)).toBeLessThan(2);
     }
@@ -99,6 +99,8 @@ for (const [provider, label] of [
     await settings.getByLabel("配置文件内容", { exact: true }).fill(content);
     await settings.getByRole("button", { name: "保存配置", exact: true }).click();
     await expect(settings.getByText(/原生配置已保存/)).toBeVisible();
+    await expect(engine).toContainText(provider === "opencode" ? "lab/gpt-6-luna" : "gpt-6-luna");
+    if (provider === "codex") await expect(engine).toContainText("高推理");
     const saved = await (
       await page.request.get(
         app.url + `/api/agent-configuration/profiles/${provider}/native-config`,
@@ -126,7 +128,7 @@ for (const [provider, label] of [
 test("native text supports nested options, syntax errors and stale-save recovery", async ({
   page,
 }) => {
-  await page.getByRole("tab", { name: /^Codex/ }).click();
+  await page.getByRole("region", { name: "可用引擎" }).getByRole("button", { name: "Codex", exact: true }).click();
   const settings = page.getByTestId("agent-configuration-page");
   await settings.getByRole("tab", { name: /^原生文件/ }).click();
   await settings
@@ -179,18 +181,20 @@ test("native text supports nested options, syntax errors and stale-save recovery
 test("common model edits update native files and Agent settings stay out of workspace settings", async ({
   page,
 }) => {
-  await page.getByRole("tab", { name: /^Claude Code/ }).click();
+  await page.getByRole("region", { name: "可用引擎" }).getByRole("button", { name: "Claude Code", exact: true }).click();
   const settings = page.getByTestId("agent-configuration-page");
   const configPath = settings.locator('code[title$="settings.json"]');
   const copy = settings.getByRole("button", { name: "复制配置文件路径" });
+  await expect(copy).toHaveCount(0);
+  await settings.getByRole("tab", { name: /^原生文件/ }).click();
   await expect(configPath).toHaveCSS("white-space", "nowrap");
   await expect(configPath.locator("span").first()).toHaveCSS("text-overflow", "ellipsis");
   await expect(copy).toBeVisible();
   const pathBounds = await configPath.boundingBox();
   expect(pathBounds!.width).toBeGreaterThan(200);
+  await settings.getByRole("tab", { name: "常用设置", exact: true }).click();
   const save = settings.getByRole("button", { name: "保存配置", exact: true });
   await expect(save).toHaveCount(0);
-  await settings.getByRole("radio", { name: "指定模型" }).check();
   await settings
     .getByRole("combobox", { name: "默认模型", exact: true })
     .fill("inline-model");

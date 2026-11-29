@@ -333,23 +333,3 @@
     animation: none;
   }
 }
-
-@media (max-width: 760px) {
-  :global(body:has([data-setup-page]) .topbar-locale-select) {
-    min-width: 82px;
-    width: 82px;
-    flex: 0 0 82px;
-  }
-  :global(body:has([data-setup-page]) .select-menu-trigger > span) {
-    white-space: nowrap;
-  }
-  :global(
-    body:has([data-setup-page]) .topbar-account-trigger > span:nth-child(2)
-  ),
-  :global(body:has([data-setup-page]) .topbar-account-trigger > svg) {
-    display: none;
-  }
-  :global(body:has([data-setup-page]) .topbar-account-trigger .avatar) {
-    flex-shrink: 0;
-  }
-}

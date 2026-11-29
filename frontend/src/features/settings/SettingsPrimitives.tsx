@@ -1,10 +1,20 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { PageBar } from "@/shared/layout/PageSplitShell";
 import styles from "./SettingsPrimitives.module.css";
 
-export function SettingsHeader({ children, action }: { children: ReactNode; action?: ReactNode }) {
+type SettingsPageProps = ComponentPropsWithoutRef<"section"> & {
+  heading: string;
+  description: string;
+  action?: ReactNode;
+};
+
+export function SettingsPage({ heading, description, action, children, className, ...props }: SettingsPageProps) {
   return (
-    <PageBar className={styles.header} left={<p>{children}</p>} right={action} />
+    <section {...props} className={className ? `wb-page ${className}` : "wb-page"}>
+      <h1 className="visually-hidden">{heading}</h1>
+      <PageBar className={styles.header} left={<p title={description}>{description}</p>} right={action} />
+      <div className={styles.content}>{children}</div>
+    </section>
   );
 }
 

@@ -3,7 +3,7 @@ import { browserAppearance, saveBrowserAppearance } from "@/shared/platform/appe
 import { desktop, type Appearance } from "@/shared/platform/desktop";
 import { useUiStore } from "@/shared/state/ui";
 import { SelectMenu } from "@/shared/ui/SelectMenu";
-import { SettingsGroup, SettingsHeader, SettingsRow } from "./SettingsPrimitives";
+import { SettingsGroup, SettingsPage, SettingsRow } from "./SettingsPrimitives";
 import styles from "./SettingsPrimitives.module.css";
 
 export function AppearancePage() {
@@ -49,9 +49,12 @@ export function AppearancePage() {
     { value: "dark", label: en ? "Dark" : "深色" },
   ];
   return (
-    <section aria-label={title} translate="no">
-      <h1 className="visually-hidden">{title}</h1>
-      <SettingsHeader>{en ? "Preferences for this client." : "设置仅作用于当前客户端。"}</SettingsHeader>
+    <SettingsPage
+      heading={title}
+      description={en ? "Preferences for this client." : "设置仅作用于当前客户端。"}
+      aria-label={title}
+      translate="no"
+    >
       <SettingsGroup title={en ? "Display preferences" : "显示偏好"}>
         <SettingsRow title={themeLabel} detail={en ? "Follow your system or use a fixed theme." : "可跟随系统，也可固定使用浅色或深色。"}>
           <fieldset className={styles.segments} aria-label={themeLabel} disabled={appearance === undefined || pending}>
@@ -80,6 +83,6 @@ export function AppearancePage() {
         </SettingsRow>
       </SettingsGroup>
       {error && <p className="form-error" role="alert">{error}</p>}
-    </section>
+    </SettingsPage>
   );
 }

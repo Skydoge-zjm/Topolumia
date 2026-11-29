@@ -195,7 +195,7 @@ for (const shell of ["web", "desktop"] as const) {
     await expect(preferences).toBeVisible();
     const sectionsBounds = (await sections.boundingBox())!;
     expect(sectionsBounds.x).toBeCloseTo(sidebarBounds.x + sidebarBounds.width);
-    const contentBounds = (await preferences.boundingBox())!;
+    const contentBounds = (await preferences.getByRole("region", { name: "显示偏好" }).boundingBox())!;
     expect(contentBounds.x).toBeGreaterThan(sectionsBounds.x + sectionsBounds.width);
     expect(contentBounds.width).toBeLessThanOrEqual(800);
     if (shell === "desktop") {
@@ -217,7 +217,9 @@ for (const shell of ["web", "desktop"] as const) {
       await expect(link).toHaveAttribute("aria-current", "page");
       const heading = main.getByRole("heading", { name, level: 1, exact: true });
       await expect(heading).toHaveCSS("clip-path", "inset(50%)");
-      const bounds = (await heading.locator("..").boundingBox())!;
+      const settingsPage = heading.locator("..");
+      await expect(settingsPage.locator(":scope > .wb-page-bar")).toHaveCSS("height", "44px");
+      const bounds = (await settingsPage.locator(":scope > .wb-page-bar + div").boundingBox())!;
       expect(bounds.x).toBeCloseTo(contentBounds.x);
       expect(bounds.width).toBeCloseTo(contentBounds.width);
     }
