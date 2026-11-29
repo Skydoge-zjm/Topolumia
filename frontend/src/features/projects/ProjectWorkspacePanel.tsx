@@ -1,16 +1,13 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Folder } from "lucide-react";
 import { api, projectId } from "@/shared/lib/api";
-import { PageBar } from "@/shared/layout/PageSplitShell";
 import type { CollaborationContext } from "@/shared/types/api";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
-import { settingsPaths } from "@/features/settings/settingsPaths";
 import { SettingsGroup, SettingsRow } from "@/features/settings/SettingsPrimitives";
 import { CopySettingsPath, SettingsPath } from "@/features/settings/SettingsPath";
 import settingsStyles from "@/features/settings/SettingsPrimitives.module.css";
-import { LoadingSkeleton, Skeleton } from "@/shared/ui/LoadingSkeleton";
+import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import { ProjectWorkspaceFields } from "./ProjectWorkspaceFields";
 import {
   workspaceChoice,
@@ -19,13 +16,7 @@ import {
 } from "./projectWorkspace";
 import styles from "./ProjectWorkspace.module.css";
 
-export function ProjectWorkspacePanel({
-  en,
-  editable = false,
-}: {
-  en: boolean;
-  editable?: boolean;
-}) {
+export function ProjectWorkspacePanel({ en }: { en: boolean }) {
   const currentProject = projectId(),
     client = useQueryClient(),
     [params] = useSearchParams();
@@ -53,15 +44,7 @@ export function ProjectWorkspacePanel({
       </p>
     );
   if (!query.data || !workspace) {
-    return editable
-      ? <LoadingSkeleton layout="rows" label={en ? "Loading workspace…" : "正在读取工作区…"} />
-      : (
-        <PageBar className={styles.overviewBar} left={
-          <span role="status" aria-label={en ? "Loading workspace…" : "正在读取工作区…"}>
-            <Skeleton width={164} height={18} />
-          </span>
-        } />
-      );
+    return <LoadingSkeleton layout="rows" label={en ? "Loading workspace…" : "正在读取工作区…"} />;
   }
   const { localHost, dataDirectory } = query.data;
   const unassigned = workspace.kind === "unassigned";
@@ -69,22 +52,6 @@ export function ProjectWorkspacePanel({
   const workspaceLabel = en ? "Working directory" : "工作目录";
   const unlinkedLabel = en ? "Not linked" : "尚未关联";
   const linkLabel = en ? "Link directory" : "关联工作目录";
-  if (!editable) {
-    const directory = workspace.directory?.split(/[\\/]/).filter(Boolean).at(-1) ?? workspace.directory;
-    return <PageBar className={styles.overviewBar}
-      left={<section className={styles.summary} aria-label={en ? "Project working directory" : "项目工作目录"} title={workspace.directory || unlinkedLabel}>
-        <Folder size={15} aria-hidden />
-        <strong>{unassigned ? unlinkedLabel : directory}</strong>
-        {!unassigned && host && <span>{host}</span>}
-        {workspace.directory && <code className="visually-hidden">{workspace.directory}</code>}
-      </section>}
-      right={admin && (
-        <Link className="button" to={settingsPaths.workspace + "?workspace=edit"}>
-          {unassigned ? linkLabel : en ? "Manage directory" : "管理工作目录"}
-        </Link>
-      )} />;
-  }
-
   return (
     <>
       <SettingsGroup title={en ? "Storage and directories" : "存储与目录"}>

@@ -22,7 +22,7 @@ export function WorkspacePage() {
     <section>
       <h1 className="visually-hidden">{en ? "Workspace" : "工作区"}</h1>
       <SettingsHeader>{en ? "Project directories and access." : "查看项目目录和成员访问权限。"}</SettingsHeader>
-      <ProjectWorkspacePanel en={en} editable />
+      <ProjectWorkspacePanel en={en} />
       <SettingsGroup title={en ? "Collaboration" : "协作"}>
         <SettingsRow
           title={en ? "Members & permissions" : "成员与权限"}

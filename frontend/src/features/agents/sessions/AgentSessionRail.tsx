@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, projectId } from "@/shared/lib/api";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
@@ -16,6 +16,7 @@ import {
 import type { AgentProfile, AgentSession } from "@/shared/types/api";
 import {
   agentStatus,
+  liveSessionStatus,
   sessionGroup,
 } from "@/features/agents/conversation/model/agentPresentation";
 import { AgentIcon } from "../icons/AgentIcon";
@@ -25,6 +26,7 @@ export function AgentSessionRail({
   sessions,
   profiles,
   activeId,
+  activeStatus,
   collapsed,
   floating = false,
   en,
@@ -39,6 +41,7 @@ export function AgentSessionRail({
   sessions: AgentSession[];
   profiles: AgentProfile[];
   activeId?: string;
+  activeStatus?: ReturnType<typeof liveSessionStatus>;
   collapsed: boolean;
   en: boolean;
   pending: boolean;
@@ -206,157 +209,144 @@ export function AgentSessionRail({
             const unread =
               (session.latestMessageCursor ?? 0) >
               (session.lastReadCursor ?? 0);
-            const waiting = session.status === "awaiting_permission" || Boolean(session.pendingApprovals?.length);
-            const status = waiting ? "awaiting_permission" : session.status === "running" ? "running" : undefined;
+            const status = session.id === activeId ? activeStatus : liveSessionStatus(session);
             const engine = engineLabels.get(session.profileId) ?? session.provider ?? session.profileId;
+            const description = [engine, status && agentStatus(status, en), unread && (en ? "Unread" : "未读")]
+              .filter(Boolean).join(" · ");
             const updatedAt = session.updatedAt || session.createdAt;
             const updated = new Date(updatedAt);
             return (
-              <div className="session-row" key={session.id}>
+              <Fragment key={session.id}>
                 {showGroup && (
                   <div className="session-group-title">{label}</div>
                 )}
-                {editing === session.id ? (
-                  <form
-                    className="session-rename"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      void update(session.id, { title: name });
-                    }}
-                  >
-                    <input
-                      autoFocus
-                      aria-label={en ? "Session name" : "会话名称"}
-                      maxLength={120}
-                      value={name}
-                      onChange={(event) => setName(event.target.value)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Escape") setEditing(undefined);
+                <div className="session-row">
+                  {editing === session.id ? (
+                    <form
+                      className="session-rename"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void update(session.id, { title: name });
                       }}
-                    />
-                    <button type="submit" disabled={pending || !name.trim()}>
-                      {en ? "Save" : "保存"}
-                    </button>
-                  </form>
-                ) : (
-                  <button
-                    className={`session ${session.id === activeId ? "active" : ""}`}
-                    onClick={() => onSelect(session.id)}
-                    title={session.title}
-                  >
-                    <span className="session-mark">
-                      <AgentIcon
-                        profile={{
-                          id: session.profileId,
-                          provider: session.provider,
+                    >
+                      <input
+                        autoFocus
+                        aria-label={en ? "Session name" : "会话名称"}
+                        maxLength={120}
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") setEditing(undefined);
                         }}
-                        size={14}
                       />
-                    </span>
-                    {!collapsed && (
-                      <span className="session-copy">
-                        <strong translate="no">
-                          {session.pinned && (
-                            <Pin size={11} aria-hidden="true" />
-                          )}
-                          {session.title}
-                        </strong>
-                        <small className="session-meta">
-                          <span className="session-engine" translate="no">{engine}</span>
-                          {status ? (
-                            <span className="session-live-status" data-status={status}>
-                              <i aria-hidden="true" /> {agentStatus(status, en)}
-                            </span>
-                          ) : Number.isFinite(updated.getTime()) && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <time dateTime={updatedAt}>{timeFormat.format(updated)}</time>
-                            </>
-                          )}
-                        </small>
-                      </span>
-                    )}
-                    {unread && (
-                      <i
-                        className="session-unread"
-                        aria-label={en ? "Unread" : "未读"}
-                      />
-                    )}
-                  </button>
-                )}
-                {!collapsed && editing !== session.id && (
-                  <DropdownMenu.Root>
-                    <DropdownMenu.Trigger asChild>
-                      <button
-                        className="session-menu-trigger"
-                        aria-label={en ? "Session actions" : "会话操作"}
-                      >
-                        <MoreHorizontal size={15} />
+                      <button type="submit" disabled={pending || !name.trim()}>
+                        {en ? "Save" : "保存"}
                       </button>
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Portal>
-                      <DropdownMenu.Content
-                        className="agent-menu"
-                        align="start"
-                        sideOffset={5}
-                      >
-                        <DropdownMenu.Item
-                          onSelect={() => {
-                            setEditing(session.id);
-                            setName(session.title);
+                    </form>
+                  ) : (
+                    <button
+                      type="button"
+                      className={`session ${session.id === activeId ? "active" : ""}`}
+                      aria-current={session.id === activeId || undefined}
+                      aria-description={description}
+                      data-unread={unread || undefined}
+                      onClick={() => onSelect(session.id)}
+                      title={session.title}
+                    >
+                      <span className="session-mark" title={engine}>
+                        <AgentIcon
+                          profile={{
+                            id: session.profileId,
+                            provider: session.provider,
                           }}
+                          size={14}
+                        />
+                      </span>
+                      <strong className="session-title" translate="no">{session.title}</strong>
+                      <span className="session-meta">
+                        {status ? (
+                          <span className="session-live-dot" data-status={status} aria-hidden="true" />
+                        ) : Number.isFinite(updated.getTime()) && (
+                          <time dateTime={updatedAt}>{timeFormat.format(updated)}</time>
+                        )}
+                      </span>
+                    </button>
+                  )}
+                  {!collapsed && editing !== session.id && (
+                    <DropdownMenu.Root>
+                      <DropdownMenu.Trigger asChild>
+                        <button
+                          type="button"
+                          className="session-menu-trigger"
+                          aria-label={en ? "Session actions" : "会话操作"}
                         >
-                          <Pencil size={14} />
-                          {en ? "Rename" : "重命名"}
-                        </DropdownMenu.Item>
-                        <DropdownMenu.Item
-                          onSelect={() =>
-                            void update(session.id, { pinned: !session.pinned })
-                          }
+                          <MoreHorizontal size={15} />
+                        </button>
+                      </DropdownMenu.Trigger>
+                      <DropdownMenu.Portal>
+                        <DropdownMenu.Content
+                          className="agent-menu"
+                          align="start"
+                          sideOffset={5}
                         >
-                          <Pin size={14} />
-                          {session.pinned
-                            ? en
-                              ? "Unpin"
-                              : "取消置顶"
-                            : en
-                              ? "Pin"
-                              : "置顶"}
-                        </DropdownMenu.Item>
-                        <DropdownMenu.Item
-                          disabled={
-                            pending ||
-                            [
-                              "running",
-                              "awaiting_permission",
-                              "starting",
-                              "closing",
-                            ].includes(session.status)
-                          }
-                          onSelect={() =>
-                            void update(session.id, {
-                              archived: !session.archived,
-                            })
-                          }
-                        >
-                          {session.archived ? (
-                            <ArchiveRestore size={14} />
-                          ) : (
-                            <Archive size={14} />
-                          )}
-                          {session.archived
-                            ? en
-                              ? "Restore conversation"
-                              : "恢复会话"
-                            : en
-                              ? "Archive conversation"
-                              : "归档会话"}
-                        </DropdownMenu.Item>
-                      </DropdownMenu.Content>
-                    </DropdownMenu.Portal>
-                  </DropdownMenu.Root>
-                )}
-              </div>
+                          <DropdownMenu.Item
+                            onSelect={() => {
+                              setEditing(session.id);
+                              setName(session.title);
+                            }}
+                          >
+                            <Pencil size={14} />
+                            {en ? "Rename" : "重命名"}
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item
+                            onSelect={() =>
+                              void update(session.id, { pinned: !session.pinned })
+                            }
+                          >
+                            <Pin size={14} />
+                            {session.pinned
+                              ? en
+                                ? "Unpin"
+                                : "取消置顶"
+                              : en
+                                ? "Pin"
+                                : "置顶"}
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item
+                            disabled={
+                              pending ||
+                              [
+                                "running",
+                                "awaiting_permission",
+                                "starting",
+                                "closing",
+                              ].includes(session.status)
+                            }
+                            onSelect={() =>
+                              void update(session.id, {
+                                archived: !session.archived,
+                              })
+                            }
+                          >
+                            {session.archived ? (
+                              <ArchiveRestore size={14} />
+                            ) : (
+                              <Archive size={14} />
+                            )}
+                            {session.archived
+                              ? en
+                                ? "Restore conversation"
+                                : "恢复会话"
+                              : en
+                                ? "Archive conversation"
+                                : "归档会话"}
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Portal>
+                    </DropdownMenu.Root>
+                  )}
+                </div>
+              </Fragment>
             );
           })
         ) : (

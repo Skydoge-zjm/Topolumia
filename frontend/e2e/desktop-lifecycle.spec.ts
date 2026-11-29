@@ -48,17 +48,22 @@ test("desktop quit protects drafts and preferences survive a new loopback port",
     await writeFile(config, JSON.stringify({ sourceRefresh: { enabled: false }, curator: { enabled: false }, agentSessions: { profiles: [] } }));
 
     let page = await launch();
-    await expect(page.getByRole("heading", { name: "初始化研究工作台" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "创建本机账号" })).toBeVisible();
     const origin = new URL(page.url()).origin;
     expect((await page.request.post(origin + "/api/auth/bootstrap", { data: credentials })).status()).toBe(201);
     await page.reload();
+    const windowTitle = page.locator(".desktop-window-title");
+    await expect(windowTitle).toHaveText("Topolumia");
     await page.getByRole("button", { name: "Research Project", exact: true }).click();
+    await expect(windowTitle).toHaveText("Topolumia · Research Project");
     await page.getByRole("button", { name: "账号菜单", exact: true }).click();
     await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
 
     await page.getByRole("link", { name: "Research topology", exact: true }).click();
     await page.getByRole("button", { name: "Hide outline", exact: true }).click();
+    await expect(windowTitle).toHaveText("Topolumia · Research Project");
     await page.getByRole("link", { name: "Agent sessions", exact: true }).click();
+    await expect(windowTitle).toHaveText("Topolumia · Research Project");
     await page.getByRole("button", { name: "Collapse sessions", exact: true }).click();
     await page.getByRole("button", { name: "Hide sidebar", exact: true }).click();
 

@@ -32,7 +32,7 @@ import {
   mergeAgentSnapshot,
   useAgentSessionStream,
 } from "@/features/agents/conversation/model/agentSession";
-import { agentStatus } from "@/features/agents/conversation/model/agentPresentation";
+import { liveSessionStatus } from "@/features/agents/conversation/model/agentPresentation";
 import { useUiStore } from "@/shared/state/ui";
 import { PageBar } from "@/shared/layout/PageSplitShell";
 import type { AgentSession, ResearchContext } from "@/shared/types/api";
@@ -44,7 +44,6 @@ import { AgentSessionRail } from "@/features/agents/sessions/AgentSessionRail";
 import { AgentResearchDrawer } from "@/features/agents/research/AgentResearchDrawer";
 import { AgentTranscript } from "@/features/agents/conversation/components/AgentTranscript";
 import { Skeleton } from "@/shared/ui/LoadingSkeleton";
-import { WorkingIndicator } from "@/features/agents/conversation/components/WorkingIndicator";
 import { AgentIcon } from "@/features/agents/icons/AgentIcon";
 import { AgentHistoryStatus } from "./sessions/AgentHistoryStatus";
 import { useAgentSubmission } from "./conversation/useAgentSubmission";
@@ -69,8 +68,10 @@ export function AgentPage() {
 }
 
 function AgentConversationPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const focusedCandidateId = params.get("candidate") ?? undefined;
+  const linkedSession = params.get("session");
+  const linkedNew = params.get("new") === "1";
   const project = projectId(),
     client = useQueryClient();
   const storageScope = agentStorageScope();
@@ -86,7 +87,9 @@ function AgentConversationPage() {
     ),
   );
   const initialSession = rows.find((row) => !row.archived) ?? rows[0];
-  const activeId = selected === null ? undefined : rows.find((row) => row.id === selected)?.id ?? initialSession?.id;
+  const requestedSession = rows.find(row => row.id === linkedSession)?.id;
+  const activeId = linkedNew ? undefined
+    : requestedSession ?? (selected === null ? undefined : rows.find(row => row.id === selected)?.id ?? initialSession?.id);
   const detail = useAgentDetail(activeId),
     session = detail.data?.id === activeId ? detail.data : undefined;
   const summary = rows.find(row => row.id === activeId);
@@ -143,6 +146,25 @@ function AgentConversationPage() {
     eventId: string;
     sequence: number;
   }>();
+  const [openAt, setOpenAt] = useState<{ sessionId: string; sequence: number; target: "approval" | "latest" }>();
+  useEffect(() => {
+    if ((!linkedNew && !linkedSession) || sessions.isPending || sessions.isError) return;
+    const selection = linkedNew ? null : requestedSession;
+    if (selection === undefined && (!sessions.isFetchedAfterMount || sessions.isFetching)) return;
+    if (selection !== undefined) {
+      setSelected(selection);
+      writeAgentStorage(selectionKey, selection);
+      if (selection) {
+        const eventId = params.get("message");
+        const sequence = Date.now();
+        if (eventId) setSearchTarget({ sessionId: selection, eventId, sequence });
+        else setOpenAt({ sessionId: selection, sequence, target: params.get("approval") === "1" ? "approval" : "latest" });
+      }
+    }
+    const next = new URLSearchParams(params);
+    for (const key of ["session", "new", "message", "approval"]) next.delete(key);
+    setParams(next, { replace: true });
+  }, [linkedNew, linkedSession, requestedSession, sessions.isPending, sessions.isError, sessions.isFetchedAfterMount, sessions.isFetching, params, selectionKey, setParams]);
   const [narrow, setNarrow] = useState(() => window.innerWidth <= 900),
     [railOverlay, setRailOverlay] = useState(false);
   const [searchSession, setSearchSession] = useState<string>();
@@ -205,6 +227,8 @@ function AgentConversationPage() {
     available[0];
   const boundEngineId = session?.profileId ?? summary?.profileId;
   const boundEngine = available.find((item) => item.id === boundEngineId);
+  const boundProvider = session?.provider ?? summary?.provider;
+  const headerEngine = activeId ? boundEngine?.label ?? boundProvider ?? boundEngineId : draftEngine?.label;
   const profile = creating
     ? available.find((item) => item.id === profileId) ?? draftEngine
     : boundEngineId ? boundEngine : draftEngine;
@@ -489,9 +513,7 @@ function AgentConversationPage() {
     executing = ["running", "awaiting_permission"].includes(
       session?.status ?? "",
     );
-  const label = stopping
-    ? agentStatus("stopping", en)
-    : agentStatus(session?.status ?? "ready", en);
+  const liveStatus = stopping ? undefined : liveSessionStatus(session ?? summary);
   const modelOptions = models.filter((item) => item.id).map((item) => ({
     value: item.id,
     label: item.label,
@@ -550,6 +572,7 @@ function AgentConversationPage() {
           sessions={rows}
           profiles={available}
           activeId={activeId}
+          activeStatus={liveStatus}
           collapsed={railHidden}
           floating={narrow && railOverlay}
           en={en}
@@ -572,61 +595,50 @@ function AgentConversationPage() {
               <button type="button" className="icon-button" aria-label={en ? "New session" : "新建会话"} title={en ? "New session" : "新建会话"} onClick={openCreate}><Plus size={16} aria-hidden /></button>
             </>}
             <div className="conversation-title">
-              <span className="conversation-mark">
-                {loadingSession ? <Skeleton width={16} height={16} /> : <AgentIcon profile={activeId ? boundEngine ?? { id: boundEngineId, provider: session?.provider ?? summary?.provider } : draftEngine} size={15} />}
+              <span className="conversation-mark" role={headerEngine ? "img" : undefined} aria-label={headerEngine} title={headerEngine}>
+                {loadingSession ? <Skeleton width={15} height={15} /> : (
+                  <AgentIcon profile={activeId ? boundEngine ?? { id: boundEngineId, provider: boundProvider } : draftEngine} size={15} />
+                )}
               </span>
-              <div>
-                <h2 translate="no" aria-label={newConversation ? draftEngine?.label : undefined}>
-                  {newConversation && available.length ? (
-                    <DropdownMenu.Root>
-                      <DropdownMenu.Trigger asChild>
-                        <button type="button" className="agent-engine-trigger" disabled={startingDraft || creating} aria-label={en ? `Choose engine for new conversation · ${draftEngine?.label ?? ""}` : `选择新会话引擎 · ${draftEngine?.label ?? ""}`}>
-                          <span>{draftEngine?.label}</span><ChevronDown size={13} aria-hidden />
-                        </button>
-                      </DropdownMenu.Trigger>
-                      <DropdownMenu.Portal>
-                        <DropdownMenu.Content className="agent-menu agent-engine-menu" align="start" sideOffset={5}>
-                          <DropdownMenu.RadioGroup value={draftEngine?.id} onValueChange={(id) => {
-                            setDraftEngineId(id);
-                            writeAgentStorage(draftEngineKey, id);
-                          }}>
-                            {available.map((item) => (
-                              <DropdownMenu.RadioItem value={item.id} key={item.id} disabled={item.availability !== "ready"}>
-                                <AgentIcon profile={item} size={14} />
-                                <span>{item.label}</span>
-                                {item.id === defaultEngine?.id && <small>{en ? "Default" : "默认"}</small>}
-                                {item.availability !== "ready" && <small>{en ? "Unavailable" : "不可用"}</small>}
-                              </DropdownMenu.RadioItem>
-                            ))}
-                          </DropdownMenu.RadioGroup>
-                        </DropdownMenu.Content>
-                      </DropdownMenu.Portal>
-                    </DropdownMenu.Root>
-                  ) : session?.title ?? summary?.title ?? (
-                    loadingSession || profiles.isPending ? <Skeleton width={128} height={16} /> : en ? "Choose an Agent" : "选择 Agent"
-                  )}
-                </h2>
-                <span
-                  className={`conversation-status status-${stopping ? "stopping" : (session?.status ?? "idle")}`}
-                  data-session-status={loadingSession ? "loading" : stopping ? "stopping" : (session?.status ?? "unavailable")}
-                >
-                  {loadingSession ? <Skeleton width={64} height={12} /> : !session ? (
-                    draftEngine && draftEngine.id === defaultEngine?.id && (en ? "Default engine" : "默认引擎")
-                  ) : session.status === "running" && !stopping ? (
-                    <WorkingIndicator
-                      session={session}
-                      events={session.conversationEvents ?? []}
-                      en={en}
-                    />
-                  ) : (
-                    <>
-                      <i />
-                      {label}
-                      {boundEngine && <span className="conversation-bound-engine">{boundEngine.label}</span>}
-                    </>
-                  )}
-                </span>
-              </div>
+              <h2 translate="no" aria-label={newConversation ? draftEngine?.label : undefined} title={session?.title ?? summary?.title}>
+                {newConversation && available.length ? (
+                  <DropdownMenu.Root>
+                    <DropdownMenu.Trigger asChild>
+                      <button type="button" className="agent-engine-trigger" disabled={startingDraft || creating} aria-label={en ? `Choose engine for new conversation · ${draftEngine?.label ?? ""}` : `选择新会话引擎 · ${draftEngine?.label ?? ""}`}>
+                        <span>{draftEngine?.label}</span><ChevronDown size={13} aria-hidden />
+                      </button>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content className="agent-menu agent-engine-menu" align="start" sideOffset={5}>
+                        <DropdownMenu.RadioGroup value={draftEngine?.id} onValueChange={(id) => {
+                          setDraftEngineId(id);
+                          writeAgentStorage(draftEngineKey, id);
+                        }}>
+                          {available.map((item) => (
+                            <DropdownMenu.RadioItem value={item.id} key={item.id} disabled={item.availability !== "ready"}>
+                              <AgentIcon profile={item} size={14} />
+                              <span>{item.label}</span>
+                              {item.id === defaultEngine?.id && <small>{en ? "Default" : "默认"}</small>}
+                              {item.availability !== "ready" && <small>{en ? "Unavailable" : "不可用"}</small>}
+                            </DropdownMenu.RadioItem>
+                          ))}
+                        </DropdownMenu.RadioGroup>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
+                ) : session?.title ?? summary?.title ?? (
+                  loadingSession || profiles.isPending ? <Skeleton width={128} height={16} /> : en ? "Choose an Agent" : "选择 Agent"
+                )}
+              </h2>
+              <span
+                className="conversation-status"
+                data-session-status={loadingSession ? "loading" : stopping ? "stopping" : (session?.status ?? "unavailable")}
+                data-live-status={liveStatus}
+                hidden={!liveStatus}
+              >
+                {liveStatus === "running" && (en ? "Running" : "运行中")}
+                {liveStatus === "awaiting_permission" && (en ? "Awaiting approval" : "待审批")}
+              </span>
             </div>
             </>} right={
             <div className="conversation-actions">
@@ -841,6 +853,7 @@ function AgentConversationPage() {
             searchTarget={
               searchTarget?.sessionId === activeId ? searchTarget : undefined
             }
+            openAt={openAt?.sessionId === activeId ? openAt : undefined}
           />
           <AgentComposer
             key={`composer:${activeId}`}

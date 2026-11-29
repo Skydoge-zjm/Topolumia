@@ -285,6 +285,16 @@ export class AgentSessionGateway {
       .map((session) => summary ? this.#sessionSummary(session) : this.#publicSession(session, false));
   }
 
+  latestConversationMessage(sessionId: string) {
+    const { conversationEvents } = this.#require(sessionId);
+    const event = conversationEvents.findLast(item =>
+      ["user.message", "assistant.message.completed", "assistant.message.snapshot"].includes(item.type) &&
+      typeof item.payload.text === "string" && item.payload.text.trim() &&
+      !isConversationContentRemoved(conversationEvents, item),
+    );
+    return event && { text: String(event.payload.text), eventId: event.id };
+  }
+
   async updateSession(sessionId: string, input: MetadataUpdate = {}) {
     const session = this.#require(sessionId);
     if (!input || typeof input !== "object" || Array.isArray(input) || !Object.keys(input).length

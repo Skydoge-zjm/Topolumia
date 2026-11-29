@@ -379,35 +379,6 @@
   color: var(--color-muted);
   font-size: 14px;
 }
-.overviewBar {
-  --wb-page-inset: max(24px, calc((100% - 1032px) / 2));
-}
-.summary {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  max-width: 100%;
-  min-width: 0;
-  padding: 4px 9px;
-  border: 1px solid var(--wb-border);
-  border-radius: 7px;
-  background: var(--wb-surface-subtle);
-  color: var(--color-muted);
-  font-size: 12px;
-}
-.summary > svg { flex: none; }
-.summary > :is(strong, span) {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.summary strong {
-  color: var(--color-ink);
-  font-size: 13px;
-  font-weight: 600;
-}
-.summary > span::before { content: "·"; margin-inline-end: 7px; }
 .pageHeader {
   margin-bottom: 24px;
 }

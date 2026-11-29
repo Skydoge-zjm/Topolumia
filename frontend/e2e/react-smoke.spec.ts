@@ -158,6 +158,7 @@ for (const shell of ["web", "desktop"] as const) {
     const main = page.getByRole("main");
     const settings = sidebar.getByRole("link", { name: "设置", exact: true });
     await expect(sidebar.getByRole("link")).toHaveCount(7);
+    await expect(sidebar.getByRole("link").nth(2)).toHaveAccessibleName("Agent 会话");
     await expect(sidebar).toHaveText("");
     await expect(page.getByRole("tooltip")).toHaveCount(0);
     const overview = sidebar.getByRole("link", { name: "研究总览", exact: true });

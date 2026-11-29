@@ -209,9 +209,9 @@ function WorkspaceSidebar({ context, applicationOnly = false }: { context?: Coll
       <Tooltip.Provider delayDuration={220} skipDelayDuration={400}>
         <nav aria-label={applicationOnly ? (en ? "Application" : "应用") : (en ? "Workspace" : "工作台")}>
           {!applicationOnly && <div className="sidebar-pages">
-            <SidebarLink to="/agents" label={en ? "Agent sessions" : "Agent 会话"} icon={MessagesSquare} />
             <SidebarLink to="/overview" label={en ? "Research overview" : "研究总览"} icon={LayoutDashboard} />
             <SidebarLink to="/topology" label={en ? "Research topology" : "科研拓扑"} icon={Waypoints} />
+            <SidebarLink to="/agents" label={en ? "Agent sessions" : "Agent 会话"} icon={MessagesSquare} />
             <SidebarLink to="/records" label={en ? "Research records" : "研究记录"} icon={NotebookText} />
             <SidebarLink to="/experiments" label={en ? "Experiments" : "实验与复核"} icon={FlaskConical} />
           </div>}

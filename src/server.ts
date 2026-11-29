@@ -13,6 +13,7 @@ import { handleEnvironmentsRoutes } from "./http/routes/environments.js";
 import { handleResearchCommandsRoutes } from "./http/routes/research/commands.js";
 import { handleTopologyRoutes } from "./http/routes/topology.js";
 import { handleNotebookRoutes } from "./http/routes/research/notebook.js";
+import { handleResearchOverviewRoutes } from "./http/routes/research/overview.js";
 import { handleResearchNodeRoutes } from "./http/routes/research/nodes.js";
 import { handleRecordIngestionRoutes, handleRecordAttachmentRead } from "./http/routes/research/record-ingestion.js";
 import { handleManagedRecordRoutes } from "./http/routes/managed-records.js";
@@ -63,6 +64,7 @@ const routeHandlers = [
   handleResearchGroupRoutes,
   handleResearchObjectRoutes,
   handleNotebookRoutes,
+  handleResearchOverviewRoutes,
   handleTopologyRoutes,
   handlePlatformSettingsRoutes,
   handleExperimentsRoutes,

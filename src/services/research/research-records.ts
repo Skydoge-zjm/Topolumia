@@ -36,7 +36,7 @@ export class ResearchRecords {
       if (!value.body.trim() || !value.occurredAt) throw new AppError("RECORD_CONFIRMATION_INVALID", "确认记录需要正文与实际发生时间。", { status: 422 });
       if (Date.parse(value.occurredAt) > Date.now() + 60000) throw new AppError("RECORD_CONFIRMATION_INVALID", "尚未发生的活动不能确认纪要。", { status: 422 });
     }
-    const previous = options.id ? this.get(options.id) : null;
+    const previous = options.id && options.expectedRevision != null ? this.get(options.id) : null;
     const nodes = new Map((this.state.topology?.nodes??[]).map(node => [node.id, node]));
     const linkedNodes = [...new Set(value.nodeIds)].map(id => {
       const saved = previous?.linkedNodes.find(node => node.id === id);
@@ -48,6 +48,32 @@ export class ResearchRecords {
     const data=omitFields(value,["nodeIds"]);
     return this.store.save("record", { ...data, actions: data.actions.map(action => ({ ...action, id: action.id ?? randomUUID() })), linkedNodes,
       seriesId: previous?.seriesId ?? null, occurrenceKey: previous?.occurrenceKey ?? null }, actor, options);
+  }
+  addAction(requestId: string, title: string, actor: ResearchActor) {
+    requirePermission(actor, "research.recordProgress");
+    const id = "overview-action:" + requestId;
+    try {
+      const previous = this.get(id);
+      if (previous.author.id === actor.user?.id && previous.actions.some(action => action.id === requestId && action.text === title))
+        return previous;
+      throw new AppError("RESEARCH_ACTION_CONFLICT", "这一行动已建立，请刷新下一步计划。", { status: 409 });
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code !== "RESEARCH_OBJECT_NOT_FOUND") throw error;
+    }
+    return this.save({ type: "progress", title, actions: [{ id: requestId, text: title }] }, actor, { id });
+  }
+  setActionStatus(id: string, actionId: string, status: "open" | "done", expectedRevision: number, actor: ResearchActor) {
+    requirePermission(actor, "research.recordProgress");
+    const previous = this.get(id);
+    const action = previous.actions.find(item => item.id === actionId);
+    if (!action || action.status === "cancelled" || previous.status === "cancelled")
+      throw new AppError("RESEARCH_ACTION_NOT_FOUND", "此行动已移除或取消。", { status: 404 });
+    if (action.status === status) return previous;
+    const fields = omitFields(previous, ["id", "revision", "createdAt", "updatedAt", "author", "updatedBy"]);
+    return this.store.save("record", {
+      ...fields,
+      actions: fields.actions.map(item => item.id === actionId ? { ...item, status } : item),
+    }, actor, { id, expectedRevision });
   }
   versions(id:string) { return this.store.versions("record", id); }
   series() { return this.store.list("series"); }

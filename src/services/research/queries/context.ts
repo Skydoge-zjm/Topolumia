@@ -86,7 +86,7 @@ export class AgentResearchQueries {
     const graph = this.c.formalTopology(), nodes = this.c.nodes.nodes(), byKind: Record<string, number> = {};
     for (const node of nodes) byKind[node.kind] = (byKind[node.kind] ?? 0) + 1;
     const brief = {
-      project: { id: this.c.projectId, name: this.c.projectName },
+      project: { id: this.c.projectId, name: this.c.projectName, goal: this.c.researchGoal() },
       counts: { nodes: nodes.length, groups: this.c.groups.list().length, relations: graph.edges.length, byKind,
         pendingCandidates: this.store.all("candidates").filter(candidate => candidate.status === "pending" && this.c.visibleCandidate(candidate, input.actor)).length },
       retrieval: { method: "lexical", fullGraphIncluded: false, flow: "search → overview → exact block/source range" },

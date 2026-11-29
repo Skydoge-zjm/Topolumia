@@ -10,7 +10,9 @@
 
 前端入口按运行环境装配网页或桌面外壳。两个外壳分别组织顶部操作与登录布局，共用工作台侧栏、登录表单、业务路由、项目上下文和会话事件合并。桌面顶栏的前进和后退使用页面历史，并复用未保存编辑的离开确认。桌面主题向共用组件提供表面、控件和选中项颜色。关闭窗口时保留页面实例和当前会话，恢复窗口时继续显示进度与审批。 [网页外壳](../../../frontend/src/app/shells/WebShell.tsx) · [桌面外壳](../../../frontend/src/app/shells/DesktopShell.tsx) · [界面约定](../../../DESIGN.md#客户端外壳)
 
-侧栏齿轮进入外观与语言。项目列表入口只显示应用设置，工作台入口另显示当前项目的工作区、Agent 配置、科研环境和数据接入。各类别对应独立路由，共用分类栏。总览的目录管理链接直达工作区的目录编辑。实验记录的配置入口直达数据接入。 [设置布局](../../../frontend/src/features/settings/SettingsLayout.tsx)
+侧栏齿轮进入外观与语言。项目列表入口只显示应用设置，工作台入口另显示当前项目的工作区、Agent 配置、科研环境和数据接入。各类别对应独立路由，共用分类栏。目录在工作区编辑，实验记录的配置入口直达数据接入。 [设置布局](../../../frontend/src/features/settings/SettingsLayout.tsx)
+
+研究总览按项目读取 `/api/research-overview`，汇集正式拓扑、待审候选、会话、记录和历程摘要。项目目标保存在项目数据库，并随研究上下文提供给 Agent。目标编辑提交时核对读到的原值。会话摘要携带消息标识，使用会话页现有的消息定位行为。 [总览组件](../../../frontend/src/features/overview/OverviewPage.tsx) · [总览聚合](../../../src/services/research/research-overview.ts)
 
 界面语言切换立即生效。页面通过同一接口读写语言和布局偏好。网页使用当前站点的本地存储。桌面主进程将偏好保存在 Electron 用户资料，渲染进程在加载工作台前读取，服务重启更换回环端口时继续使用同一份偏好。外观支持跟随系统、浅色和深色。桌面设置与托盘共用外观文件，并同步已打开的设置页。 [前端偏好接口](../../../frontend/src/shared/platform/preferences.ts) · [桌面偏好存储](../../../desktop/preferences.mjs) · [外观设置](../../../frontend/src/features/settings/AppearancePage.tsx)
 

@@ -17,6 +17,9 @@
 
 /* The type filter is also the legend. */
 .topology-kinds { display: grid; gap: 2px; padding: 0 10px 10px; }
+.topology-connections { padding: 0 10px 8px; }
+.topology-connections .select-menu { width: 100%; }
+.topology-connections .select-menu-trigger { width: 100%; min-height: 30px; font-size: 12px; }
 .topology-kind { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 7px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--color-ink); font-size: 13px; text-align: start; }
 .topology-kind .count { margin-inline-start: auto; }
 .topology-kind > svg { color: var(--kind); }

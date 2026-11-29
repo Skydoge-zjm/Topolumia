@@ -41,6 +41,7 @@ export function AgentTranscript({
   searchOpen,
   onCloseSearch,
   searchTarget,
+  openAt,
   start,
   research,
 }: {
@@ -59,6 +60,7 @@ export function AgentTranscript({
   searchOpen: boolean;
   onCloseSearch: () => void;
   searchTarget?: { eventId: string; sequence: number };
+  openAt?: { sequence: number; target: "approval" | "latest" };
   start?: ReactNode;
   research: ReturnType<typeof useSessionResearch>;
 }) {
@@ -261,13 +263,25 @@ export function AgentTranscript({
   for (const candidate of research.data?.candidates ?? []) {
     if (candidate.turnId && awaitingResearchReview(candidate)) reviewTurns.add(candidate.turnId);
   }
-  const revealApproval = () => {
-    viewport.pause();
+  const pause = viewport.pause;
+  const latest = viewport.latest;
+  const revealApproval = useCallback(() => {
     const target = scrollRef.current?.querySelector<HTMLElement>(
       ".agent-approval.is-pending",
     );
-    target?.scrollIntoView({ block: "start", behavior: "auto" });
-  };
+    if (!target) return false;
+    pause();
+    target.scrollIntoView({ block: "start", behavior: "auto" });
+    return true;
+  }, [pause]);
+  const lastOpen = useRef(0);
+  useEffect(() => {
+    if (!ready || !openAt || lastOpen.current === openAt.sequence) return;
+    if (openAt.target === "approval" && pending.length) {
+      if (!revealApproval()) return;
+    } else latest();
+    lastOpen.current = openAt.sequence;
+  }, [ready, openAt, pending.length, items, revealApproval, latest]);
   return (
     <div
       className="conversation-body"

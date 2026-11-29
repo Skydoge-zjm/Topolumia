@@ -89,6 +89,8 @@ test("project creation links an existing directory and shows the default workspa
     await expect(
       page.getByRole("heading", { name: "研究总览", exact: true }),
     ).toBeVisible();
+    await page.getByRole("link", { name: "设置", exact: true }).click();
+    await page.getByRole("link", { name: "工作区", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "项目工作目录" }),
     ).toContainText(code);
@@ -113,7 +115,9 @@ test("project creation links an existing directory and shows the default workspa
     await expect(
       page.getByRole("heading", { name: "研究总览", exact: true }),
     ).toBeVisible();
-    await page.getByRole("link", { name: "管理工作目录", exact: true }).click();
+    await page.getByRole("link", { name: "设置", exact: true }).click();
+    await page.getByRole("link", { name: "工作区", exact: true }).click();
+    await page.getByRole("button", { name: "更改目录", exact: true }).click();
     const setup = page.getByRole("dialog", {
       name: "项目工作目录",
       exact: true,

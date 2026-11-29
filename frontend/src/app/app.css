@@ -92,11 +92,6 @@ a.nav-item {
 .panel-head strong { color: var(--color-ink); font-size: var(--font-label); }
 .panel-head button { border: 0; background: none; color: var(--color-muted); }
 .session-list { min-height: 0; overflow-y: auto; }
-.session { display: grid; gap: 5px; width: 100%; min-height: 66px; padding: 12px 13px; border: 0; border-bottom: 1px solid var(--color-line-soft); background: transparent; text-align: left; transition: background .18s ease, box-shadow .18s ease; }
-.session:hover { background: var(--color-canvas); }
-.session.active { box-shadow: inset 3px 0 var(--color-mint); background: var(--color-mint-soft); }
-.session strong { overflow: hidden; color: var(--color-ink); font-size: var(--font-label); text-overflow: ellipsis; white-space: nowrap; }
-.session small { color: var(--color-muted); font: 500 var(--font-meta)/1.4 "Segoe UI", sans-serif; }
 .conversation { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .conversation-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 68px; padding: 13px 16px; border-bottom: 1px solid var(--color-line); background: var(--color-panel); }
 .conversation-head h2 { overflow: hidden; margin: 0; color: var(--color-ink); font: 650 16px var(--font-ui); text-overflow: ellipsis; white-space: nowrap; }
@@ -178,7 +173,7 @@ a.nav-item {
 .session-rail { display: flex; flex-direction: column; min-width: 0; }
 .session-rail-head { display: flex; align-items: center; justify-content: space-between; min-height: 64px; padding: 0 12px 0 14px; border-bottom: 1px solid var(--color-line); }
 .session-identity { display: flex; align-items: center; gap: 9px; min-width: 0; }
-.session-identity-mark, .conversation-mark { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-panel); color: var(--color-ink-soft); }
+.session-identity-mark { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--color-line); border-radius: 8px; background: var(--color-panel); color: var(--color-ink-soft); }
 .session-identity > span:last-child { display: grid; gap: 2px; min-width: 0; }
 .session-identity strong { color: var(--color-ink); font-size: 14px; font-weight: 600; }
 .session-identity small { color: var(--color-muted); font-size: 12px; }
@@ -188,26 +183,12 @@ a.nav-item {
 .session-new:hover { border-color: var(--color-line); background: var(--color-mint-pale); }
 .session-new span { margin-left: auto; color: var(--color-muted); font-size: 12px; }
 .agent-page .session-list { flex: 1; overflow-y: auto; padding: 0 8px 12px; }
-.agent-page .session { display: flex; align-items: center; gap: 9px; min-height: 56px; padding: 8px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--color-ink); cursor: pointer; }
-.agent-page .session:hover { background: var(--color-mint-pale); }
-.agent-page .session.active { background: var(--color-mint-soft); box-shadow: inset 2px 0 var(--color-mint); }
-.session-mark { display: grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; border-radius: 6px; color: var(--color-ink-soft); }
-.session.active .session-mark { color: var(--color-ink-soft); }
-.session-copy { display: grid; min-width: 0; gap: 4px; text-align: left; }
-.session-copy strong { overflow: hidden; color: var(--color-ink); font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.session-copy small { overflow: hidden; color: var(--color-muted); font-size: 12px !important; text-overflow: ellipsis; white-space: nowrap; }
 .session-empty { display: grid; gap: 8px; justify-items: center; padding: 42px 16px; color: var(--color-muted); text-align: center; }
 .session-empty svg { color: var(--color-ink-soft); }
 .session-empty span { color: var(--color-ink-soft); font-size: 14px; }
 .session-empty small { font-size: 12px !important; line-height: 1.5; }
 .conversation { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; background: var(--color-canvas) !important; }
 .conversation-head { min-height: 64px; padding: 0 18px; border-bottom: 1px solid var(--color-line); background: var(--color-canvas); }
-.conversation-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.conversation-title > div { display: grid; gap: 4px; min-width: 0; }
-.conversation-title h2 { max-width: 500px; color: var(--color-ink); font-size: 16px; font-weight: 600; }
-.conversation-status { display: inline-flex; align-items: center; gap: 6px; color: var(--color-muted); font-size: 12px; }
-.conversation-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--status-succeeded); }
-.status-running i { background: var(--status-running); }.status-failed i { background: var(--status-failed); }.status-awaiting_permission i { background: var(--status-running); }
 .conversation-actions { display: flex; align-items: center; gap: 7px; }
 .agent-page .button { min-height: 32px; border-color: var(--color-line); border-radius: 7px; background: var(--color-panel); color: var(--color-ink); font-size: 12px; }
 .agent-page .button:hover, .agent-page .button.is-active { border-color: var(--color-line); background: var(--color-mint-pale); color: var(--color-ink); }
@@ -250,11 +231,11 @@ a.nav-item {
 .agent-page-header h1 { color: var(--color-ink); }.agent-page-header p, .agent-page-status { color: var(--color-muted); }.agent-page-status i { background: var(--color-mint); box-shadow: none; }
 .agent-grid { border-color: var(--color-line); background: var(--color-line); box-shadow: var(--shadow-panel); }
 .agent-page .agent-panel { background: var(--color-panel); }
-.session-rail-head { border-bottom-color: var(--color-line); }.session-identity-mark, .conversation-mark { border-color: var(--color-line); background: var(--color-mint-soft); color: var(--color-green2); }.session-identity strong { color: var(--color-ink); }.session-identity small { color: var(--color-muted); }
+.session-rail-head { border-bottom-color: var(--color-line); }.session-identity-mark { border-color: var(--color-line); background: var(--color-mint-soft); color: var(--color-green2); }.session-identity strong { color: var(--color-ink); }.session-identity small { color: var(--color-muted); }
 .session-rail-toggle, .agent-page .icon-button { color: var(--color-ink-soft); }.session-rail-toggle:hover, .agent-page .icon-button:hover { background: var(--color-mint-soft); color: var(--color-green2); }
 .session-new { border-color: var(--color-line); background: var(--color-paper); color: var(--color-ink); }.session-new:hover { border-color: var(--color-mint); background: var(--color-mint-pale); }.session-new span { color: var(--color-muted); }
-.agent-page .session { color: var(--color-ink); }.agent-page .session:hover { background: var(--color-canvas); }.agent-page .session.active { background: var(--color-mint-soft); box-shadow: inset 2px 0 var(--color-mint); }.session-mark { color: var(--color-ink-soft); }.session.active .session-mark { color: var(--color-green2); }.session-copy strong { color: var(--color-ink); }.session-copy small { color: var(--color-muted); }.session-empty { color: var(--color-muted); }.session-empty svg { color: var(--color-ink-soft); }.session-empty span { color: var(--color-ink); }
-.conversation { background: var(--wb-canvas); }.conversation-head { border-bottom-color: var(--color-line); background: var(--color-panel); }.conversation-title h2 { color: var(--color-ink); }.conversation-status { color: var(--color-muted); }.conversation-status i { background: var(--color-mint); }
+.session-empty { color: var(--color-muted); }.session-empty svg { color: var(--color-ink-soft); }.session-empty span { color: var(--color-ink); }
+.conversation { background: var(--wb-canvas); }.conversation-head { border-bottom-color: var(--color-line); background: var(--color-panel); }
 .agent-page .button { border-color: var(--color-line); background: var(--color-panel); color: var(--color-ink); }.agent-page .button:hover, .agent-page .button.is-active { border-color: var(--color-mint); background: var(--color-mint-pale); color: var(--color-ink); }.agent-page .button.primary { border-color: var(--color-primary-action, var(--color-mint)); background: var(--color-primary-action, var(--color-mint)); color: var(--color-on-primary); }.agent-page .button.primary:hover { background: var(--color-primary-hover); }
 .agent-page .conversation-scroll { background: var(--color-canvas); scrollbar-color: var(--color-scroll-thumb) transparent; }.agent-page .conversation-scroll > .loading { color: var(--color-muted); }.conversation-empty { color: var(--color-muted); }.conversation-empty-mark { border-color: var(--color-line); background: var(--color-mint-soft); color: var(--color-green2); }.conversation-empty strong { color: var(--color-ink); }
 .agent-page .message header { color: var(--color-muted); }.agent-page .message.user header { color: var(--color-green2); }.agent-page .message-body { color: var(--color-ink-soft); }.agent-page .message-body code { background: var(--color-code); color: var(--color-green2); }

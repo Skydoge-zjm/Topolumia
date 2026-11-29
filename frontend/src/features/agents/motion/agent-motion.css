@@ -8,7 +8,6 @@
 
 .agent-page button { transition: transform 100ms var(--agent-motion-standard), background-color var(--agent-motion-fast), border-color var(--agent-motion-fast); }
 .agent-page button:active:not(:disabled) { transform: scale(.97); transition-duration: 80ms; }
-.agent-page .session { transition: background-color 120ms, box-shadow 120ms; }
 .agent-page .tool-group > summary::after,
 .agent-page .activity-batch > summary::after,
 .agent-page .subagent-group > summary::after { transition: transform var(--agent-motion-base) var(--agent-motion-standard); }
@@ -25,7 +24,6 @@
 .agent-page .tool-group[data-motion-role="approval"][data-state="pending"] > summary { border-radius: 4px; background: var(--color-mint-pale); color: var(--color-warn); }
 .agent-page .tool-group[data-motion-role="approval"][data-state="pending"] > summary .streaming,
 .agent-page .tool-group[data-motion-role="approval"][data-state="pending"] .agent-event-icon { color: var(--color-warn); }
-.status-stopping i { background: var(--color-muted); }
 .research-drawer { bottom: var(--agent-composer-height, 0px); }
 .research-drawer[aria-hidden="true"] { pointer-events: none; }
 .agent-page .composer-send { position: relative; }

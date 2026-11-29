@@ -10,6 +10,7 @@ import { uiPreferences } from "@/shared/platform/preferences";
 import { useUiStore } from "@/shared/state/ui";
 import { PageBar, PageSplitShell } from "@/shared/layout/PageSplitShell";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
+import { SelectMenu } from "@/shared/ui/SelectMenu";
 import { useResearchPermissions } from "@/features/research/useResearch";
 import { objectUrl, text } from "@/features/research/model";
 import type { Group, ResearchNode, ResearchObjectRef } from "@/features/research/model";
@@ -41,6 +42,9 @@ function TopologyWorkspace() {
   const storageScope = permissions.actorId + ":" + projectId(), expandedKey = "topolumia-group-expanded:" + storageScope, outlineKey = "topolumia-topology-outline:" + storageScope;
   const [expanded, setExpanded] = useState<string[]>([]), [search, setSearch] = useState(""), [querySearch, setQuerySearch] = useState("");
   const [hiddenKinds, setHiddenKinds] = useState<string[]>([]), [selected, setSelected] = useState<string[]>([]), [outline, setOutline] = useState(true);
+  const linkedKind = NODE_KIND_ORDER.find(kind => kind === params.get("kind"));
+  const connections = params.get("connections");
+  const filteredKinds = useMemo(() => linkedKind ? NODE_KIND_ORDER.filter(kind => kind !== linkedKind) : hiddenKinds, [linkedKind, hiddenKinds]);
   const [groupEditor, setGroupEditor] = useState(false), [compareNodes, setCompareNodes] = useState<string[] | null>(null), [relating, setRelating] = useState<{ from: ResearchObjectRef; label: string; to?: ResearchObjectRef } | null>(null);
   const [groupAction, setGroupAction] = useState<GroupAction>(), [locate, setLocate] = useState<LocateRequest>();
   const actionSequence = useRef(0), handledFocusRequest = useRef<string | null>(null), searchInput = useRef<HTMLInputElement>(null);
@@ -88,23 +92,40 @@ function TopologyWorkspace() {
   }, [ancestors, expanded, expandedKey, focus, groups, params, setParams]);
 
   const kindCounts = useMemo(() => { const counts: Record<string, number> = {}; for (const node of nodes) counts[kindOf(node.kind)] = (counts[kindOf(node.kind)] ?? 0) + 1; return counts; }, [nodes]);
-  const shownNodes = useMemo(() => hiddenKinds.length ? nodes.filter(node => !hiddenKinds.includes(kindOf(node.kind))) : nodes, [nodes, hiddenKinds]);
+  const endpoints = useMemo(() => new Set(edges.flatMap(edge => [objectKey(edge.from), objectKey(edge.to)])), [edges]);
+  const members = useMemo(() => new Set(groups.flatMap(group => group.members.map(member => member.nodeId))), [groups]);
+  const shownNodes = useMemo(() => nodes.filter(node => {
+    if (filteredKinds.includes(kindOf(node.kind))) return false;
+    const related = endpoints.has(objectKey(nodeRef(node.id)));
+    if (connections === "relations") return related;
+    if (connections === "isolated") return !related && !members.has(node.id);
+    return true;
+  }), [nodes, filteredKinds, connections, endpoints, members]);
+  const shownGroups = useMemo(() => {
+    if (connections === "isolated") return [];
+    if (connections !== "relations") return groups;
+    const visibleNodes = new Set(shownNodes.map(node => node.id));
+    const visibleGroups = new Set(groups
+      .filter(group => endpoints.has(objectKey(groupRef(group.id))) || group.members.some(member => visibleNodes.has(member.nodeId)))
+      .flatMap(group => ancestors(group.id)));
+    return groups.filter(group => visibleGroups.has(group.id));
+  }, [connections, groups, shownNodes, endpoints, ancestors]);
   const needle = querySearch.toLowerCase();
   const matchesText = useCallback((node: ResearchNode) => (text(node.label, en) + " " + text(node.summary, en) + " " + kindLabel(node.kind, en)).toLowerCase().includes(needle), [en, needle]);
   const graph = useMemo(() => {
     // Searching looks inside every group, so nothing stays folded while a query is active.
-    const folding = needle ? [] : groups.filter(group => !expanded.includes(group.id)).map(group => group.id);
-    const projection = projectGroups(shownNodes, edges, groups, folding);
+    const folding = needle ? [] : shownGroups.filter(group => !expanded.includes(group.id)).map(group => group.id);
+    const projection = projectGroups(shownNodes, edges, shownGroups, folding);
     if (!needle) return projection;
     const matches = new Set(projection.nodes.filter(matchesText).map(node => node.id));
-    for (const group of groups) {
-      const members = groupMembers(group.id, groups), key = objectKey(groupRef(group.id));
+    for (const group of shownGroups) {
+      const members = groupMembers(group.id, shownGroups), key = objectKey(groupRef(group.id));
       if (matches.has(key)) for (const id of members) matches.add(objectKey(nodeRef(id)));
       if (members.some(id => matches.has(objectKey(nodeRef(id))))) matches.add(key);
     }
     const nodesInView = projection.nodes.filter(node => matches.has(node.id)), visible = new Set(nodesInView.map(node => node.id));
     return { nodes: nodesInView, edges: projection.edges.filter(edge => visible.has(edge.from) && visible.has(edge.to)) };
-  }, [shownNodes, edges, groups, expanded, needle, matchesText]);
+  }, [shownNodes, edges, shownGroups, expanded, needle, matchesText]);
   const outlineNodes = useMemo(() => needle ? shownNodes.filter(matchesText) : shownNodes, [shownNodes, needle, matchesText]);
   const runsByNode = useMemo(() => new Map((experiments.data?.items ?? []).map(item => [item.id, item.runs])), [experiments.data]);
 
@@ -125,11 +146,34 @@ function TopologyWorkspace() {
     if (chain.some(id => !expanded.includes(id))) persistExpanded([...new Set([...expanded, ...chain])]);
     setSelected([key]); setLocate({ id: key, sequence: ++actionSequence.current });
   };
-  const toggleKind = (kind: string) => setHiddenKinds(current => current.includes(kind) ? current.filter(item => item !== kind) : [...current, kind]);
+  const updateKinds = (nextKinds: string[]) => {
+    setHiddenKinds(nextKinds);
+    if (linkedKind) {
+      const next = new URLSearchParams(params);
+      next.delete("kind");
+      setParams(next, { replace: true });
+    }
+  };
+  const toggleKind = (kind: string) => updateKinds(filteredKinds.includes(kind) ? filteredKinds.filter(item => item !== kind) : [...filteredKinds, kind]);
+  const filterConnections = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set("connections", value);
+    else next.delete("connections");
+    setSelected([]);
+    setParams(next, { replace: true });
+  };
+  const clearFilters = () => {
+    const next = new URLSearchParams(params);
+    next.delete("kind");
+    next.delete("connections");
+    setSearch("");
+    setHiddenKinds([]);
+    setParams(next, { replace: true });
+  };
   const selectedRefs = selected.map(refOf), selectedNodeIds = selectedRefs.filter(ref => ref.kind === "node").map(ref => ref.id);
   const selectedExperiments = selectedNodeIds.filter(id => nodes.some(node => node.id === id && node.kind === "experiment"));
   const inspected = selected.length === 1 ? selectedRefs[0] : null;
-  const filtered = Boolean(needle) || hiddenKinds.length > 0;
+  const filtered = Boolean(needle) || filteredKinds.length > 0 || connections === "relations" || connections === "isolated";
   const loadingGraph = query.isPending || Boolean(query.error && !query.data);
   const newNodeMenu = permissions.nodes && (
     <DropdownMenu.Root>
@@ -156,14 +200,26 @@ function TopologyWorkspace() {
         </div>
         <div className="topology-kinds" role="group" aria-label={en ? "Shown node types" : "显示的节点类型"}>
           {NODE_KIND_ORDER.map(kind => { const Icon = kindIcon(kind); return (
-            <button key={kind} className="topology-kind" aria-pressed={!hiddenKinds.includes(kind)} style={{ "--kind": kindColor(kind) } as CSSProperties} onClick={() => toggleKind(kind)}>
+            <button key={kind} className="topology-kind" aria-pressed={!filteredKinds.includes(kind)} style={{ "--kind": kindColor(kind) } as CSSProperties} onClick={() => toggleKind(kind)}>
               <Icon size={14} aria-hidden="true" /><span>{kindLabel(kind, en)}</span><span className="count">{kindCounts[kind] ?? 0}</span>
             </button>
           ); })}
         </div>
+        <div className="topology-connections">
+          <SelectMenu
+            ariaLabel={en ? "Filter by connections" : "按关联筛选"}
+            value={connections ?? ""}
+            onChange={filterConnections}
+            options={[
+              { value: "", label: en ? "All objects" : "全部对象" },
+              { value: "relations", label: en ? "Objects with relations" : "有关系的对象" },
+              { value: "isolated", label: en ? "Unconnected nodes" : "未接入的节点" },
+            ]}
+          />
+        </div>
         <div className="topology-outline-scroll">
           {query.isPending ? <LoadingSkeleton layout="rows" label={en ? "Loading outline…" : "正在读取大纲…"} />
-            : <TopologyOutline nodes={outlineNodes} groups={groups} expanded={needle ? groups.map(group => group.id) : expanded} selection={selected} en={en} onToggle={toggleGroup} onPick={reveal} />}
+            : <TopologyOutline nodes={outlineNodes} groups={shownGroups} expanded={needle ? shownGroups.map(group => group.id) : expanded} selection={selected} en={en} onToggle={toggleGroup} onPick={reveal} />}
         </div>
         </aside>
       )}>
@@ -184,7 +240,7 @@ function TopologyWorkspace() {
             : <div className="research-graph-empty">
                 {filtered ? <>
                   <h2>{en ? "No objects match this view" : "当前筛选下没有对象"}</h2>
-                  <button className="button" onClick={() => { setSearch(""); setHiddenKinds([]); }}>{en ? "Clear search and filters" : "清除搜索与筛选"}</button>
+                  <button className="button" onClick={clearFilters}>{en ? "Clear search and filters" : "清除搜索与筛选"}</button>
                 </> : <>
                   <h2>{en ? "Start the research graph" : "从第一个科研对象开始"}</h2>
                   {permissions.nodes && <div className="research-actions">{NODE_KIND_ORDER.map(kind => (
