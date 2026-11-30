@@ -1,0 +1,58 @@
+name: Windows Desktop Package
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run package:desktop
+      - name: Install the NSIS package and test the installed app
+        id: installer
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $filename = "Topolumia-$version-windows-x64-setup.exe"
+          $installer = Get-Item -LiteralPath (Join-Path 'artifacts/desktop/release' $filename)
+          $destination = Join-Path $env:RUNNER_TEMP 'topolumia-installed'
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw "NSIS failed with exit code $($process.ExitCode)." }
+          $env:TOPOLUMIA_E2E_DESKTOP_EXE = (Resolve-Path -LiteralPath (Join-Path $destination 'Topolumia.exe')).Path
+          npm run test:e2e -- --output=artifacts/desktop/e2e desktop-lifecycle.spec.ts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksum = Join-Path $installer.DirectoryName 'SHA256SUMS.txt'
+          [IO.File]::WriteAllText($checksum, "$hash  $filename" + [char]10)
+          "filename=$filename" >> $env:GITHUB_OUTPUT
+      - name: Upload the tested installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64-installer-${{ github.sha }}
+          path: |
+            artifacts/desktop/release/${{ steps.installer.outputs.filename }}
+            artifacts/desktop/release/SHA256SUMS.txt
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+      - name: Upload desktop acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-acceptance
+          path: artifacts/desktop/e2e
+          if-no-files-found: ignore
+          overwrite: true

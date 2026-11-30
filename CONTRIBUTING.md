@@ -12,7 +12,7 @@
 
 ## 分支与合并
 
-`main` 保持可构建、测试通过。维护者、协作者和 Agent 的日常修改都在短期任务分支完成，一个分支处理一个明确问题，例如 `feat/paper-sources`、`fix/ssh-auth` 或 `docs/first-project`。不需要长期 develop 分支。
+`main` 保持可构建、测试通过。维护者、协作者和 Agent 的日常修改都在短期任务分支完成，一个分支处理一个明确问题，例如 `feat/paper-sources`、`fix/ssh-auth` 或 `docs/first-project`。迭代范围用 GitHub 里程碑管理，发版规则见[版本发布](docs/playbooks/releasing.md)。
 
 有仓库写权限时，从最新 main 开始：
 
@@ -26,7 +26,7 @@ git switch -c fix/short-description
 
 推送任务分支后提交 PR；尚未完成的工作使用 Draft。PR 说明修改原因、用户可见行为、验证结果和已知限制。界面修改附截图，功能或机制改变同步对应文档。
 
-CI 通过后，由维护者 [@Skydoge-zjm](https://github.com/Skydoge-zjm) 审阅并决定是否合并。默认使用 Squash merge，合并后删除任务分支。协作者和 Agent 不自行合并，也不直接推送 main；维护者明确要求的例外按当次授权执行。AI 辅助生成的代码同样由提交者负责核查和验证。
+CI 的 Ubuntu 检查和 Windows 桌面验收都通过后，由维护者 [@Skydoge-zjm](https://github.com/Skydoge-zjm) 审阅并决定是否合并。默认使用 Squash merge，合并后删除任务分支。协作者和 Agent 不自行合并，也不直接推送 main。维护者明确要求的例外按当次授权执行。AI 辅助生成的代码同样由提交者负责核查和验证。
 
 ## 实现与验证
 

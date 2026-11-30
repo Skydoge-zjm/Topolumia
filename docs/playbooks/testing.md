@@ -87,9 +87,9 @@ node scripts/diagnostics/benchmark-experiment-performance.mjs runtime/experiment
 
 ## GitHub Actions
 
-[CI](../../.github/workflows/ci.yml) 在 main 推送和拉取请求时使用 Ubuntu 和[版本文件](../../.node-version)指定的 Node.js 26，检查安装、文档链接、类型、lint、前端测试、构建与后端回归，并在 Chromium 验证项目接管、会话重试、总览和原生配置。独立 Windows 任务构建桌面包并验证退出、恢复和 XLSX 下载，下载文件可在任务产物查看。同一分支、同一环境的新提交会取消旧任务。
+[CI](../../.github/workflows/ci.yml) 在 main 推送和拉取请求时使用 Ubuntu 和[版本文件](../../.node-version)指定的 Node.js 26，检查安装、文档链接、类型、lint、前端测试、构建与后端回归，并在 Chromium 验证项目接管、会话重试、总览和原生配置。[Windows 打包任务](../../.github/workflows/desktop-package.yml) 静默安装 NSIS 包，针对装好的程序验证退出、草稿恢复和 XLSX 下载。验收通过后可从任务产物下载安装包和校验值。同一分支、同一环境的新提交会取消旧任务。
 
-需要验证 Windows 时，在 Actions 的 Run workflow 中选择 Windows，使用同一版本的 Node.js 运行检查。发布前勾选 source release and dependency audit，额外检查文档检查器、源码导出边界、导出目录文档及高危依赖公告。
+需要在 Windows 上重复通用检查时，在 Actions 的 Run workflow 中选择 Windows。勾选 `Verify the source archive and audit dependencies` 可额外检查源码导出和依赖公告。安装包的发布步骤见[版本发布](releasing.md)。
 
 后端回归里的 SSH 使用本机临时服务和合成密钥，原生 Agent 使用协议 fixture；这些测试不需要真实模型账号或远程科研服务器。测试路径应按实际文件系统解析，关闭拥有的数据库与异步资源后才能删除临时目录。
 

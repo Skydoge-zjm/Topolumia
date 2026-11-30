@@ -22,6 +22,7 @@
 | 修改 Python、Conda、SSH 或环境上下文 | [环境业务](product/business/research-environment.md) → [环境需求](product/requirements/tools-and-environments.md) → [环境模块](technical/modules/tools-and-environments/README.md) | 区分查看、探测和设为当前 |
 | 修改实验记录、持续接入与适配器 | [科研模型](product/business/research-model.md#记录接入与复现) → [接收需求](product/requirements/research-workspace.md#持续接收) → [实验模块](technical/modules/experiments-and-sources/README.md) | 存储和授权从模块进入架构专题；区分当前实现与目标设计 |
 | 启动、测试、排障、配置与备份 | [开发](playbooks/development.md) · [测试](playbooks/testing.md) · [运行维护](playbooks/operations.md) · [Agent 排障](playbooks/agent-debugging.md) | 只执行当前任务所需操作 |
+| 管理开发版本和发布安装包 | [版本发布](playbooks/releasing.md) | 查询 PR 试装包、候选版验收和正式版发布步骤 |
 | 新增一种内容块能力 | [扩展方法](playbooks/add-content-block.md) | 从语义到往返编辑与文件验证，不只增加表单 |
 | 维护文档或恢复长任务 | [维护约定](playbooks/documentation.md) | 本机任务状态放 docs/work，不进入默认知识读取链 |
 

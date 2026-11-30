@@ -43,7 +43,7 @@ Agent 原生配置在各项目应用数据目录编辑与保存，使用配置�
 
 ## 源码发布与文档版本
 
-`npm run release:source` 从当前源码导出干净发布目录 `artifacts/github/topolumia/`，文件校验清单保存在同级 `source-manifest.json`；[导出器](../../scripts/release/export-source.mjs) 的允许清单是分发边界。导出包含根开发入口、[设计约定](../../DESIGN.md)、docs 中的产品、技术和操作文档，以及程序使用的 `scripts/runtime/` 脚本；排除任务记录、第三方参考材料、本机数据和 Git 历史。
+`npm run release:source` 从当前源码导出 `artifacts/github/topolumia/`，并在同级生成 `source-manifest.json`。分发范围包含常驻开发入口、正式文档及其配图、官网源码和程序使用的运行脚本。任务记录、第三方参考材料、本机数据和 Git 历史留在原工作区。 [导出器](../../scripts/release/export-source.mjs) · [设计约定](../../DESIGN.md) · [版本发布](releasing.md)
 
 首次公开发布可从导出目录建立新的 Git 仓库。现有仓库过去跟踪过的文件即使已经删除或加入忽略清单，仍可从提交历史读取；推送原仓库还会公开提交作者和邮箱。`.gitignore`、`.gitattributes` 与源码导出只影响当前文件或归档，不清理旧提交。
 
