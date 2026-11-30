@@ -10,6 +10,7 @@ import { JsonlProcess } from "../shared/jsonl-process.js";
 import { codexApproval } from "./codex-approvals.js";
 import { codexAsyncQuestionReply, codexAsyncQuestions, codexInputQuestions } from "./codex-questions.js";
 import type { AgentQuestionAnswers, AgentQuestionRequest } from "../../../domain/agents/agent-question.js";
+import { contextWindowUsage, type AgentUsageSnapshot } from "../../../domain/agents/agent-usage.js";
 import { codexConfigurationArgs } from "../../../services/agents/configuration/native-format.js";
 import { mergeNativeConfig } from "../shared/native-config.js";
 import { codexAgentCommands, normalizeAgentCommandName, commandArguments, type AgentCommand, type AgentCommandInput, type AgentCommandResult } from "../../../domain/agents/agent-commands.js";
@@ -416,7 +417,10 @@ export class CodexAppServerDriver extends AgentDriver {
       return;
     }
     if (method === "thread/tokenUsage/updated") {
-      emit("usage.updated", { ...params, scope: "step", costScope: "session", provider: "codex" });
+      const usage = params.tokenUsage as AgentUsageSnapshot["tokenUsage"];
+      const contextWindow = contextWindowUsage(usage?.last?.totalTokens, usage?.modelContextWindow);
+      emit("usage.updated", { ...params, scope: "step", lastScope: "step", costScope: "session", provider: "codex",
+        ...(contextWindow ? { contextWindow } : {}) });
       return;
     }
     if (method === "turn/completed") {

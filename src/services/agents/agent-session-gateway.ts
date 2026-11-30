@@ -1,5 +1,6 @@
 import type { AgentRuntimeSession, StoredAgentSession, AgentTurn, AgentEvent, DriverEvent, AgentPayload, CreateAgentSessionInput, TurnMessage, RuntimeApproval, RuntimeQuestion, SessionContext, AssistantMessage, AgentPromptPart, AgentTurnResult, PublicAgentSession, PublicAgentSessionSnapshot, AgentSessionSummary } from "../../domain/agents/agent-types.js";
 import { questionAnswersValid, visibleQuestionAnswers, type AgentQuestionAnswers, type AgentQuestionStatus } from "../../domain/agents/agent-question.js";
+import { agentContextWindow, mergeAgentUsage, type AgentUsageSnapshot } from "../../domain/agents/agent-usage.js";
 import type { StoredAgentImageAttachment } from "../../domain/agents/agent-attachments.js";
 import type { AgentProfileRegistry } from "./agent-profile-registry.js";
 import type { AgentApprovalSelection } from "../../domain/agents/agent-approval.js";
@@ -1087,7 +1088,7 @@ export class AgentSessionGateway {
       session.candidateTurns ??= {};
       for (const [id, linkedTurn] of candidateTurnLinks({ events: [{ ...event, payload, turnId }] })) session.candidateTurns![id] = linkedTurn;
     }
-    if (event.type === "usage.updated") session.usage = clone(payload);
+    if (event.type === "usage.updated") session.usage = mergeAgentUsage(session.usage, payload as AgentUsageSnapshot);
     if (["assistant.message.", "reasoning.summary.", "tool."].some(prefix => event.type.startsWith(prefix)) && !payload.restored && isConversationContentRemoved(session.conversationEvents, { ...event, payload })) return;
     if (event.type === "turn.native-linked" && turn) {
       turn.nativeMessageId = payload.nativeMessageId;
@@ -1211,6 +1212,10 @@ export class AgentSessionGateway {
     session.updatedAt = turn.completedAt;
     this.#expireApprovals(session, turn.stopReason === "cancelled" ? "cancelled" : "expired", turn.id);
     this.#expireQuestions(session, turn.id, turn.status === "completed");
+    if (turn.status === "completed" && ["compact", "undo", "redo", "fork"].includes(turn.command?.name ?? "") && agentContextWindow(session.usage)) {
+      session.usage = { ...session.usage, contextWindow: null };
+      this.#publish(session, "usage.updated", { ...session.usage }, turn.id);
+    }
     if (turn.command) this.#publish(session, "command.completed", { ...this.#commandPayload(session, turn), stopReason: turn.stopReason, sessionStatus: session.status,
       ...(result.result !== undefined ? { result: result.result } : {}) }, turn.id);
     this.#publish(session, turn.status === "cancelled" ? "turn.cancelled" : "turn.completed", {

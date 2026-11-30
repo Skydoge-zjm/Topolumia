@@ -26,6 +26,8 @@ conversationEvents 与 Trace 按回合、执行方、内容身份建立更新索
 
 OpenCode 2 的实时 /api/event 是非重放事件流。断线后先使用会话持久日志的 after 游标补回事件，再以完整分页消息修复最终正文、工具和用量。消息分页使用服务端游标，后续页不重复提交排序条件。Prompt 元数据保留 Topolumia 回合身份；停止先取消尚未投递的原生 inbox 项，再中断当前执行，失败时关闭所拥有的运行进程。
 
+上下文窗口占用随 usage.updated 更新并进入会话快照。Codex 使用最近调用的 totalTokens 和原生窗口上限。Claude Code 使用最近主 Agent 响应的输入 Token，含缓存读写，并用同一模型的 contextWindow 作上限。OpenCode 2 使用最近模型步骤的用量及对应模型的窗口上限。只含会话累计量的事件保留已测得的占用。重写上下文的命令完成后等待新用量。 [用量模型](../../../../src/domain/agents/agent-usage.ts)
+
 ## 交互问答
 
 问答使用 question.requested 和 question.resolved，借用现有会话 SSE 与历史保存。用户通过项目会话权限提交回答或略过。网关校验题目和选项，按请求标识防止重复提交，保留处理结果。标为保密的回答只传给原生进程，问答卡历史不保存回答值。

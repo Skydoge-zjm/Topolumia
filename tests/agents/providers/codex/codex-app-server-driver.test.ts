@@ -137,7 +137,9 @@ test("Codex app-server driver speaks app-server JSONL and maps tool events", asy
   assert.ok(events.some((event) => event.type === "tool.completed"));
   assert.ok(events.some((event) => event.type === "reasoning.summary.delta"));
   assert.ok(events.some((event) => event.type === "plan.updated"));
-  assert.ok(events.some((event) => event.type === "usage.updated"));
+  const usage = events.find(event => event.type === "usage.updated").payload;
+  assert.deepEqual(usage.contextWindow, { usedTokens: 414_000, limitTokens: 950_000 });
+  assert.equal(usage.tokenUsage.total.totalTokens, 1_414_000);
   assert.ok(events.some((event) => event.type === "tool.updated" && /PSNR=31\.4/.test(event.payload.delta)));
   await driver.close();
 });

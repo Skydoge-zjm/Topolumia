@@ -6,7 +6,7 @@ import {
   appendConversationEvent,
   compactConversationEvents,
 } from "@domain/agents/agent-conversation";
-import type { AgentUsageSnapshot } from "@domain/agents/agent-usage";
+import { mergeAgentUsage, type AgentUsageSnapshot } from "@domain/agents/agent-usage";
 import type { AgentApproval } from "@domain/agents/agent-approval";
 import type { AgentQuestionRequest } from "@domain/agents/agent-question";
 import { appendTraceEvent } from "@domain/agents/agent-trace";
@@ -163,7 +163,7 @@ export function applyAgentEvent(
         : current.capabilities,
     usage:
       event.type === "usage.updated"
-        ? (payload as AgentUsageSnapshot)
+        ? mergeAgentUsage(current.usage, payload as AgentUsageSnapshot)
         : current.usage,
     lastCursor: event.cursor,
     events: appendTraceEvent(current.events ?? [], event).slice(

@@ -157,8 +157,11 @@ async function run(input: string) {
   if (omitMessageId) {
     process.stdout.write(`${JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "tools needed" } } })}\n`);
   }
-  process.stdout.write(`${JSON.stringify({ type: "assistant", message: { id: "fixture-message", content: [{ type: "tool_use", id: "fixture-tool", name: "Read", input: { file_path: "README.md" } }] } })}\n`);
+  send({ type: "assistant", message: { id: "fixture-message", model: "fixture-claude",
+    usage: { input_tokens: 6, cache_read_input_tokens: 4, cache_creation_input_tokens: 2, output_tokens: 10 },
+    content: [{ type: "tool_use", id: "fixture-tool", name: "Read", input: { file_path: "README.md" } }] } });
   process.stdout.write(`${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "fixture-tool", content: "ok" }] } })}\n`);
-  process.stdout.write(`${JSON.stringify({ type: "result", subtype: "success", session_id: sessionId, result: "已检查当前实验。", stop_reason: "end_turn", is_error: false, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 2 } })}\n`);
+  send({ type: "result", subtype: "success", session_id: sessionId, result: "已检查当前实验。", stop_reason: "end_turn", is_error: false,
+    total_cost_usd: 0, usage: { input_tokens: 26, output_tokens: 30 }, modelUsage: { "fixture-claude": { contextWindow: 200_000 } } });
 }
 

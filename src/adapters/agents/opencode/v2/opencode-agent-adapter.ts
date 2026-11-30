@@ -1,4 +1,4 @@
-import type { FormInfo, FormInfo1, OpenCodeClient, SessionMessageInfo, SessionMessageAssistant, SessionInfo } from "@opencode/client";
+import type { FormInfo, FormInfo1, ModelRef, OpenCodeClient, SessionMessageInfo, SessionMessageAssistant, SessionInfo } from "@opencode/client";
 import { randomBytes } from "node:crypto";
 import type { AgentProfile, AgentDriverOptions, AgentStartInput, AgentPromptInput, AgentTurnResult, DriverEvent } from "../../../../domain/agents/agent-types.js";
 import type { AgentModelCatalog } from "../../../../domain/agents/agent-model-catalog.js";
@@ -48,11 +48,15 @@ export class OpenCodeV2AgentAdapter extends AgentAdapter {
     super(profile, options);
     this.server = options.serverFactory?.() ?? new OpenCodeV2Server();
     this.cwd = options.cwd ?? process.cwd();
-    this.trace = new OpenCodeV2Trace(event => this.emit(event));
+    this.trace = new OpenCodeV2Trace(event => this.emit(event), model => this.contextLimit(model));
   }
 
   private emit(event: DriverEvent): void {
     this.onEvent({ ...event, payload: { ...event.payload, nativeSessionId: this.nativeSessionId } });
+  }
+
+  private contextLimit(model: ModelRef): number | undefined {
+    return this.catalog?.models.find(choice => choice.id === model.providerID + "/" + model.id)?.contextWindow;
   }
 
   async start(input: AgentStartInput = {}) {

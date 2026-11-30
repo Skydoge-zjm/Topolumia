@@ -179,6 +179,7 @@ test("Claude CLI stream driver consumes official stream-json shaped messages and
   assert.ok(events.some((event) => event.type === "assistant.message.delta"));
   assert.ok(events.some((event) => event.type === "tool.started"));
   assert.ok(events.some((event) => event.type === "tool.completed"));
+  assert.deepEqual(events.find(event => event.type === "usage.updated")?.payload.contextWindow, { usedTokens: 12, limitTokens: 200_000 });
   const second = await driver.prompt({ turnId: "turn-2", content: [{ type: "text", text: "继续" }] });
   assert.equal(second.stopReason, "end_turn");
   await driver.close();

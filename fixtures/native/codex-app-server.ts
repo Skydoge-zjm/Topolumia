@@ -224,7 +224,11 @@ reader.on("line", async (line) => {
     send({ method: "item/agentMessage/delta", params: { threadId, turnId, itemId: "fixture-agent-message", delta: `已检查当前实验。${bindingState}` } });
     send({ method: "item/completed", params: { threadId, turnId, completedAtMs: Date.now(), item: { id: "fixture-agent-message", type: "agentMessage", text: `已检查当前实验。${bindingState}` } } });
     send({ method: "item/completed", params: { threadId, turnId, completedAtMs: Date.now(), item: { id: "fixture-command", type: "commandExecution", command: "python evaluate.py", commandActions: [], cwd: "E:/ResearchWorkspace", status: "completed", aggregatedOutput: "PSNR=31.4" } } });
-    send({ method: "thread/tokenUsage/updated", params: { threadId, turnId, inputTokens: 420, outputTokens: 96, totalTokens: 516 } });
+    send({ method: "thread/tokenUsage/updated", params: { threadId, turnId, tokenUsage: {
+      modelContextWindow: 950_000,
+      last: { inputTokens: 413_500, cachedInputTokens: 380_000, cacheWriteInputTokens: 0, outputTokens: 500, reasoningOutputTokens: 150, totalTokens: 414_000 },
+      total: { inputTokens: 1_413_000, cachedInputTokens: 1_000_000, cacheWriteInputTokens: 0, outputTokens: 1000, reasoningOutputTokens: 250, totalTokens: 1_414_000 },
+    } } });
     completeTurn();
     return;
   }

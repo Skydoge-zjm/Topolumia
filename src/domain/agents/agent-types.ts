@@ -3,9 +3,10 @@ import type { AgentApproval, AgentApprovalSelection } from "./agent-approval.js"
 import type { StoredAgentImageAttachment as AgentAttachment, AgentImageAttachment } from "./agent-attachments.js";
 import type { AgentCommand, AgentCommandInput, AgentCommandResult } from "./agent-commands.js";
 import type { AgentQuestionAnswers, AgentQuestionRequest, AgentQuestionStatus } from "./agent-question.js";
+import type { AgentUsageSnapshot } from "./agent-usage.js";
 
 export type AgentProvider = "codex" | "claude" | "opencode" | "fixture" | (string & {});
-export interface AgentModel { id: string; label: string; reasoningEfforts?: string[] }
+export interface AgentModel { id: string; label: string; reasoningEfforts?: string[]; contextWindow?: number }
 export interface NativePermissionRule { action: string; resource: string; effect: "allow" | "deny" | "ask" }
 export interface ClaudeNativePermissions { defaultMode?: string; allow?: string[]; deny?: string[]; ask?: string[]; [key: string]: unknown }
 /** Provider options are preserved as data; known launch controls are typed here. */
@@ -113,7 +114,7 @@ export interface StoredAgentSession {
   agentInfo: AgentStartResult["agentInfo"]; authMethods: unknown[]; context: SessionContext; locale: string;
   createdAt: string; updatedAt: string; turns: AgentTurn[]; queuedMessages: QueuedMessage[];
   events: AgentEvent[]; conversationEvents: AgentEvent[]; permissionGrants?: PermissionGrant[];
-  candidateTurns?: Record<string, string>; sync: AgentSync; nativeSnapshot?: unknown; usage?: unknown;
+  candidateTurns?: Record<string, string>; sync: AgentSync; nativeSnapshot?: unknown; usage?: AgentUsageSnapshot | null;
   pinned: boolean; archived: boolean; lastReadCursor: number; latestMessageCursor: number;
   parentSessionId?: string | null; resumedFrom?: string | null; queuePaused: boolean; activeTurnId: string | null;
   historyStatus: string; historyError?: string | null; runtimeStatus?: string | null; lastCursor?: number;
