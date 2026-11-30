@@ -28,7 +28,7 @@ async function create(page, title: string) {
 async function send(page, text: string) { const input = page.getByRole("textbox", { name: "研究消息" }); await input.fill(text); await input.press("Enter"); await expect(page.getByText("正在发送，可继续输入", { exact: true })).toHaveCount(0); }
 async function done(page) { await expect(page.locator(".conversation-status")).toHaveAttribute("data-session-status", "ready"); }
 
-test("compact layout, focus mode, account-scoped drafts and narrow-window conversation access", async ({ page }) => {
+test("compact layout, account-scoped drafts and narrow-window conversation access", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await create(page, "Draft one"); await create(page, "Draft two");
   await page.locator(".session").filter({ hasText: "Draft one" }).click();
@@ -39,10 +39,12 @@ test("compact layout, focus mode, account-scoped drafts and narrow-window conver
   await page.locator(".session").filter({ hasText: "Draft two" }).click(); await expect(input).toHaveValue(""); await input.fill("Second draft");
   await page.locator(".session").filter({ hasText: "Draft one" }).click(); await expect(input).toHaveValue("Persistent first draft");
   const width = await page.locator(".conversation-scroll").evaluate(node => node.clientWidth);
-  await page.getByRole("button", { name: "专注会话", exact: true }).click();
+  await page.getByRole("button", { name: "折叠会话列表", exact: true }).click();
+  await expect(page.locator("#workspace-sidebar")).toBeVisible();
   expect(await page.locator(".conversation-scroll").evaluate(node => node.clientWidth)).toBeGreaterThan(width + 200);
   await expect(page.getByRole("button", { name: "新建会话", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "退出专注模式", exact: true }).click();
+  await page.getByRole("button", { name: "展开会话列表", exact: true }).click();
+  await expect(page.locator(".session-rail")).toBeVisible();
   await page.setViewportSize({ width: 900, height: 720 });
   await page.getByRole("button", { name: "展开会话列表", exact: true }).click();
   await expect(page.locator(".session-rail.is-floating")).toBeVisible();

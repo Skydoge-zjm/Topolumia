@@ -170,18 +170,19 @@ export function AgentResearchDrawer({
     "starting",
     "closing",
   ].includes(session?.status ?? "");
+  const label = en ? "Research panel" : "研究面板";
   return (
     <AgentMotionDrawer
       open={open}
       onClose={onClose}
-      label={en ? "Research context" : "研究上下文"}
+      label={label}
     >
       <div className="research-drawer-head">
-        <strong>{en ? "Research workspace" : "研究工作区"}</strong>
+        <strong>{label}</strong>
         <button
           className="icon-button"
           onClick={onClose}
-          aria-label={en ? "Close research context" : "关闭研究上下文"}
+          aria-label={en ? "Close research panel" : "关闭研究面板"}
         >
           <X size={16} />
         </button>
@@ -189,7 +190,7 @@ export function AgentResearchDrawer({
       <div
         className="research-drawer-tabs"
         role="tablist"
-        aria-label={en ? "Research sections" : "研究工作区分区"}
+        aria-label={en ? "Research sections" : "研究面板分区"}
       >
         {(["context", "changes", "runtime"] as Tab[]).map((value, i) => (
           <button

@@ -158,7 +158,7 @@ export function WorkspaceFrame({
   const { pathname } = useLocation();
   const isAgentPage = pathname === "/agents";
   const settings = pathname === settingsPaths.appearance || pathname.startsWith(settingsPaths.appearance + "/");
-  const sidebarHidden = useUiStore((state) => state.sidebarCollapsed || (isAgentPage && state.agentFocus));
+  const sidebarHidden = useUiStore((state) => state.sidebarCollapsed);
   return (
     <div className="app" data-settings={settings ? "" : undefined}>
       {header}
@@ -171,11 +171,9 @@ export function WorkspaceFrame({
 }
 
 export function SidebarToggle({ className }: { className: string }) {
-  const { locale, sidebarCollapsed, toggleSidebar, agentFocus, toggleAgentFocus } = useUiStore();
-  const focused = useLocation().pathname === "/agents" && agentFocus;
-  const hidden = focused || sidebarCollapsed;
+  const { locale, sidebarCollapsed, toggleSidebar } = useUiStore();
   const en = locale === "en";
-  const label = hidden
+  const label = sidebarCollapsed
     ? (en ? "Show sidebar" : "展开侧栏")
     : (en ? "Hide sidebar" : "收起侧栏");
 
@@ -185,12 +183,9 @@ export function SidebarToggle({ className }: { className: string }) {
       type="button"
       aria-label={label}
       aria-controls="workspace-sidebar"
-      aria-expanded={!hidden}
+      aria-expanded={!sidebarCollapsed}
       title={label}
-      onClick={() => {
-        if (focused) toggleAgentFocus();
-        if (!focused || sidebarCollapsed) toggleSidebar();
-      }}
+      onClick={toggleSidebar}
     >
       <PanelLeft size={16} aria-hidden />
     </button>

@@ -317,7 +317,7 @@ function WorkbenchPage({ en }: { en: boolean }) {
 
 function RouteLoading({ en }: { en: boolean }) {
   const { pathname } = useLocation();
-  const compactRail = useUiStore((state) => state.agentFocus || state.sessionRailCollapsed);
+  const compactRail = useUiStore((state) => state.sessionRailCollapsed);
   const topologyDetail = /\/topology\/(nodes|groups)\//.test(pathname);
   const detail = topologyDetail || /\/records\/.+/.test(pathname);
   const showHeading = detail || projectManagementPaths.includes(pathname)

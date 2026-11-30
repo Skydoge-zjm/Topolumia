@@ -194,7 +194,6 @@ a.nav-item {
 .agent-page .button:hover, .agent-page .button.is-active { border-color: var(--color-line); background: var(--color-mint-pale); color: var(--color-ink); }
 .agent-page .button.primary { border-color: var(--color-line); background: var(--color-primary-action); color: var(--color-on-primary); }
 .agent-page .button.primary:hover { background: var(--color-primary-hover); }
-.agent-page .conversation-context-button { gap: 6px; }
 .agent-page .conversation-scroll { min-height: 0; padding: 28px clamp(22px, 7vw, 100px) 36px; background: var(--color-canvas); scrollbar-color: var(--color-scroll-thumb) transparent; }
 .agent-page .conversation-body > .conversation-scroll { padding-left: max(46px, min(7vw, 100px)); }
 .agent-page .conversation-scroll > .loading { min-height: 300px; color: var(--color-ink-soft); font-size: 14px; }

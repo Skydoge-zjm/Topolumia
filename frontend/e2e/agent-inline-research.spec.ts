@@ -52,8 +52,9 @@ test("research proposals appear after their turn and can be previewed, accepted,
       data: { ...credentials, displayName: "Researcher" },
     });
     await page.request.post(`${app.url}/api/auth/login`, { data: credentials });
-    await page.addInitScript(() =>
-      localStorage.setItem("research-workbench-project", "inline-review"),
+    await page.addInitScript((id) =>
+      localStorage.setItem("research-workbench-project", id),
+      app.config.project.id,
     );
     const created = await page.request.post(`${app.url}/api/agent-sessions`, {
       data: { profileId: "review-codex", title: "论文阅读与审阅" },
@@ -83,6 +84,18 @@ test("research proposals appear after their turn and can be previewed, accepted,
     });
     await expect(section).toHaveCount(1);
     await expect(section.locator(".research-candidate")).toHaveCount(2);
+
+    const researchPanel = page.getByRole("button", { name: "研究面板", exact: true });
+    await expect(researchPanel).toHaveAttribute("aria-description", "2 项待审阅");
+    await researchPanel.click();
+    const drawer = page.getByRole("complementary", { name: "研究面板" });
+    await expect(drawer.getByRole("tab", { name: "研究变更", selected: true })).toBeVisible();
+    await drawer.getByRole("tab", { name: "科研上下文" }).click();
+    await expect(drawer.getByRole("tab", { name: "科研上下文", selected: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(researchPanel).toHaveAttribute("aria-expanded", "false");
+    await expect(researchPanel).toBeFocused();
+
     const gateway = app.runtimes.get(app.config.project.id).agentSessionGateway;
     const store = gateway.historyStore,
       originalSave = store.upsert.bind(store);

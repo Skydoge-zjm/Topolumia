@@ -54,7 +54,6 @@ beforeEach(() => {
   useUiStore.setState({
     locale: "zh",
     sessionRailCollapsed: false,
-    agentFocus: false,
   });
   FakeEventSource.instances = [];
   rows = ["one", "two"].map((id) => ({
