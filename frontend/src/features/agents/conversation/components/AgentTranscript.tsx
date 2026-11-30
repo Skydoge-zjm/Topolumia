@@ -17,6 +17,7 @@ import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import type { ConversationItem } from "@/features/agents/conversation/model/agentConversation";
 import type { AgentEvent, AgentSession } from "@/shared/types/api";
 import type { AgentApprovalSelection } from "@domain/agents/agent-approval";
+import type { AgentQuestionAnswers } from "@domain/agents/agent-question";
 import { ConversationItems } from "./ConversationItems";
 import { WorkingIndicator } from "./WorkingIndicator";
 import { ConversationNavigator } from "./ConversationNavigator";
@@ -66,6 +67,8 @@ export function AgentTranscript({
 }) {
   const loadingHistory = (loading ?? (!ready && Boolean(sessionId))) && !ready;
   const events = session?.conversationEvents ?? session?.events ?? noEvents;
+  const pendingQuestions = session?.pendingQuestions ?? [];
+  const processing = working && !pendingQuestions.some(question => question.blocking);
   const permissions = useResearchPermissions();
   const projector = useRef(createConversationProjector());
   const items = useMemo(
@@ -168,7 +171,7 @@ export function AgentTranscript({
     events,
     cursor: session?.lastCursor ?? 0,
     ready,
-    working,
+    working: processing,
     scrollRef,
     onInspect: viewport.pause,
   });
@@ -189,6 +192,18 @@ export function AgentTranscript({
     },
     [client, session?.id],
   );
+  const answerQuestion = useCallback(async (id: string, answers: AgentQuestionAnswers | null) => {
+    if (!session?.id) return;
+    const project = projectId();
+    try {
+      await api(
+        "/api/agent-sessions/" + encodeURIComponent(session.id) + "/questions/" + encodeURIComponent(id),
+        { method: "POST", body: JSON.stringify({ answers }) },
+      );
+    } finally {
+      await client.invalidateQueries({ queryKey: ["agent-session", project, session.id] });
+    }
+  }, [client, session?.id]);
   const messages = useMemo(() => {
     const flat = (rows: ConversationItem[]): ConversationItem[] =>
       rows.flatMap((item) =>
@@ -285,16 +300,20 @@ export function AgentTranscript({
   return (
     <div
       className="conversation-body"
-      data-motion-enabled={working}
+      data-motion-enabled={processing}
       data-long-conversation={messages.length > 300 || undefined}
     >
-      {pending.length > 0 && (
+      {(pending.length > 0 || pendingQuestions.length > 0) && (
         <div className="transcript-controls">
-          <button className="pending-approval-link" onClick={revealApproval}>
+          {pendingQuestions.length > 0 && <button type="button" className="pending-approval-link"
+            onClick={() => revealAndJump("question:" + pendingQuestions[0].requestId)}>
+            {en ? "Agent questions · View" : "Agent 有问题 · 查看"}
+          </button>}
+          {pending.length > 0 && <button className="pending-approval-link" onClick={revealApproval}>
             {en
               ? `${pending.length} approvals waiting · View`
               : `等待 ${pending.length} 项操作授权 · 查看`}
-          </button>
+          </button>}
         </div>
       )}
       {searchOpen && (
@@ -383,6 +402,7 @@ export function AgentTranscript({
                       groupActivities={false}
                       deferMessages={items.length > 100}
                       onApproval={approval}
+                      onQuestion={permissions.startAgent ? answerQuestion : undefined}
                       canApproveHighRisk={permissions.approveHighRisk}
                       onSource={onSource}
                       regenerate={regenerate}

@@ -26,6 +26,12 @@ conversationEvents 与 Trace 按回合、执行方、内容身份建立更新索
 
 OpenCode 2 的实时 /api/event 是非重放事件流。断线后先使用会话持久日志的 after 游标补回事件，再以完整分页消息修复最终正文、工具和用量。消息分页使用服务端游标，后续页不重复提交排序条件。Prompt 元数据保留 Topolumia 回合身份；停止先取消尚未投递的原生 inbox 项，再中断当前执行，失败时关闭所拥有的运行进程。
 
+## 交互问答
+
+问答使用 question.requested 和 question.resolved，借用现有会话 SSE 与历史保存。用户通过项目会话权限提交回答或略过。网关校验题目和选项，按请求标识防止重复提交，保留处理结果。标为保密的回答只传给原生进程，问答卡历史不保存回答值。
+
+Codex 将 App Server 的 item/tool/requestUserInput 映射为表单。带 questions 的异步消息在原回合可运行时通过 turn/steer 回答，原回合已经结束时在同一会话开启后续回合。Claude Code 从 can_use_tool 的 AskUserQuestion 请求读取题目，通过 updatedInput.answers 返回。OpenCode 2 识别 form.created 中的文本和选择字段，通过 session.form.reply 或 cancel 回传，断线重连时从原生表单列表补回未完成题目。 [问答合同](../../../../src/domain/agents/agent-question.ts) · [会话网关](../../../../src/services/agents/agent-session-gateway.ts)
+
 ## 会话图像
 
 [AgentAttachmentStore](../../../../src/services/agents/agent-attachment-service.ts) 将上传图片保存到会话专属目录，验证真实类型、可解码性、单图大小、数量与解码像素，并生成实际 WebP 缩略图。界面缩小原图不算生成缩略图。

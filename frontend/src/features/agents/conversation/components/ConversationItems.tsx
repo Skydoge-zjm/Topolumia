@@ -24,6 +24,8 @@ import {
 import { AgentApprovalCard } from "../../approvals/AgentApprovalCard";
 import { DeferredContent } from "@/shared/ui/DeferredContent";
 import type { AgentApprovalSelection } from "@domain/agents/agent-approval";
+import type { AgentQuestionAnswers } from "@domain/agents/agent-question";
+import { AgentQuestionCard } from "./AgentQuestionCard";
 
 type Props = {
   items: ConversationItem[];
@@ -31,6 +33,7 @@ type Props = {
   agentLabel?: string;
   approvalPending?: boolean;
   canApproveHighRisk?: boolean;
+  onQuestion?: (id: string, answers: AgentQuestionAnswers | null) => Promise<void>;
   onApproval: (
     requestId: string,
     selection: AgentApprovalSelection,
@@ -89,10 +92,10 @@ function repeatedToolLabel(item: ConversationItem, count: number, en: boolean): 
   }
   return en ? `Call ${label} ${count} times` : `调用 ${label} ${count} 次`;
 }
-function containsApproval(item: ConversationItem): boolean {
+function containsInteraction(item: ConversationItem): boolean {
   return (
-    (item.kind === "approval" && item.status === "pending") ||
-    Boolean(item.children?.some(containsApproval))
+    ((item.kind === "approval" || item.kind === "question") && item.status === "pending") ||
+    Boolean(item.children?.some(containsInteraction))
   );
 }
 
@@ -264,6 +267,8 @@ const ConversationRow = memo(function ConversationRow({
   const { en, approvalPending, onApproval } = props;
   const partial =
     item.completion && !["completed", "streaming"].includes(item.completion);
+  if (item.kind === "question" && item.question)
+    return <AgentQuestionCard request={item.question} status={item.status} answers={item.answers} en={en} onReply={props.onQuestion} />;
   if (item.kind === "approval" && item.approval)
     return (
       <AgentApprovalCard
@@ -354,7 +359,7 @@ const ConversationRow = memo(function ConversationRow({
         className="subagent-group"
         state={item.status}
         bodyClass="subagent-body"
-        forceOpen={containsApproval(item)}
+        forceOpen={containsInteraction(item)}
         summary={
           <>
             <AgentEventIcon item={item} />

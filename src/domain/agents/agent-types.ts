@@ -2,6 +2,7 @@ import type { ConversationEvent } from "./agent-conversation.js";
 import type { AgentApproval, AgentApprovalSelection } from "./agent-approval.js";
 import type { StoredAgentImageAttachment as AgentAttachment, AgentImageAttachment } from "./agent-attachments.js";
 import type { AgentCommand, AgentCommandInput, AgentCommandResult } from "./agent-commands.js";
+import type { AgentQuestionAnswers, AgentQuestionRequest, AgentQuestionStatus } from "./agent-question.js";
 
 export type AgentProvider = "codex" | "claude" | "opencode" | "fixture" | (string & {});
 export interface AgentModel { id: string; label: string; reasoningEfforts?: string[] }
@@ -69,6 +70,7 @@ export interface AgentAdapterContract {
   executeCommand?(input: AgentCommandInput): Promise<AgentCommandResult>;
   cancel(): void;
   resolvePermission(requestId: string, optionId: string | null, cancelled?: boolean, selection?: { permissionKeys?: string[] }): Promise<unknown>;
+  resolveQuestion?(request: AgentQuestionRequest, answers: AgentQuestionAnswers | null): Promise<{ followup?: string } | void>;
   readSnapshot?(input?: { nativeSessionId?: string | null }): Promise<unknown>;
   close(): Promise<void>;
 }
@@ -87,6 +89,7 @@ export interface AgentPayload extends Record<string, unknown> {
   item?: { id?: string; server?: string; tool?: string; result?: unknown; output?: unknown; [key: string]: unknown };
   rawOutput?: unknown; result?: unknown; expected?: boolean;
   decision?: AgentApproval["decision"]; selectedScope?: AgentApproval["selectedScope"]; permissionKeys?: AgentApproval["permissionKeys"];
+  question?: AgentQuestionRequest; answers?: AgentQuestionAnswers;
 }
 export type AgentEvent = Omit<ConversationEvent, "payload"> & { payload: AgentPayload };
 export interface AssistantMessage extends AgentPayload { messageId: string; text: string; completed: boolean }
@@ -115,9 +118,11 @@ export interface StoredAgentSession {
   parentSessionId?: string | null; resumedFrom?: string | null; queuePaused: boolean; activeTurnId: string | null;
   historyStatus: string; historyError?: string | null; runtimeStatus?: string | null; lastCursor?: number;
   traceFormat: string; traceDroppedEvents: number; pendingApprovals: RuntimeApproval[];
+  pendingQuestions?: AgentQuestionRequest[];
 }
-export interface AgentRuntimeSession extends Omit<StoredAgentSession, "pendingApprovals"> {
+export interface AgentRuntimeSession extends Omit<StoredAgentSession, "pendingApprovals" | "pendingQuestions"> {
   permissionGrants: PermissionGrant[]; pendingApprovals: Map<string, RuntimeApproval>; subscribers: Set<(event: AgentEvent) => void>;
+  pendingQuestions: Map<string, RuntimeQuestion>;
   adapter: AgentProcess | null; cursor: number; streamEvents: AgentEvent[];
   closing?: boolean; closePromise?: Promise<PublicAgentSessionSnapshot> | null; imageCaptures?: Set<Promise<void>>;
   drainScheduled?: boolean; reasoningSegment?: { turnId: string | null | undefined; id: string } | null;
@@ -142,4 +147,8 @@ export interface CreateAgentSessionInput {
 export interface RuntimeApproval extends AgentApproval {
   resolving?: boolean; nativeResolved?: boolean; resolution?: Partial<AgentApproval>;
   selection?: AgentApprovalSelection;
+}
+export interface RuntimeQuestion extends AgentQuestionRequest {
+  resolving?: boolean;
+  resolution?: AgentQuestionStatus;
 }

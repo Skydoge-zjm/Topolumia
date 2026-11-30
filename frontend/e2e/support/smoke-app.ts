@@ -12,6 +12,7 @@ export async function startSmokeApp() {
   const root = await mkdtemp(path.join(os.tmpdir(), "topolumia-browser-smoke-"));
   const app = await startMvpServer({
     port: 0,
+    stateDirectory: path.join(root, "state"),
     testMode: false,
     collaborationFile: path.join(root, "db.sqlite"),
     userSettingsFile: path.join(root, "settings.json"),

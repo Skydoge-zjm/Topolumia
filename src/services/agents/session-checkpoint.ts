@@ -57,6 +57,9 @@ export function sessionCheckpoint(session: StoredAgentSession | AgentRuntimeSess
     pendingApprovals: Array.isArray(session.pendingApprovals)
       ? clone(session.pendingApprovals)
       : [...(session.pendingApprovals?.values?.() ?? [])].map(clone),
+    pendingQuestions: Array.isArray(session.pendingQuestions)
+      ? clone(session.pendingQuestions)
+      : [...(session.pendingQuestions?.values() ?? [])].map(({ resolving: _resolving, resolution: _resolution, ...question }) => clone(question)),
     lastCursor: Math.max(session.lastCursor ?? 0, "cursor" in session ? session.cursor : 0),
     events:
       session.traceFormat === "final.v1"

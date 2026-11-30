@@ -25,6 +25,23 @@ const event = (
   occurredAt: "",
 });
 
+it("submits selected question option values and a custom multiple-choice answer", async () => {
+  const onQuestion = vi.fn().mockResolvedValue(undefined);
+  render(<ConversationItems en={false} onApproval={vi.fn()} onQuestion={onQuestion} items={normalizeConversation([
+    event(1, "question.requested", { question: { requestId: "metrics", blocking: true, questions: [{
+      id: "metric", text: "要检查哪些指标？", multiple: true, allowCustom: true,
+      options: [{ value: "pixel-error", label: "PSNR" }, { value: "similarity", label: "SSIM" }],
+    }] } }),
+  ])} />);
+  const submit = screen.getByRole("button", { name: "提交回答" });
+  expect(submit).toBeDisabled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "PSNR" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "SSIM" }));
+  fireEvent.change(screen.getByRole("textbox", { name: "自定义回答" }), { target: { value: "LPIPS" } });
+  fireEvent.click(submit);
+  await waitFor(() => expect(onQuestion).toHaveBeenCalledWith("metrics", { metric: ["pixel-error", "similarity", "LPIPS"] }));
+});
+
 it("omits redundant agent names below reasoning and animates only unfinished activity", () => {
   const props = {
     en: false,

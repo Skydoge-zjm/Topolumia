@@ -8,6 +8,7 @@ import {
 } from "@domain/agents/agent-conversation";
 import type { AgentUsageSnapshot } from "@domain/agents/agent-usage";
 import type { AgentApproval } from "@domain/agents/agent-approval";
+import type { AgentQuestionRequest } from "@domain/agents/agent-question";
 import { appendTraceEvent } from "@domain/agents/agent-trace";
 
 const transitions = new Set([
@@ -25,6 +26,8 @@ const transitions = new Set([
   "turn.failed",
   "approval.requested",
   "approval.resolved",
+  "question.requested",
+  "question.resolved",
 ]);
 
 export function agentIsStopping(session?: AgentSession): boolean {
@@ -57,6 +60,7 @@ export function applyAgentEvent(
   ].includes(event.type);
   let status = current.status;
   let approvals = current.pendingApprovals ?? [];
+  let questions = current.pendingQuestions;
   if (event.type === "session.status" && typeof payload.status === "string")
     status = payload.status;
   if (event.type === "turn.started" || event.type === "command.started") status = "running";
@@ -78,6 +82,12 @@ export function applyAgentEvent(
     if (current.status === "awaiting_permission")
       status = approvals.length ? "awaiting_permission" : "running";
   }
+  if (event.type === "question.requested") {
+    const question = payload.question as AgentQuestionRequest;
+    if (question?.requestId && !questions?.some(item => item.requestId === question.requestId))
+      questions = [...(questions ?? []), { ...question, turnId: event.turnId }];
+  }
+  if (event.type === "question.resolved") questions = questions?.filter(item => item.requestId !== payload.requestId);
   if (["turn.completed", "turn.cancelled", "turn.failed"].includes(event.type))
     status = "ready";
   if (event.type === "driver.process.closed" && !payload.expected)
@@ -95,6 +105,7 @@ export function applyAgentEvent(
         }
       : {}),
     pendingApprovals: terminal ? [] : approvals,
+    ...(questions ? { pendingQuestions: questions } : {}),
     ...(event.type === "session.metadata.updated"
       ? {
           title: String(payload.title ?? current.title),
@@ -193,6 +204,7 @@ export function mergeAgentSnapshot(
       "activeTurnId",
       "cancellingTurnId",
       "pendingApprovals",
+      "pendingQuestions",
       "permissionGrants",
       "queuedMessages",
       "queuePaused",

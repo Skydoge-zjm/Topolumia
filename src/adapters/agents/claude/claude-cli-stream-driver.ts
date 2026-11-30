@@ -8,6 +8,7 @@ import { ClaudeTrace } from "./claude-trace.js";
 import { AgentDriver, errorFromMessage, normalizeStopReason } from "../shared/agent-driver.js";
 import { JsonlProcess } from "../shared/jsonl-process.js";
 import { ClaudePermissionHost } from "./claude-permission-host.js";
+import type { AgentQuestionAnswers } from "../../../domain/agents/agent-question.js";
 import { claudeSettingsFile } from "../shared/native-config.js";
 import { promptImages } from "../shared/prompt-images.js";
 import { commandArguments, compactAgentCommand, commandText, normalizeAgentCommandName, type AgentCommand, type AgentCommandInput, type AgentCommandResult } from "../../../domain/agents/agent-commands.js";
@@ -191,6 +192,11 @@ export class ClaudeCliStreamDriver extends AgentDriver {
   async resolvePermission(requestId: string, optionId: string | null, cancelled = false) {
     if (!this.permissionHost && !cancelled) throw new AppError("AGENT_APPROVAL_NOT_FOUND", "Claude 审批请求已失效。", { status: 404 });
     this.permissionHost?.resolve(requestId, optionId, cancelled);
+  }
+
+  resolveQuestion(requestId: string, answers: AgentQuestionAnswers | null) {
+    if (!this.permissionHost) throw new AppError("AGENT_QUESTION_NOT_FOUND", "Claude Code 问题已失效。", { status: 404 });
+    this.permissionHost.resolveQuestion(requestId, answers);
   }
 
   close(): Promise<void> {

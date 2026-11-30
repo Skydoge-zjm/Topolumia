@@ -43,6 +43,18 @@ async function run(input: string) {
     send({ type: "assistant", message: { id: "settings", content: [{ type: "text", text: JSON.stringify({ settings: settingsArg ? JSON.parse(settingsArg.startsWith("{") ? settingsArg : readFileSync(settingsArg, "utf8")) : null, settingsFile: settingsArg?.startsWith("{") ? null : settingsArg, settingsCount: args.filter(arg => arg === "--settings").length, permissionMode: args[indexOf("--permission-mode") + 1], toolSearch: process.env.ENABLE_TOOL_SEARCH ?? null }) }] } });
     send({ type: "result", subtype: "success", stop_reason: "end_turn" }); return;
   }
+  if (input.includes("fixture-question")) {
+    pending.add("native-question");
+    send({ type: "control_request", request_id: "native-question", request: {
+      subtype: "can_use_tool", tool_name: "AskUserQuestion", tool_use_id: "question-tool",
+      requires_user_interaction: true,
+      input: { questions: [{
+        header: "验证", question: "要比较哪些指标？", multiSelect: true,
+        options: [{ label: "PSNR", description: "像素误差" }, { label: "SSIM", description: "结构相似度" }],
+      }] },
+    } });
+    return;
+  }
   if (input.includes("approval-check") || input.includes("approval-parallel") || input.includes("approval-withdraw") || input.includes("approval-edits")) {
     for (let index = 0; index < (input.includes("approval-parallel") ? 2 : 1); index++) {
       const id = `native-permission-${index}`; pending.add(id);

@@ -99,6 +99,23 @@ test("Claude handles parallel permission IDs, native withdrawal and stop without
   await f.wait(4); f.driver.cancel(); assert.equal((await stopped).stopReason, "cancelled");
 });
 
+test("Claude sends AskUserQuestion answers as updated input in the original turn", async t => {
+  const { driver, events } = await permissionFixture(t);
+  const result = driver.prompt({ turnId: "claude-question", content: [{ type: "text", text: "fixture-question" }] });
+  let question;
+  for (let count = 0; count < 200 && !question; count++) {
+    question = events.find(event => event.type === "question.requested")?.payload.question;
+    if (!question) await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(question);
+  assert.equal(question.questions[0].multiple, true);
+  assert.ok(events.every(event => event.type !== "approval.requested"));
+  driver.resolveQuestion(question.requestId, { "0": ["PSNR", "SSIM"] });
+  assert.equal((await result).stopReason, "end_turn");
+  const reply = JSON.parse(events.findLast(event => event.type === "assistant.message.completed").payload.text)[0];
+  assert.deepEqual(reply.updatedInput.answers, { "要比较哪些指标？": "PSNR, SSIM" });
+});
+
 test("Claude's explicitly approved edit mode survives per-turn processes without writing settings", async t => {
   const f = await permissionFixture(t);
   const result = f.driver.prompt({ turnId: "mode", content: [{ type: "text", text: "approval-edits" }] });

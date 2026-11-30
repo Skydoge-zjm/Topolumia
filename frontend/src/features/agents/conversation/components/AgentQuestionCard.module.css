@@ -1,0 +1,67 @@
+.card {
+  margin-block: 4px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  background: var(--wb-surface);
+  color: var(--wb-text);
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.heading svg { flex: none; color: var(--wb-text-2); }
+.heading h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.heading .status { margin-inline-start: auto; flex: none; }
+.status, .option small, .custom span, .history small { color: var(--wb-text-muted); font-size: 12px; }
+
+.form, .field, .history, .custom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form, .history { gap: 12px; }
+.field { margin: 0; padding: 0; border: 0; min-width: 0; }
+.field + .field { margin-top: 4px; }
+.field legend { margin: 0 0 7px; padding: 0; font-size: 14px; }
+
+.option {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.option:hover, .option:has(input:checked) { background: var(--wb-nav-hover); }
+.option input { flex: none; margin: 4px 0 0; accent-color: var(--wb-brand); }
+.option small { display: block; }
+.custom { gap: 4px; }
+.custom input {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--wb-border-strong);
+  border-radius: 8px;
+  background: var(--wb-canvas);
+  color: var(--wb-text);
+  font-size: 14px;
+}
+.custom input:focus {
+  border-color: var(--wb-brand-action);
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.custom input:disabled { opacity: 0.65; }
+.history p { margin: 0 0 3px; font-size: 14px; }
+.error { margin: 0; font-size: 13px; color: var(--status-failed); }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 2px; }

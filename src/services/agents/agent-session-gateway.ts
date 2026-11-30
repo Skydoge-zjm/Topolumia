@@ -1,4 +1,5 @@
-import type { AgentRuntimeSession, StoredAgentSession, AgentTurn, AgentEvent, DriverEvent, AgentPayload, CreateAgentSessionInput, TurnMessage, RuntimeApproval, SessionContext, AssistantMessage, AgentPromptPart, AgentTurnResult, PublicAgentSession, PublicAgentSessionSnapshot, AgentSessionSummary } from "../../domain/agents/agent-types.js";
+import type { AgentRuntimeSession, StoredAgentSession, AgentTurn, AgentEvent, DriverEvent, AgentPayload, CreateAgentSessionInput, TurnMessage, RuntimeApproval, RuntimeQuestion, SessionContext, AssistantMessage, AgentPromptPart, AgentTurnResult, PublicAgentSession, PublicAgentSessionSnapshot, AgentSessionSummary } from "../../domain/agents/agent-types.js";
+import { questionAnswersValid, visibleQuestionAnswers, type AgentQuestionAnswers, type AgentQuestionStatus } from "../../domain/agents/agent-question.js";
 import type { StoredAgentImageAttachment } from "../../domain/agents/agent-attachments.js";
 import type { AgentProfileRegistry } from "./agent-profile-registry.js";
 import type { AgentApprovalSelection } from "../../domain/agents/agent-approval.js";
@@ -17,6 +18,7 @@ import { LocalAgentRunner, type AgentRunner } from "./agent-runner.js";
 import { appendConversationEvent, reasoningStreamKey, contentBlockId, actorKey, isConversationContentRemoved } from "../../domain/agents/agent-conversation.js";
 import { restoreConversationEvents } from "./agent-conversation-history.js";
 import { codexReasoningParts } from "../../adapters/agents/codex/codex-reasoning.js";
+import { summarizeCodexQuestionReply } from "../../adapters/agents/codex/codex-questions.js";
 import { appendTraceEvent, compactTraceEvents, traceFromConversation } from "../../domain/agents/agent-trace.js";
 import { approvalDecision, approvalPermission } from "../../domain/agents/agent-approval.js";
 import { approvalRisk } from "./approval-policy.js";
@@ -195,6 +197,7 @@ export class AgentSessionGateway {
       cursor: 0,
       activeTurnId: null,
       pendingApprovals: new Map(),
+      pendingQuestions: new Map(),
       subscribers: new Set(),
       adapter: null,
       historyStatus: "live",
@@ -405,6 +408,7 @@ export class AgentSessionGateway {
       lastCursor: Math.max(record.lastCursor ?? 0, ...events.map((event) => Number(event.cursor) || 0)),
       activeTurnId: null,
       pendingApprovals: new Map(),
+      pendingQuestions: new Map(),
       permissionGrants: [],
       latestMessageCursor: record.latestMessageCursor ?? Math.max(0, ...conversationEvents.filter(event => event.type === "user.message" || event.type.startsWith("assistant.message.")).map(event => event.updatedCursor ?? event.cursor)),
       subscribers: new Set(),
@@ -415,6 +419,9 @@ export class AgentSessionGateway {
     for (const approval of record.pendingApprovals ?? []) this.#publish(session, "approval.resolved", {
       requestId: approval.requestId, decision: "expired", status: "expired", sessionStatus: session.status,
     }, approval.turnId);
+    for (const question of record.pendingQuestions ?? []) this.#publish(session, "question.resolved", {
+      requestId: question.requestId, status: "expired",
+    }, question.turnId);
     for (const turn of session.turns ?? []) {
       if (["running", "awaiting_permission", "cancelling"].includes(turn.status)) {
         turn.status = "failed";
@@ -561,7 +568,7 @@ export class AgentSessionGateway {
     });
   }
 
-  #beginTurn(session: AgentRuntimeSession, { text, attachments = [], model, reasoningEffort, clientMessageId, submissionHash, kind, command }: TurnMessage) {
+  #beginTurn(session: AgentRuntimeSession, { text, attachments = [], model, reasoningEffort, clientMessageId, submissionHash, kind, command }: TurnMessage, nativeText = text) {
     const sessionId = session.id;
     const turn: AgentTurn = {
       schemaVersion: "agent-turn.v1",
@@ -592,7 +599,7 @@ export class AgentSessionGateway {
     this.#publish(session, "user.message", { text, ...(attachments.length ? { attachments: attachments.map(publicAgentAttachment) } : {}) }, turn.id);
     if (kind === "command") this.#publish(session, "command.started", this.#commandPayload(session, turn), turn.id);
 
-    const promptContent: AgentPromptPart[] = [{ type: "text", text }, ...imagePromptParts(attachments)];
+    const promptContent: AgentPromptPart[] = [{ type: "text", text: nativeText }, ...imagePromptParts(attachments)];
     if (!command && !session.turns.some(item => item !== turn && item.kind !== "command") && session.context?.topologyStateVersion) {
       if (session.capabilities?.promptCapabilities?.embeddedContext) promptContent.unshift(contextPrompt(session.context));
       else promptContent[0].text = `[Research selection]\n${JSON.stringify(workingContext(session.context))}\n\n[User message]\n${text}`;
@@ -610,6 +617,73 @@ export class AgentSessionGateway {
       .then(async (result) => { await Promise.allSettled([...(session.imageCaptures ?? [])]); if (current() && result) this.#completeTurn(session, turn, result); })
       .catch((error) => { if (current()) this.#failTurn(session, turn, agentError(error)); });
     return clone(turn);
+  }
+
+  async resolveQuestion(sessionId: string, requestId: string, input: { answers?: unknown }) {
+    if (this.shuttingDown) throw new AppError("AGENT_GATEWAY_CLOSED", "Agent 服务正在关闭。", { status: 503 });
+    const session = this.#require(sessionId);
+    const question = session.pendingQuestions.get(requestId);
+    if (!question) {
+      const prior = session.conversationEvents.findLast(event => event.type === "question.resolved" && event.payload.requestId === requestId);
+      if (prior?.payload.status === "answered" || prior?.payload.status === "skipped") return prior.payload;
+      throw new AppError("AGENT_QUESTION_NOT_FOUND", "这组问题已失效。", { status: 404 });
+    }
+    const adapter = session.adapter;
+    if (session.closing || session.archived || !adapter?.resolveQuestion || !["ready", "running", "awaiting_permission"].includes(session.status))
+      throw new AppError("AGENT_SESSION_NOT_READY", "当前 Agent 会话不能接收回答。", { status: 409 });
+    if (question.resolving) throw new AppError("AGENT_QUESTION_RESOLVING", "回答正在发送。", { status: 409 });
+    const answers = input.answers;
+    if (answers !== null && !questionAnswersValid(question.questions, answers))
+      throw new AppError("AGENT_QUESTION_ANSWERS_INVALID", "请完整回答问题并检查所选选项。", { status: 422 });
+
+    question.resolving = true;
+    try {
+      const reply = await adapter.resolveQuestion(question, answers);
+      if (question.resolution === "expired") throw new AppError("AGENT_QUESTION_NOT_FOUND", "这组问题已失效。", { status: 409 });
+      if (reply?.followup) {
+        if (session.status !== "ready" || this.shuttingDown || session.closing || session.adapter !== adapter)
+          throw new AppError("AGENT_SESSION_NOT_READY", "请等当前回合就绪后再提交回答。", { status: 409 });
+        const visible = visibleQuestionAnswers(question.questions, answers ?? {});
+        const text = question.questions
+          .map(item => [item.text, visible[item.id]?.join("、")].filter(Boolean).join("\n"))
+          .join("\n\n");
+        this.#resolveQuestionEvent(session, question, "answered", answers ?? {});
+        this.#beginTurn(session, { text, model: session.model, reasoningEffort: session.reasoningEffort }, reply.followup);
+      } else {
+        this.#resolveQuestionEvent(session, question, answers === null ? "skipped" : "answered", answers ?? {});
+      }
+    } catch (error) {
+      // OpenCode can acknowledge a reply over SSE before returning the RPC.
+      if (question.resolution !== "answered" && question.resolution !== "skipped") {
+        if (question.blocking && session.activeTurnId !== question.turnId) {
+          this.#resolveQuestionEvent(session, question, "expired");
+          this.#schedulePersist(session);
+        }
+        throw error;
+      }
+    } finally {
+      question.resolving = false;
+    }
+    await this.#persistNow(session);
+    return { requestId, status: question.resolution };
+  }
+
+  #resolveQuestionEvent(session: AgentRuntimeSession, question: RuntimeQuestion, status: AgentQuestionStatus, answers: AgentQuestionAnswers = {}) {
+    if (session.pendingQuestions.get(question.requestId) !== question) return;
+    session.pendingQuestions.delete(question.requestId);
+    question.resolution = status;
+    session.updatedAt = new Date().toISOString();
+    this.#publish(session, "question.resolved", {
+      requestId: question.requestId, status,
+      ...(status === "answered" ? { answers: visibleQuestionAnswers(question.questions, answers) } : {}),
+    }, question.turnId);
+  }
+
+  #expireQuestions(session: AgentRuntimeSession, turnId?: string, blockingOnly = false) {
+    for (const question of session.pendingQuestions.values()) {
+      if (turnId && question.turnId !== turnId || blockingOnly && (!question.blocking || question.resolving)) continue;
+      this.#resolveQuestionEvent(session, question, "expired");
+    }
   }
 
   async resolveApproval(sessionId: string, requestId: string, input: Partial<AgentApprovalSelection> = {}, actor: Parameters<typeof requirePermission>[0] | null = null) {
@@ -714,6 +788,7 @@ export class AgentSessionGateway {
     source.status = "starting";
     source.activeTurnId = null;
     source.pendingApprovals.clear();
+    this.#expireQuestions(source);
     source.permissionGrants = [];
     source.reasoningSegment = null;
     source.model = input.model ?? source.model;
@@ -821,7 +896,7 @@ export class AgentSessionGateway {
       if (type === "usermessage") {
         if (localTurn || hasNative) continue;
         const text = (Array.isArray(item.content) ? item.content : []).map((part: unknown) => part && typeof part === "object" && "text" in part ? String(part.text ?? "") : "").join("\n");
-        this.#publish(session, "user.message", { text, nativeItemId }, localTurnId, `native:${nativeItemId}:user`);
+        this.#publish(session, "user.message", { text: summarizeCodexQuestionReply(text), nativeItemId }, localTurnId, `native:${nativeItemId}:user`);
       } else if (type === "agentmessage") {
         if (session.conversationEvents.some(event => event.type === "assistant.message.completed" && event.payload.nativeItemId === nativeItemId && event.payload.text === (item.text ?? ""))) continue;
         this.#onDriverEvent(session.id, { type: "assistant.message.completed", payload: { text: item.text ?? "", messageId: nativeItemId, blockId: nativeItemId, nativeItemId, nativeMessageId: nativeItemId, phase: item.phase, delivery: item.delivery, completion: "completed" }, turnId: localTurnId });
@@ -860,6 +935,7 @@ export class AgentSessionGateway {
     session.status = "running";
     this.#publish(session, "turn.cancelling", { turnId: session.activeTurnId }, session.activeTurnId);
     this.#expireApprovals(session, "cancelled");
+    this.#expireQuestions(session, session.activeTurnId);
     for (const [requestId] of pending) {
       void session.adapter!.resolvePermission(requestId, null, true).catch(() => {});
     }
@@ -892,6 +968,7 @@ export class AgentSessionGateway {
     const active = session.turns.find((turn) => turn.id === session.activeTurnId);
     if (active && !active.completedAt) this.#completeTurn(session, active, { stopReason: "cancelled" });
     this.#expireApprovals(session, "cancelled");
+    this.#expireQuestions(session);
     session.status = "closed";
     session.permissionGrants = [];
     this.onSessionClosed?.(session.runtimeInstanceId ?? session.id);
@@ -947,6 +1024,7 @@ export class AgentSessionGateway {
       turn.status = "failed"; turn.stopReason = "server_shutdown"; turn.completedAt = new Date().toISOString();
       session.activeTurnId = null; session.status = "detached";
       this.#expireApprovals(session, "expired", turn.id);
+      this.#expireQuestions(session);
       const error = { code: "AGENT_SERVER_SHUTDOWN", message: "服务已停止，可恢复会话继续。" };
       if (turn.command) this.#publish(session, "command.failed", { ...this.#commandPayload(session, turn), sessionStatus: "detached", error }, turn.id);
       this.#publish(session, "turn.failed", { sessionStatus: "detached", error }, turn.id);
@@ -1056,6 +1134,22 @@ export class AgentSessionGateway {
         this.#updateTurnText(storedTurn);
       }
     }
+    if (event.type === "question.requested") {
+      const request = payload.question;
+      if (!request?.requestId || !request.questions.length || !turn ||
+          turn.completedAt || turn.status === "cancelling" || session.activeTurnId !== turnId || session.closing) return;
+      if (session.pendingQuestions.has(request.requestId) || session.conversationEvents.some(event =>
+        event.type === "question.resolved" && event.payload.requestId === request.requestId)) return;
+      session.pendingQuestions.set(request.requestId, { ...clone(request), turnId });
+    }
+    if (event.type === "question.resolved") {
+      const question = session.pendingQuestions.get(payload.requestId ?? "");
+      if (!question) return;
+      const status = payload.status === "answered" || payload.status === "skipped" ? payload.status : "expired";
+      this.#resolveQuestionEvent(session, question, status, payload.answers);
+      this.#schedulePersist(session);
+      return;
+    }
     if (event.type === "approval.requested") {
       payload.risk = approvalRisk(payload, this.projectRoot);
       const requestId = payload.requestId;
@@ -1078,6 +1172,7 @@ export class AgentSessionGateway {
     }
     if (event.type === "driver.process.closed" && !payload.expected && session.status !== "closed") {
       session.status = "failed";
+      this.#expireQuestions(session);
     }
     session.updatedAt = new Date().toISOString();
     session.sync = { ...(session.sync ?? {}), source: session.nativeSessionId ? "agent-native" : (session.provider ?? "local"), status: "live", lastEventAt: session.updatedAt };
@@ -1115,6 +1210,7 @@ export class AgentSessionGateway {
     session.status = session.closing ? "closed" : session.adapter?.closed ? "failed" : "ready";
     session.updatedAt = turn.completedAt;
     this.#expireApprovals(session, turn.stopReason === "cancelled" ? "cancelled" : "expired", turn.id);
+    this.#expireQuestions(session, turn.id, turn.status === "completed");
     if (turn.command) this.#publish(session, "command.completed", { ...this.#commandPayload(session, turn), stopReason: turn.stopReason, sessionStatus: session.status,
       ...(result.result !== undefined ? { result: result.result } : {}) }, turn.id);
     this.#publish(session, turn.status === "cancelled" ? "turn.cancelled" : "turn.completed", {
@@ -1135,6 +1231,7 @@ export class AgentSessionGateway {
     session.activeTurnId = null;
     session.status = session.closing ? "closed" : session.adapter?.closed ? "failed" : "ready";
     this.#expireApprovals(session, "expired", turn.id);
+    this.#expireQuestions(session, turn.id);
     session.queuePaused = true;
     this.#queueChanged(session);
     session.updatedAt = turn.completedAt;
@@ -1246,6 +1343,7 @@ export class AgentSessionGateway {
       queuedMessages: clone(session.queuedMessages ?? []),
       queuePaused: session.queuePaused ?? false,
       pendingApprovals: [...session.pendingApprovals.values()].map(clone),
+      pendingQuestions: [...session.pendingQuestions.values()].map(({ resolving: _resolving, resolution: _resolution, ...question }) => clone(question)),
       lastCursor: session.cursor,
       ...(includeEvents ? {
         events: clone(session.events), conversationEvents: clone(session.conversationEvents),

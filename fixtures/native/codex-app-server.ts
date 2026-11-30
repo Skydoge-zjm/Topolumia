@@ -4,6 +4,7 @@ import { openResearchMcp } from "../../src/mcp/research-probe.js";
 let threadId = "fixture-codex-thread";
 let turnNumber = 0;
 let pendingApproval = null;
+let pendingQuestion = false;
 let researchBinding = null;
 let developerInstructionsConfigured = false;
 let inlineReviews = false;
@@ -26,10 +27,37 @@ function completeTurn(status = "completed") {
   });
 }
 
+function asyncQuestionReply(text: string) {
+  const [reply] = JSON.parse(text.split("\n")[1]);
+  const [tool, callId, index] = JSON.parse(reply.questionItemId);
+  return tool === "request_user_input_async" && callId === "call_fixture_async" && index === 0
+    ? "收到回答：" + reply.answer
+    : "未能匹配原问题。";
+}
+
 const reader = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 reader.on("line", async (line) => {
   if (!line.trim()) return;
   const message = JSON.parse(line);
+  if (pendingQuestion && message.id === 91 && !message.method) {
+    pendingQuestion = false;
+    const turnId = "fixture-codex-turn-" + turnNumber;
+    const answers = message.result?.answers?.scope?.answers ?? [];
+    const text = answers.length ? "收到回答：" + answers.join("、") : "已略过这组问题，继续本轮。";
+    send({ method: "item/completed", params: { threadId, turnId, item: { id: "fixture-input-reply", type: "agentMessage", text } } });
+    completeTurn();
+    return;
+  }
+  if (message.method === "turn/steer") {
+    const turnId = "fixture-codex-turn-" + turnNumber;
+    if (message.params.expectedTurnId !== turnId) { send({ id: message.id, error: { code: -32602, message: "Wrong turn" } }); return; }
+    send({ id: message.id, result: { turnId } });
+    const input = message.params.input[0].text;
+    const text = input.startsWith("<send_user_message_question_reply>") ? asyncQuestionReply(input) : input;
+    send({ method: "item/completed", params: { threadId, turnId, item: { id: "fixture-steered-reply", type: "agentMessage", text } } });
+    completeTurn();
+    return;
+  }
   if (pendingApproval && message.id === pendingApproval.id) {
     pendingApproval = null;
     send({ method: "item/agentMessage/delta", params: { threadId, turnId: `fixture-codex-turn-${turnNumber}`, itemId: "fixture-agent-message", delta: process.env.CODEX_FIXTURE_APPROVAL_KIND ? JSON.stringify(message.result) : "审批已处理。" } });
@@ -108,6 +136,30 @@ reader.on("line", async (line) => {
     if (process.env.CODEX_FIXTURE_START_WITHOUT_ID === "1") { send({ id: message.id, result: { turn: { status: "inProgress" } } }); return; }
     send({ id: message.id, result: { turn: { id: turnId, status: "inProgress" } } });
     const text = message.params?.input?.[0]?.text ?? "";
+    if (text.includes("fixture-question-blocking")) {
+      pendingQuestion = true;
+      send({ id: 91, method: "item/tool/requestUserInput", params: {
+        threadId, turnId, itemId: "fixture-question", isBlocking: true,
+        questions: [{ id: "scope", header: "范围", question: "选哪种验证范围？", isOther: true,
+          options: [{ label: "快速回归", description: "运行定向验收" }, { label: "完整回归", description: "运行全部验收" }] }],
+      } });
+      return;
+    }
+    if (text.includes("fixture-question-async")) {
+      send({ method: "item/completed", params: { threadId, turnId, item: {
+        id: "call_fixture_async", type: "agentMessage", text: "需要选定验证范围。", delivery: "async",
+        questions: [{ title: "这轮做哪种验证？", options: ["快速回归", "完整回归"] }],
+      } } });
+      if (!text.includes("active")) completeTurn();
+      return;
+    }
+    if (text.startsWith("<send_user_message_question_reply>")) {
+      send({ method: "item/completed", params: { threadId, turnId, item: {
+        id: "fixture-followup-reply", type: "agentMessage", text: asyncQuestionReply(text),
+      } } });
+      completeTurn();
+      return;
+    }
     if (text.includes("inline-review")) {
       inlineReviews = true;
       let connection;

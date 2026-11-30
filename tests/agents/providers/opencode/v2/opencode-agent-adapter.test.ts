@@ -23,6 +23,27 @@ async function until(predicate) {
   while (!predicate()) { if (Date.now() > deadline) throw new Error("Timed out waiting for fixture input"); await delay(5); }
 }
 
+test("V2 recovers a waiting question after reconnect and sends native single and multiple selections", { timeout: 10_000 }, async t => {
+  const f = await fixture(t, false);
+  const sessionID = f.adapter.nativeSessionId;
+  const turn = f.adapter.prompt({ turnId: "question-turn", content: [{ type: "text", text: "Choose the metrics" }] });
+  await until(() => f.sessions.get(sessionID).busy);
+  const form = { id: "form_question", sessionID, title: "Experiment settings", fields: [
+    { key: "scope", type: "string", title: "Scope", required: true, options: [{ value: "fast", label: "Quick validation" }] },
+    { key: "metrics", type: "multiselect", title: "Metrics", options: [{ value: "psnr", label: "PSNR" }, { value: "ssim", label: "SSIM" }] },
+  ] };
+  f.disconnect();
+  f.sessions.get(sessionID).forms.push(form);
+  await until(() => f.events.some(event => event.type === "question.requested"));
+  const request = f.events.find(event => event.type === "question.requested").payload.question;
+  assert.deepEqual(request.questions.map(question => [question.id, question.multiple]), [["scope", false], ["metrics", true]]);
+  await f.adapter.resolveQuestion(request, { scope: ["fast"], metrics: ["psnr", "ssim"] });
+  await until(() => f.events.some(event => event.type === "question.resolved"));
+  assert.deepEqual(form.state.answer, { scope: "fast", metrics: ["psnr", "ssim"] });
+  f.finish(sessionID, f.assistant(sessionID));
+  assert.equal((await turn).stopReason, "end_turn");
+});
+
 test("V2 undo and redo traverse the native revert cursor one user turn at a time", { timeout: 10_000 }, async t => {
   const f = await fixture(t);
   for (let i = 0; i < 3; i++) await f.adapter.prompt({ turnId: `turn-${i}`, content: [{ type: "text", text: `Task ${i}` }] });

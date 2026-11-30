@@ -98,6 +98,7 @@ export interface AgentSession {
   pendingApprovals?: Array<
     import("@domain/agents/agent-approval").AgentApproval
   >;
+  pendingQuestions?: import("@domain/agents/agent-question").AgentQuestionRequest[];
   capabilities?: {
     session?: { sync?: boolean; resume?: boolean; close?: boolean };
     cancel?: boolean;

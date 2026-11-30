@@ -8,6 +8,8 @@ import { codexReasoningParts } from "./codex-reasoning.js";
 import { AgentDriver, errorFromMessage, normalizeStopReason } from "../shared/agent-driver.js";
 import { JsonlProcess } from "../shared/jsonl-process.js";
 import { codexApproval } from "./codex-approvals.js";
+import { codexAsyncQuestionReply, codexAsyncQuestions, codexInputQuestions } from "./codex-questions.js";
+import type { AgentQuestionAnswers, AgentQuestionRequest } from "../../../domain/agents/agent-question.js";
 import { codexConfigurationArgs } from "../../../services/agents/configuration/native-format.js";
 import { mergeNativeConfig } from "../shared/native-config.js";
 import { codexAgentCommands, normalizeAgentCommandName, commandArguments, type AgentCommand, type AgentCommandInput, type AgentCommandResult } from "../../../domain/agents/agent-commands.js";
@@ -49,6 +51,7 @@ async function readCodexHistory(processRef: JsonlProcess, threadId: string) {
 export class CodexAppServerDriver extends AgentDriver {
   process!: JsonlProcess;
   pendingApprovals: Map<string, { id: string | number; method: string; params: CodexParams; results: ReturnType<typeof codexApproval>["results"] }>;
+  private pendingQuestions = new Map<string, string | number>();
   itemDetails: Map<string, CodexItem>; itemTypes: Map<string, string | undefined>;
   turnWait: { turnId: string; resolve: (result: AgentTurnResult) => void; reject: (error: unknown) => void; cancelTimer?: ReturnType<typeof setTimeout>; interruptSent?: boolean } | null;
   cancelRequested: boolean; nativeTurns: Map<string, string>; pendingTurnEvents: CodexMessage[]; nativeTurnId: string | null = null;
@@ -79,10 +82,18 @@ export class CodexAppServerDriver extends AgentDriver {
     await this.process.start();
     const initialized = await this.process.request<{ userAgent?: string }>("initialize", {
       clientInfo: { name: "research-workbench", title: "Topolumia", version: CODEX_CLIENT_VERSION },
-      capabilities: { experimentalApi: false },
+      capabilities: { experimentalApi: true },
     }, 60_000);
     this.process.notify("initialized", {});
-    const config = mergeNativeConfig(this.profile.nativeConfig, { shell_environment_policy: { set: this.environment } });
+    const nativeVersion = initialized.userAgent?.match(/\/(\d+)\.(\d+)\.\d+/);
+    const asyncInput = nativeVersion && (Number(nativeVersion[1]) > 0 || Number(nativeVersion[2]) >= 172);
+    const questionDefaults = { features: {
+      default_mode_request_user_input: true,
+      ...(asyncInput ? { send_message_to_user_async: true } : {}),
+    } };
+    const config = mergeNativeConfig(mergeNativeConfig(questionDefaults, this.profile.nativeConfig), {
+      shell_environment_policy: { set: this.environment },
+    });
     if (researchMcp) config.mcp_servers = { ...config.mcp_servers, [researchMcp.name]: codexMcpConfig(researchMcp, config.mcp_servers?.[researchMcp.name]) };
     const policy = this.profile.nativeConfig ? {
       ...(this.profile.approvalPolicy !== undefined ? { approvalPolicy: this.profile.approvalPolicy } : {}),
@@ -269,6 +280,27 @@ export class CodexAppServerDriver extends AgentDriver {
     return { requestId, status: "resolved" };
   }
 
+  async resolveQuestion(request: AgentQuestionRequest, answers: AgentQuestionAnswers | null) {
+    const id = this.pendingQuestions.get(request.requestId);
+    if (id !== undefined) {
+      this.process.send({ id, result: {
+        answers: Object.fromEntries(Object.entries(answers ?? {}).map(([questionId, values]) => [questionId, { answers: values }])),
+      } });
+      this.pendingQuestions.delete(request.requestId);
+      return;
+    }
+    if (!request.requestId.startsWith("codex_async:") || this.process.closed || !this.nativeSessionId)
+      throw new AppError("AGENT_QUESTION_NOT_FOUND", "Codex 问题已失效。", { status: 404 });
+    if (answers === null) return;
+    const text = codexAsyncQuestionReply(request.requestId.slice("codex_async:".length), request.questions, answers);
+    if (!this.turnWait) return { followup: text };
+    if (!this.nativeTurnId || this.cancelRequested)
+      throw new AppError("AGENT_SESSION_NOT_READY", "请等当前 Codex 回合就绪后再提交回答。", { status: 409 });
+    await this.process.request("turn/steer", {
+      threadId: this.nativeSessionId, expectedTurnId: this.nativeTurnId, input: [{ type: "text", text, text_elements: [] }],
+    });
+  }
+
   async close() {
     if (this.closed) return;
     this.closed = true;
@@ -294,6 +326,10 @@ export class CodexAppServerDriver extends AgentDriver {
     if (method === "serverRequest/resolved") {
       for (const [id, pending] of this.pendingApprovals) if (pending.id === params.requestId) {
         this.pendingApprovals.delete(id); this.emit("approval.resolved", { requestId: id, decision: "external", status: "expired" });
+      }
+      for (const [requestId, id] of this.pendingQuestions) if (id === params.requestId) {
+        this.pendingQuestions.delete(requestId);
+        this.emit("question.resolved", { requestId, status: "expired" });
       }
       return;
     }
@@ -357,6 +393,10 @@ export class CodexAppServerDriver extends AgentDriver {
           nativeMessageId: item.id, blockId: item.id, phase: item.phase, delivery: item.delivery,
           text: item.text ?? "",
         });
+        const questions = item.delivery === "async" ? codexAsyncQuestions(item.questions) : [];
+        if (questions.length) emit("question.requested", {
+          question: { requestId: "codex_async:" + item.id, questions, blocking: false },
+        });
       } else if (String(item.type ?? "").toLowerCase() === "reasoning") {
         for (const part of codexReasoningParts(item)) emit("reasoning.summary.completed", {
           messageId: item.id, nativeItemId: item.id, channel: part.channel, summaryIndex: part.index, text: part.text,
@@ -406,6 +446,20 @@ export class CodexAppServerDriver extends AgentDriver {
       this.process.send({ id: message.id, error: { code: -32600, message: "Request belongs to an inactive thread or turn" } });
       return;
     }
+    if (message.method === "item/tool/requestUserInput") {
+      if ([...this.pendingQuestions.values()].includes(message.id)) return;
+      const questions = codexInputQuestions(message.params?.questions);
+      if (!questions.length) {
+        this.process.send({ id: message.id, error: { code: -32602, message: "Invalid user input questions" } });
+        return;
+      }
+      const requestId = "codex_input:" + randomUUID();
+      this.pendingQuestions.set(requestId, message.id);
+      this.emit("question.requested", {
+        question: { requestId, questions, blocking: message.params?.isBlocking !== false },
+      });
+      return;
+    }
     const supported = new Set([
       "item/commandExecution/requestApproval",
       "item/fileChange/requestApproval",
@@ -435,6 +489,8 @@ export class CodexAppServerDriver extends AgentDriver {
     clearTimeout(wait.cancelTimer);
     for (const id of this.pendingApprovals.keys()) this.emit("approval.resolved", { requestId: id, decision: result?.stopReason === "cancelled" ? "cancelled" : "expired", status: "expired" }, wait.turnId);
     this.pendingApprovals.clear();
+    for (const requestId of this.pendingQuestions.keys()) this.emit("question.resolved", { requestId, status: "expired" }, wait.turnId);
+    this.pendingQuestions.clear();
     if (error) wait.reject(error);
     else wait.resolve(result ?? { stopReason: "cancelled" });
   }

@@ -1,6 +1,7 @@
 import type { AgentProfile, AgentDriverOptions, AgentStartInput, AgentPromptInput } from "../../../domain/agents/agent-types.js";
 import { AgentAdapter } from "../shared/agent-adapter.js";
 import { ClaudeCliStreamDriver } from "./claude-cli-stream-driver.js";
+import type { AgentQuestionAnswers, AgentQuestionRequest } from "../../../domain/agents/agent-question.js";
 import type { AgentCommand, AgentCommandInput, AgentCommandResult } from "../../../domain/agents/agent-commands.js";
 
 export class ClaudeCodeAgentAdapter extends AgentAdapter {
@@ -35,6 +36,10 @@ export class ClaudeCodeAgentAdapter extends AgentAdapter {
 
   async resolvePermission(requestId: string, optionId: string | null, cancelled = false) {
     return this.driver.resolvePermission(requestId, optionId, cancelled);
+  }
+
+  async resolveQuestion(request: AgentQuestionRequest, answers: AgentQuestionAnswers | null) {
+    this.driver.resolveQuestion(request.requestId, answers);
   }
 
   async close() {
