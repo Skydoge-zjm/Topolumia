@@ -11,6 +11,7 @@ import { compileTexTable } from "../../topology/tex-preview.js";
 import type { ResearchCommandService } from "../research-command-service.js";
 import type { ExportTarget, IndexedTable, ResearchActor, StoredAsset, StoredAssetJob } from "../../../domain/research/types.js";
 import type { QuerySelection } from "../queries/context.js";
+import { assetStorageFile } from "./asset-storage.js";
 export type UploadMetadata={originalName?:string;mediaType?:string;idempotencyKey?:string;sizeBytes?:string|number;checksum?:string};
 export type AssetExportInput={target:ExportTarget;variant:string;destinationDigest?:string;idempotencyKey:string};
 const message=(error:unknown)=>error instanceof Error?error.message:String(error);
@@ -40,7 +41,7 @@ export class ResearchAssetService {
     }
     return a.contentVersion ? a : { ...a, contentVersion: interpretationVersion(a.checksum) };
   }
-  file(a:Pick<StoredAsset,"storageKey">) { const file=path.resolve(this.root,a.storageKey);if(!file.startsWith(path.resolve(this.root)+path.sep))fail("ASSET_UNAVAILABLE","Invalid asset storage key.",404);return file; }
+  file(a:Pick<StoredAsset,"storageKey">) { return assetStorageFile(this.root, a.storageKey); }
   textSync(id:string,actor:ResearchActor) { const a=this.assert(id,actor), bytes=readFileSync(this.file(a)); if (bytes.length>MAX_BYTES) fail("ASSET_SIZE_INVALID","File too large.",413); try { return new TextDecoder("utf-8",{fatal:true}).decode(bytes).replace(/^\uFEFF/,""); } catch { fail("ASSET_ENCODING_INVALID","A valid UTF-8 text file is required."); } }
   async upload(stream:AsyncIterable<string|Uint8Array>,meta:UploadMetadata,actor:ResearchActor) {
     this.commands.check(actor,actor.isAgent?"research.proposeChange":"research.applyChange");

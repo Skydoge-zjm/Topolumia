@@ -10,14 +10,13 @@ interface CheckScope { actor?: ResearchActor; collaboration?: Pick<Collaboration
 interface CheckResult { status: string; detail: string; checkedAt?: string | null; recovery: string | null; installed?: boolean | null; version?: string | null; authStatus?: string; resolvedModel?: string | null; catalog?: AgentModelCatalog; toolCount?: number }
 import { randomUUID } from "node:crypto";
 import * as z from "zod/v4";
-import { buildResearchMcpBinding } from "../../agent/research-mcp-binding.js";
-import { verifyResearchMcp } from "../../mcp/research-probe.js";
+import type { LocalAgentRunner } from "./agent-runner.js";
 import { AppError } from "../../lib/errors.js";
 import {
   discoverOpenCodeModels,
   openCodeDriver, openCodeVersionProfile,
 } from "../../adapters/agents/opencode/opencode-runtime.js";
-import { nativeFormats, nativeConfigKey, parseNativeConfig, serializeNativeConfig } from "./configuration/native-format.js";
+import { nativeFormats, nativeConfigKey } from "./configuration/native-format.js";
 
 const modelPattern = /^[\p{L}\p{N}][\p{L}\p{N}._:/@+~-]{0,159}$/u;
 const configurationSchema = z
@@ -38,14 +37,16 @@ const unchecked = {
   recovery: null,
 };
 
-interface ConfigurationOptions { config: AppConfig; profileRegistry: AgentProfileRegistry; userSettings: UserSettingsStore; applySettings: (settings: UserSettingsStore["settings"]) => unknown; discoverModels?: typeof discoverOpenCodeModels; nativeConfigs?: NativeAgentConfigStore | null }
+interface ConfigurationOptions { config: AppConfig; agentRunner: Pick<LocalAgentRunner, "probeResearch">; profileRegistry: AgentProfileRegistry; userSettings: UserSettingsStore; applySettings: (settings: UserSettingsStore["settings"]) => unknown; discoverModels?: typeof discoverOpenCodeModels; nativeConfigs?: NativeAgentConfigStore | null }
 export class AgentConfigurationService {
   config!: AppConfig; profileRegistry!: AgentProfileRegistry; userSettings!: UserSettingsStore;
+  agentRunner!: ConfigurationOptions["agentRunner"];
   applySettings!: ConfigurationOptions["applySettings"]; discoverModels!: typeof discoverOpenCodeModels; nativeConfigs!: NativeAgentConfigStore | null;
   results: Map<string, CheckResult>; catalogs: Map<string, AgentModelCatalog>; inFlight: Map<string, Promise<void>>;
   generation: number; configurationQueue: Promise<unknown>;
   constructor({
     config,
+    agentRunner,
     profileRegistry,
     userSettings,
     applySettings,
@@ -54,6 +55,7 @@ export class AgentConfigurationService {
   }: ConfigurationOptions) {
     Object.assign(this, {
       config,
+      agentRunner,
       profileRegistry,
       userSettings,
       applySettings,
@@ -76,34 +78,46 @@ export class AgentConfigurationService {
     return profile;
   }
 
+  requireProjectModelSetting(id: string) {
+    const profile = this.profileRegistry.profiles.get(id);
+    if (profile && this.nativeConfigs && Object.hasOwn(nativeFormats, nativeConfigKey(profile)))
+      throw new AppError("AGENT_NATIVE_CONFIG_REQUIRED", "请在原生配置中修改并保存默认模型。", { status: 422 });
+  }
+
   inventory() {
     return {
       schemaVersion: "agent-configuration.v1",
       project: { id: this.config.project.id, name: this.config.project.name },
       agents: [...this.profileRegistry.profiles.values()].map((profile) => {
+        const configured = this.nativeConfigs?.effective(profile) ?? profile;
+        const configKey = nativeConfigKey(profile);
         const models = (
           this.catalogs.get(profile.id)?.models ??
           profile.models ??
           []
         ).map((model) => ({ id: model.id, label: model.label ?? model.id }));
         if (
-          profile.model &&
-          !models.some((model) => model.id === profile.model)
+          configured.model &&
+          !models.some((model) => model.id === configured.model)
         )
-          models.unshift({ id: profile.model, label: profile.model });
+          models.unshift({ id: configured.model, label: configured.model });
         return {
           id: profile.id,
           label: profile.label,
           provider: profile.provider,
-          model: profile.model ?? "",
+          model: configured.model ?? "",
           models,
+          reasoningEffort: profile.provider === "codex" || profile.provider === "claude"
+            ? configured.reasoningEffort ?? null : null,
+          approvalPolicy: profile.provider === "codex" ? configured.approvalPolicy ?? null : null,
+          legacy: profile.driver === "opencode-server-v1",
           isDefault:
             this.userSettings.settings.agent.defaultProfileId === profile.id,
           installed: null,
           version: null,
           authStatus: "unchecked",
           resolvedModel: null,
-          nativeConfiguration: this.nativeConfigs && nativeFormats[nativeConfigKey(profile)] ? { available: true, provider: profile.provider, configKey: nativeConfigKey(profile), filename: nativeFormats[nativeConfigKey(profile)].filename } : null,
+          nativeConfiguration: this.nativeConfigs && nativeFormats[configKey] ? { available: true, provider: profile.provider, configKey, filename: nativeFormats[configKey].filename } : null,
           ...unchecked,
           ...this.results.get(profile.id),
         };
@@ -137,6 +151,7 @@ export class AgentConfigurationService {
     const update = async () => {
       const profile = this.profile(id);
       let model = parsed.data.model;
+      if (model) this.requireProjectModelSetting(id);
       if (model && openCodeDriver(profile.driver)) {
         const configuredProfile = this.nativeConfigs ? await this.nativeConfigs.snapshot(profile) : profile;
         const catalog = await this.discoverModels(
@@ -149,11 +164,6 @@ export class AgentConfigurationService {
         ...(model ? { profileModels: { [id]: model } } : {}),
         ...(parsed.data.makeDefault ? { defaultProfileId: id } : {}),
       };
-      if (model && this.nativeConfigs) {
-        const doc = await this.nativeConfigs.read(nativeConfigKey(profile));
-        if (doc.error) throw doc.error;
-        await this.nativeConfigs!.save(nativeConfigKey(profile), serializeNativeConfig(nativeConfigKey(profile), { ...doc.parsed, model }), doc.revision);
-      }
       const updated = await this.userSettings.update({ agent });
       await this.applySettings(updated.settings);
       if (model && model !== profile.model) this.invalidate([id]);
@@ -170,7 +180,6 @@ export class AgentConfigurationService {
     if (!parsed.success) throw new AppError("AGENT_NATIVE_CONFIG_INVALID", "请提供配置正文和当前修订。", { status: 422 });
     const operation = this.configurationQueue.then(async () => {
       const profile = this.profile(id);
-      parseNativeConfig(nativeConfigKey(profile), parsed.data.content);
       const doc = await this.nativeConfigs!.save(nativeConfigKey(profile), parsed.data.content, parsed.data.expectedRevision);
       this.profileRegistry.applyUserSettings();
       this.invalidate([...this.profileRegistry.profiles.values()].filter(item => nativeConfigKey(item) === nativeConfigKey(profile)).map(item => item.id));
@@ -192,6 +201,19 @@ export class AgentConfigurationService {
         : "integration" in parsed.data
           ? ["@integration"]
           : [...this.profileRegistry.profiles.keys(), "@integration"];
+    await this.probeProfiles(selected, scope);
+    return this.inventory();
+  }
+
+  async checkOnboardingAgents() {
+    const eligible = new Set([...this.profileRegistry.profiles.values()]
+      .filter(profile => profile.driver !== "opencode-server-v1")
+      .map(profile => profile.id));
+    await this.probeProfiles([...eligible]);
+    return { agents: this.inventory().agents.filter(agent => eligible.has(agent.id)) };
+  }
+
+  private async probeProfiles(selected: string[], scope: CheckScope = {}) {
     const generation = this.generation;
     await Promise.all(
       selected.map((id) => {
@@ -212,7 +234,6 @@ export class AgentConfigurationService {
         return pending;
       }),
     );
-    return this.inventory();
   }
 
   async probe(id: string, scope: CheckScope = {}): Promise<CheckResult> {
@@ -223,7 +244,10 @@ export class AgentConfigurationService {
         const runtimeInstanceId = `probe_${randomUUID()}`;
         try {
           const sessionToken = scope.collaboration.issueAgentCredential(scope.actor, this.config.project.id, runtimeInstanceId, { readOnly: true });
-          const checked = await verifyResearchMcp(buildResearchMcpBinding({ baseUrl: scope.baseUrl, projectId: this.config.project.id, sessionToken, cwd: this.config.project.root }));
+          const checked = await this.agentRunner.probeResearch(
+            { baseUrl: scope.baseUrl, projectId: this.config.project.id, sessionToken },
+            { runtimeInstanceId, researchSessionId: runtimeInstanceId },
+          );
           return { ...checked, status: "ready", detail: `科研 MCP 握手、授权与 CLI 往返通过；${checked.toolCount} 个工具，使用只读凭据探测。`, recovery: null };
         } finally { scope.collaboration.revokeAgentCredential(runtimeInstanceId); }
       }

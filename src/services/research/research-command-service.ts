@@ -58,6 +58,21 @@ export class ResearchCommandService {
     this.projectRecords=new ProjectRecordCatalog(this);
   }
   formalTopology(): ResearchTopology {const graph=this.topologyService.clearCandidate(this.state.topology??this.topologyService.build(this.state.snapshot));return this.topologyService.withObjects(graph,graph.nodes,graph.edges,this.groups.list().map(group=>this.groups.project(group)));}
+  researchGoal(): string {
+    const value = this.store.get("settings", "research-goal")?.value;
+    return typeof value === "string" ? value : "";
+  }
+  setResearchGoal(value: string, expectedGoal: string, actor: ResearchActor) {
+    this.check(actor, "research.applyChange");
+    return this.store.transaction(() => {
+      const current = this.researchGoal();
+      if (value === current) return { goal: current };
+      if (expectedGoal !== current)
+        fail("RESEARCH_GOAL_CONFLICT", "研究目标已被修改，请重新载入后再保存。", 409);
+      this.store.put("settings", "research-goal", { value });
+      return { goal: value };
+    });
+  }
   check(actor: ResearchActor | null | undefined,permission: string): asserts actor is AuthenticatedResearchActor {requirePermission(actor,permission);if(!actor.user?.id||!Array.isArray(actor.permissions))fail("AUTH_REQUIRED","An authenticated research actor is required.",401);if(actor.projectId&&actor.projectId!==this.projectId)fail("PROJECT_SCOPE_MISMATCH","Project scope mismatch.",403);}
   data(){
     const stored = this.store.all("candidates").map(p=>({...p,operations:this.auditCandidate(p).operations}));
@@ -78,7 +93,7 @@ export class ResearchCommandService {
   }
   mutate(fn:()=>ResearchTopology | null | void,actor: ResearchActor,reason:string){const before={research:this.state.research,topology:this.state.topology};try{return this.store.transaction(()=>{const topology=fn()??this.state.topology;const research={candidates:this.store.all("candidates").map(p=>this.auditCandidate(p)),reads:[],history:[]};this.state.commitResearch(research,topology,{actor,reason});});}catch(e){Object.assign(this.state,before);throw e;}}
   snapshot(candidateId: string | null | undefined,actor: ResearchActor,{owners=undefined,includeBlocks=true}: {owners?: ResearchObjectRef[];includeBlocks?:boolean}={}): ResearchView {if(candidateId){const p=this.changes.candidate(candidateId,actor);if(["applied","rejected"].includes(p.status)) {if(p.finalSnapshot)return p.finalSnapshot;if(p.status==="rejected")fail("CANDIDATE_TERMINAL","Rejected candidate has no live preview.",409);}return this.changes.simulate(p.operations,p.actor,structuredClone(p.allocation),p.id,p.evidenceReadIds,false,"preview");}return {nodes:this.nodes.nodes(),groups:this.groups.list(),blocks:!includeBlocks?[]:owners?[...new Map(owners.map(owner=>[objectKey(owner),owner])).values()].flatMap(owner=>this.store.blocksForOwner(owner)):this.store.all("blocks"),topology:this.formalTopology()};}
-  context({actor,view,...input}: QueryInput){this.check(actor,"research.view");if(actor.isAgent||view==="compact")return this.queries.brief({actor,...input});return {schemaVersion:"research-command-context.v2",project:{id:this.projectId,name:this.projectName},stateVersion:this.formalTopology().stateVersion,topology:this.formalTopology(),candidates:this.store.all("candidates").filter(p=>this.visibleCandidate(p,actor)).map(p=>({...this.auditCandidate(p),operationCount:p.operations.length})),sources:this.sources()};}
+  context({actor,view,...input}: QueryInput){this.check(actor,"research.view");if(actor.isAgent||view==="compact")return this.queries.brief({actor,...input});return {schemaVersion:"research-command-context.v2",project:{id:this.projectId,name:this.projectName,goal:this.researchGoal()},stateVersion:this.formalTopology().stateVersion,topology:this.formalTopology(),candidates:this.store.all("candidates").filter(p=>this.visibleCandidate(p,actor)).map(p=>({...this.auditCandidate(p),operationCount:p.operations.length})),sources:this.sources()};}
   search(input: QueryInput){return input.queries ? this.queries.searchBatch(input) : this.queries.search(input);}
   readNode(input: QueryInput){return this.queries.readNodes({...input,nodeIds:input.nodeIds??[input.nodeId!]});}
   readSource(input: QueryInput){return this.queries.readSource(input);}

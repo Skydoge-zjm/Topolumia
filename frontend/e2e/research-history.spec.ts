@@ -21,8 +21,7 @@ test.beforeAll(async () => {
   runtime.state.recordEvent({ type: "agentMessage", actor: "agent", nodeIds: [], sourceRefs: [], payload: { text: "RAW_REPLY_MUST_NOT_BECOME_A_RESEARCH_EVENT" } }, { skipValidation: true });
 });
 test.afterAll(async () => {
-  for (const runtime of app.runtimes.values()) { await runtime.agentSessionGateway.closeAll(); await runtime.toolEnvironment.catalog.close(); await runtime.toolEnvironment.research.close(); }
-  await app.sshEnvironments.close(); await app.sshConnections.close(); app.server.closeAllConnections(); await new Promise<void>(resolve => app.server.close(resolve)); await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  await app.close(); await rm(root, { recursive: true, force: true, maxRetries: 3 });
 });
 test.beforeEach(async ({ page }) => {
   await page.request.post(app.url + "/api/auth/login", { data: { username: "history-browser", password } });
@@ -33,7 +32,7 @@ test("manual research creation enters the research history automatically with a 
   await page.getByLabel("节点名称", { exact: true }).fill("人工建立的复现实验");
   await page.getByLabel("摘要", { exact: true }).fill("验证复现设置是否正确；固定评估器和随机种子。");
   await page.getByRole("button", { name: "保存核心信息", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "人工建立的复现实验", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "节点名称：人工建立的复现实验", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "研究记录", exact: true }).click();
   await expect(page.getByRole("button", { name: "科研历程", exact: true })).toHaveClass(/is-active/);
   await expect(page.locator("main")).not.toContainText("RAW_REPLY_MUST_NOT_BECOME_A_RESEARCH_EVENT");
@@ -77,7 +76,8 @@ test("node deletion uses the real user flow and leaves a durable research snapsh
   await request("POST", "/api/research-relations", { from: { kind: "node", id: other.node.id }, to: { kind: "node", id: target.node.id }, type: "tested_by", label: "实验检验", expectedEndpointRevisions: Object.entries({ [other.node.id]: other.nodeRevision, [target.node.id]: target.nodeRevision }).map(([id, revision]) => ({ object: { kind: "node", id }, revision })) });
   const group = (await request("POST", "/api/research-groups", { core:{nodeName:"待清理实验"},members:[{nodeId:target.node.id}] })).group;
   await page.goto(app.url + "/#/topology/nodes/" + encodeURIComponent(target.node.id));
-  await page.getByRole("button", { name: "删除节点", exact: true }).click();
+  await page.getByRole("button", { name: "更多操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "删除节点", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("1 条相连关系");
   await dialog.getByLabel("删除原因", { exact: true }).fill("与正式实验重复，清理此节点");

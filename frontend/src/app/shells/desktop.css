@@ -1,0 +1,94 @@
+:root[data-desktop] {
+  --desktop-controls-width: max(0px, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
+  --desktop-header-height: max(var(--wb-window-height), env(titlebar-area-height, 0px));
+}
+
+:root[data-desktop] .app {
+  grid-template-rows: var(--desktop-header-height) minmax(0, 1fr);
+}
+
+.desktop-window-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--desktop-header-height);
+  padding-inline: 8px calc(8px + var(--desktop-controls-width));
+  border-bottom: 1px solid var(--color-line-soft);
+  background: var(--wb-chrome);
+  app-region: drag;
+  user-select: none;
+}
+
+.desktop-window-title {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: max(108px, calc(var(--desktop-controls-width) + 48px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  color: var(--wb-text-2);
+  font-size: 12px;
+  font-weight: 550;
+}
+.desktop-window-title svg { flex: none; }
+.desktop-window-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.desktop-window-button,
+.desktop-account-trigger {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-muted);
+  app-region: no-drag;
+}
+
+.desktop-window-button:not(:disabled):hover,
+.desktop-account-trigger:hover {
+  background: var(--wb-nav-hover);
+  color: var(--color-ink);
+}
+
+.desktop-window-button:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+.desktop-account-trigger > span:nth-child(2) {
+  display: none;
+}
+
+.desktop-account-trigger .avatar {
+  width: 22px;
+  height: 22px;
+  background: var(--wb-nav-hover);
+  color: var(--color-ink);
+}
+
+.desktop-language-option[data-state="checked"] {
+  font-weight: 650;
+  color: var(--color-ink);
+}
+
+.desktop-connection {
+  margin-inline-end: 4px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.desktop-window-drag-strip {
+  position: absolute;
+  top: 0;
+  left: env(titlebar-area-x, 0px);
+  width: env(titlebar-area-width, 100%);
+  height: env(titlebar-area-height, 0px);
+  app-region: drag;
+}

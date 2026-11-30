@@ -7,7 +7,7 @@ import {
 } from "@/features/agents/conversation/model/agentActivity";
 import { compactTraceEvents } from "@domain/agents/agent-trace";
 import { AgentEventIcon } from "../../icons/AgentEventIcon";
-import { CheckCircle2, CircleX, Copy } from "lucide-react";
+import { CheckCircle2, CircleX, Copy, RotateCw } from "lucide-react";
 import { Fragment, memo, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { copyText } from "@/shared/lib/copyText";
@@ -39,7 +39,9 @@ type Props = {
   onSource?: (ref: string, version?: string) => void;
   afterItem?: (item: ConversationItem) => ReactNode;
   deferMessages?: boolean;
+  regenerate?: { messageKey: string; run: () => void; disabled?: boolean };
 };
+type ReplyActions = { onRegenerate?: () => void; regenerateDisabled?: boolean };
 
 function conversationStatus(status: string | undefined, en: boolean): string {
   const labels: Record<string, [string, string]> = {
@@ -146,7 +148,9 @@ function Message({
   en,
   onSource,
   deferMessages,
-}: Pick<Props, "en" | "onSource" | "deferMessages"> & { item: ConversationItem }) {
+  onRegenerate,
+  regenerateDisabled,
+}: Pick<Props, "en" | "onSource" | "deferMessages"> & ReplyActions & { item: ConversationItem }) {
   const [feedback, setFeedback] = useState("");
   const partial =
     item.completion && !["completed", "streaming"].includes(item.completion);
@@ -209,9 +213,21 @@ function Message({
             type="button"
             onClick={() => void copy(item.text ?? "")}
             aria-label={en ? "Copy message" : "复制消息"}
+            title={en ? "Copy" : "复制"}
           >
             <Copy size={13} />
           </button>
+          {item.finalReply && onRegenerate && (
+            <button
+              type="button"
+              onClick={onRegenerate}
+              disabled={regenerateDisabled}
+              aria-label={en ? "Regenerate reply" : "重新生成"}
+              title={en ? "Resend this prompt and append a new reply" : "重新发送本轮提问，追加一条回复"}
+            >
+              <RotateCw size={13} aria-hidden="true" />
+            </button>
+          )}
           {feedback && <span role="status">{feedback}</span>}
         </div>
       )}
@@ -239,8 +255,10 @@ const MessageBody = memo(function MessageBody({ text, streaming, en, onCopy, onS
 
 const ConversationRow = memo(function ConversationRow({
   item,
+  onRegenerate,
+  regenerateDisabled,
   ...props
-}: Omit<Props, "items" | "groupActivities" | "afterItem"> & {
+}: Omit<Props, "items" | "groupActivities" | "afterItem" | "regenerate"> & ReplyActions & {
   item: ConversationItem;
 }) {
   const { en, approvalPending, onApproval } = props;
@@ -256,7 +274,7 @@ const ConversationRow = memo(function ConversationRow({
         onApproval={onApproval}
       />
     );
-  if (item.kind === "message") return <Message {...props} item={item} />;
+  if (item.kind === "message") return <Message {...props} item={item} onRegenerate={onRegenerate} regenerateDisabled={regenerateDisabled} />;
   if (item.kind === "image-gallery" || item.kind === "image") {
     const images = item.kind === "image" ? [item] : (item.children ?? []);
     const label = en
@@ -482,6 +500,7 @@ export function ConversationItems({
   items: source,
   groupActivities = true,
   afterItem,
+  regenerate,
   deferMessages = source.length > 100,
   ...props
 }: Props) {
@@ -493,7 +512,13 @@ export function ConversationItems({
     <>
       {items.map((item) => (
         <Fragment key={item.key}>
-          <ConversationRow item={item} {...props} deferMessages={deferMessages} />
+          <ConversationRow
+            item={item}
+            {...props}
+            deferMessages={deferMessages}
+            onRegenerate={regenerate?.messageKey === item.key ? regenerate.run : undefined}
+            regenerateDisabled={regenerate?.disabled}
+          />
           {afterItem?.(item)}
         </Fragment>
       ))}

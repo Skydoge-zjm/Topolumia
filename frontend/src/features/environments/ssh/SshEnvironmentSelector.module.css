@@ -1,14 +1,3 @@
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
-  margin: 0 0 18px;
-  padding: 10px 12px 10px 14px;
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
-  background: var(--color-panel);
-}
 .view {
   display: flex;
   align-items: center;
@@ -17,10 +6,9 @@
   min-width: 0;
 }
 .view > svg {
-  color: var(--color-green2);
+  color: var(--color-muted);
 }
-.viewLabel,
-.current > span {
+.viewLabel {
   color: var(--color-muted);
   font-size: 12px;
 }
@@ -31,14 +19,14 @@
 .locationSelect :global(.select-menu-trigger) {
   min-height: 30px;
   border-color: transparent;
-  background: var(--color-mint-pale);
+  background: var(--color-panel);
   font-size: 14px;
   font-weight: 550;
 }
 .locationSelect :global(.select-menu-trigger:hover),
 .locationSelect :global(.select-menu.is-open .select-menu-trigger) {
-  border-color: rgb(23 141 112 / 26%);
-  background: var(--color-mint-soft);
+  border-color: var(--color-line);
+  background: var(--color-panel);
 }
 .view > button {
   min-height: 30px;
@@ -49,8 +37,8 @@
   font-size: 12px;
 }
 .view > button:hover {
-  background: var(--color-mint-soft);
-  color: var(--color-green2);
+  background: var(--settings-subtle, var(--color-paper));
+  color: var(--color-ink);
 }
 .form input:not([type="checkbox"]):not(:global(.autocomplete-input-control)) {
   border: 1px solid var(--color-line);
@@ -61,31 +49,16 @@
   min-height: 37px;
 }
 .current {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px 8px;
   min-width: 0;
-  margin-left: auto;
-  padding-left: 16px;
-  border-left: 1px solid var(--color-line-soft);
-  font-size: 12px;
 }
 .current strong {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-ink);
-  font-size: 14px;
+  color: var(--color-ink-soft);
   font-weight: 600;
-}
-.current small {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: #fff6df;
-  color: #805b13;
-  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .banner {
   display: flex;
@@ -192,11 +165,11 @@
   white-space: nowrap;
 }
 .status[data-status="connected"] {
-  color: var(--success, #347756);
+  color: var(--color-green2);
 }
 .status[data-status="error"],
 .error {
-  color: var(--danger, #a7453b);
+  color: var(--color-alert);
 }
 .status[data-status="verify_host"],
 .status[data-status="authentication"] {

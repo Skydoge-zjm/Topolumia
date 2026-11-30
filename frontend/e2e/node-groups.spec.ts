@@ -20,8 +20,7 @@ test.beforeAll(async () => {
   await writeFile(path.join(root, "fixtures", "comparison.tex"), [slash + "begin{tabular}{lr}", "Method & Score " + slash + slash, "Baseline & 0.81 " + slash + slash, "Variant & 0.86 " + slash + slash, slash + "end{tabular}"].join("\n"));
 });
 test.afterAll(async () => {
-  for (const runtime of app.runtimes.values()) { await runtime.agentSessionGateway.closeAll(); await runtime.researchCommands.assets.close(); await runtime.agentMedia.close(); await runtime.toolEnvironment.catalog.close(); await runtime.toolEnvironment.research.close(); }
-  await app.sshEnvironments.close(); await app.sshConnections.close(); app.server.closeAllConnections(); await new Promise<void>(resolve => app.server.close(() => resolve())); await rm(root, { recursive: true, force: true, maxRetries: 3 });
+  await app.close(); await rm(root, { recursive: true, force: true, maxRetries: 3 });
 });
 test.beforeEach(async ({ page }) => { await page.request.post(app.url + "/api/auth/login", { data: { username: "group-browser", password } }); });
 

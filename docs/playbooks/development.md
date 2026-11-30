@@ -17,6 +17,19 @@ npm start
 
 默认访问 http://127.0.0.1:5510；后端从 frontend/dist 服务 React 构建，因此后端地址能看到页面是正常行为。页面需要先完成前端构建。静态资源源文件放 frontend/public，构建产物 frontend/dist 和根目录的后端 dist 均由 Git 忽略。首次访问创建管理员，没有预设账号密码。
 
+## Windows 桌面版
+
+在 Windows x64 上安装[版本文件](../../.node-version)指定的 Node.js，运行 `npm ci` 安装依赖。下面两条命令各自构建前后端。
+
+```powershell
+npm run dev:desktop
+npm run package:desktop
+```
+
+安装包生成在 `artifacts/desktop/release/`。它包含独立的 Node.js、本机服务、运行依赖和工作台构建。Agent CLI 按各提供商的方式安装和认证。
+
+开发验收时为桌面端指定全新的绝对状态路径，例如 `npm run dev:desktop -- --state-dir "$env:TEMP/topolumia-desktop-smoke"`。用户配置、项目库和 Electron 用户资料分别写入这个目录内。测试进程中的 `TOPOLUMIA_CONFIG` 指向目录内的配置文件，或从测试进程环境移除。用测试 Agent 发起回合，等待出现审批后关窗，从托盘打开并处理同一条审批。主动退出后重新启动，在项目里打开会话历史。
+
 ## 前端迭代
 
 保持后端运行，在另一终端执行：

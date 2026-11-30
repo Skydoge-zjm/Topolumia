@@ -19,9 +19,7 @@ test.beforeAll(async () => {
   await fetch(`${app.url}/api/auth/bootstrap`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "audit", displayName: "Audit Researcher", password }) });
 });
 test.afterAll(async () => {
-  await app.agentSessionGateway.closeAll();
-  app.server.closeAllConnections();
-  await new Promise(resolve => app.server.close(resolve));
+  await app.close();
   await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 test.beforeEach(async ({ page }) => {
@@ -37,8 +35,30 @@ test("Agent UI creates, streams, approves, cancels, closes and continues a sessi
   await page.getByRole("textbox", { name: "会话标题" }).fill("Browser audit session");
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Browser audit session" })).toBeVisible();
+  const row = page.locator(".session-row").filter({ hasText: "Browser audit session" });
+  const header = page.locator(".conversation-head");
+  const status = header.locator(".conversation-status");
+  const menu = row.getByRole("button", { name: "会话操作", exact: true });
+  await header.hover();
+  await expect(row.locator(".session")).toHaveCSS("height", "34px");
+  await expect(row.locator(".session-mark")).toHaveCSS("width", "14px");
+  await expect(row.locator(".session-mark")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(row).not.toContainText("Audit Agent");
+  await expect(row.locator("time")).toHaveText(/^\d{2}:\d{2}$/);
+  await expect(row.locator("time")).toHaveCSS("opacity", "1");
+  await expect(menu).toHaveCSS("opacity", "0");
+  await row.hover();
+  await expect(row.locator("time")).toHaveCSS("opacity", "0");
+  await expect(menu).toHaveCSS("opacity", "1");
+  await expect(header).toHaveCSS("height", "44px");
+  await expect(header.locator(".conversation-mark")).toHaveCSS("width", "15px");
+  await expect(header.getByRole("img", { name: "Audit Agent", exact: true })).toHaveAttribute("title", "Audit Agent");
+  await expect(status).toBeHidden();
   const input = page.getByRole("textbox", { name: "研究消息" });
   await input.fill("审批 command"); await input.press("Enter");
+  await expect(status).toHaveText("待审批");
+  await expect(status).toBeVisible();
+  await expect(row.locator('.session-live-dot[data-status="awaiting_permission"]')).toHaveCSS("width", "6px");
   await page.getByRole("button", { name: "允许本次" }).click();
   await expect(page.locator(".conversation-status")).toHaveAttribute("data-session-status", "ready");
   await expect(page.locator(".message-body").filter({ hasText: "现阶段只能记录" })).toBeVisible();
@@ -50,6 +70,7 @@ test("Agent UI creates, streams, approves, cancels, closes and continues a sessi
   await expect(page.locator(".conversation-status")).toHaveAttribute("data-session-status", "closed");
   await page.reload();
   await expect(page.locator(".conversation-status")).toHaveAttribute("data-session-status", "closed");
+  await expect(status).toBeHidden();
   await page.getByRole("button", { name: "继续会话" }).click();
   await expect(page.locator(".conversation-status")).toHaveAttribute("data-session-status", "ready");
   await input.fill("Inspect again"); await input.press("Enter");
@@ -58,6 +79,8 @@ test("Agent UI creates, streams, approves, cancels, closes and continues a sessi
   await expect(page.locator(".message-body").filter({ hasText: "现阶段只能记录" }).last()).toBeVisible();
   await expect(page.locator(".message.user")).toHaveCount(3);
   await expect(page.locator(".session-list .session").filter({ hasText: "Browser audit session" })).toHaveCount(1);
+  await expect(row.locator(".session-live-dot")).toHaveCount(0);
+  await expect(row.locator("time")).toHaveCSS("opacity", "1");
   await page.screenshot({ path: "test-results/agent-workflow-audit.png", fullPage: true });
   expect(errors).toEqual([]);
 });
@@ -148,6 +171,7 @@ test("motion follows real work, keeps a single presence indicator and does not r
   });
   const input = page.getByRole("textbox", { name: "研究消息" });
   await input.fill("slow motion inspect"); await input.press("Enter");
+  await expect(page.locator(".conversation-status")).toHaveText("运行中");
   const active = page.locator("[data-motion-active='true']");
   await expect(active).toHaveCount(1);
   const context = page.getByRole("button", { name: "上下文", exact: true });
@@ -198,7 +222,7 @@ test("research workspace navigation and topology controls work", async ({ page }
   await expect(cards).toHaveCount(0);
   await search.clear();
   await expect(cards.first()).toBeVisible();
-  for (const [link, heading] of [["研究记录", "研究记录"], ["实验与复核", "实验"], ["工作区设置", "工作区设置"]]) {
+  for (const [link, heading] of [["研究记录", "研究记录"], ["实验与复核", "实验"], ["设置", "外观与语言"]]) {
     await page.getByRole("link", { name: link, exact: true }).click();
     await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
   }

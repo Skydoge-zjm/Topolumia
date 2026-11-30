@@ -1,109 +1,30 @@
-.header {
-  align-items: flex-end;
-  margin-bottom: 20px;
+.toolGroup + .toolGroup {
+  border-top: 1px solid var(--color-line-soft);
 }
-.heading {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
+.collectorsTable {
+  min-width: 510px;
 }
-.heading h1 {
-  margin: 0;
+.collectorsTable td {
+  vertical-align: top;
 }
-.statusStrip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-.stripItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 3px 8px;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  background: var(--color-panel);
-  color: var(--color-ink-soft);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.stripItem svg {
-  flex: none;
+.collectorsTable td small {
+  display: block;
   color: var(--color-muted);
 }
-.stripItem code {
-  overflow: hidden;
-  max-width: 320px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--color-ink-soft);
-  font-size: 12px;
+.collectorsTable code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
 }
-.stripDot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-muted);
+.collectorsTable .collectorAction {
+  min-height: 28px;
+  padding-inline: 6px;
+  border-color: transparent;
+  background: transparent;
 }
-.stripItem[data-state=ready] {
-  border-color: rgb(23 141 112 / 26%);
-  color: var(--color-green2);
+.collectorsTable .collectorAction:hover:not(:disabled) {
+  background: var(--settings-subtle, var(--color-paper));
 }
-.stripItem[data-state=ready] .stripDot {
-  background: var(--color-mint);
-  box-shadow: 0 0 0 3px rgb(23 141 112 / 12%);
-}
-.stripItem[data-state=attention] {
-  border-color: #ecd4cb;
-  background: #fff8f5;
-  color: #a3483a;
-}
-.stripItem[data-state=attention] .stripDot {
-  background: #c05a45;
-}
-.toolSection {
-  display: grid;
-  gap: 10px;
-  margin-top: 26px;
-}
-.toolSectionHeading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-}
-.toolSectionHeading h2 {
-  margin: 0;
-  color: var(--color-ink);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -.008em;
-}
-.toolSectionHeading > span {
-  color: var(--color-muted);
-  font-size: 12px;
-}
-.toolGroups {
-  display: grid;
-  gap: 8px;
-}
-.toolGroup {
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
-  background: var(--color-panel);
-  overflow: hidden;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
-}
-.toolGroup[open] {
-  border-color: rgb(23 141 112 / 26%);
-  box-shadow: 0 10px 26px -22px rgb(15 65 49 / 45%);
-}
+
 .toolGroup > summary {
   display: flex;
   align-items: center;
@@ -120,7 +41,7 @@
   display: none;
 }
 .toolGroup > summary:hover {
-  background: var(--color-mint-pale);
+  background: var(--settings-subtle, var(--color-mint-pale));
 }
 .groupIcon {
   display: grid;
@@ -129,8 +50,8 @@
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  background: var(--color-mint-pale);
-  color: var(--color-green2);
+  background: var(--settings-subtle, var(--color-paper));
+  color: var(--color-ink-soft);
 }
 .groupTitle {
   min-width: 0;
@@ -139,36 +60,15 @@
   white-space: nowrap;
 }
 .groupHealth {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
   flex: none;
-  margin-left: auto;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--color-canvas);
+  margin-inline-start: auto;
+  padding: 0 7px;
+  border: 1px solid var(--wb-border);
+  border-radius: 6px;
+  background: var(--wb-surface-subtle);
   color: var(--color-muted);
   font-size: 12px;
-  font-weight: 500;
   font-variant-numeric: tabular-nums;
-}
-.groupHealth b {
-  color: var(--color-ink-soft);
-  font-weight: 600;
-}
-.toolGroup[data-state=ready] .groupHealth {
-  background: var(--color-mint-soft);
-  color: var(--color-green2);
-}
-.toolGroup[data-state=ready] .groupHealth b {
-  color: var(--color-green2);
-}
-.toolGroup[data-state=attention] .groupHealth {
-  background: #fff1ef;
-  color: #a3483a;
-}
-.toolGroup[data-state=attention] .groupHealth b {
-  color: #a3483a;
 }
 .groupChevron {
   flex: none;
@@ -220,7 +120,7 @@
 .table thead th {
   height: 38px;
   padding: 0 12px;
-  color: #526c60;
+  color: var(--color-muted);
   background: var(--color-mint-pale);
   font-size: 12px;
   font-weight: 600;
@@ -270,7 +170,7 @@
 }
 .category {
   font-size: 12px;
-  color: #526c60;
+  color: var(--color-muted);
   white-space: nowrap;
 }
 .summary {
@@ -284,7 +184,7 @@
 }
 .table time {
   font-size: 12px;
-  color: #526c60;
+  color: var(--color-muted);
   white-space: nowrap;
 }
 .table .statusBadge {
@@ -305,7 +205,7 @@
   height: 100dvh;
   border-left: 1px solid var(--color-line);
   background: var(--color-panel);
-  box-shadow: -20px 0 60px -30px rgb(15 65 49 / 35%);
+  box-shadow: var(--shadow-float);
   outline: none;
 }
 .drawerHeader {
@@ -314,7 +214,7 @@
   gap: 8px;
   padding: 22px 22px 16px;
   border-bottom: 1px solid var(--color-line-soft);
-  background: linear-gradient(180deg, rgb(242 248 244 / 90%), var(--color-panel));
+  background: var(--color-panel);
 }
 .drawerCategory {
   display: block;
@@ -421,7 +321,7 @@
 }
 .environmentHint {
   margin: 0 0 12px;
-  color: #526c60;
+  color: var(--color-muted);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -454,9 +354,9 @@
   border-radius: 6px;
   cursor: pointer;
 }
-.environmentOption[data-selected="true"] { border-color: var(--color-green2); background: rgba(47, 122, 96, .07); }
+.environmentOption[data-selected="true"] { border-color: var(--color-green2); background: var(--color-mint-pale); }
 .environmentOption span { display: grid; min-width: 0; gap: 2px; }
-.environmentOption small { color: #526c60; overflow-wrap: anywhere; font-size: 12px; }
+.environmentOption small { color: var(--color-muted); overflow-wrap: anywhere; font-size: 12px; }
 .environmentOption small { font-weight: 400; }
 .detailSection input[type="search"] {
   padding: 9px 10px;
@@ -468,7 +368,7 @@
   font-size: 12px;
 }
 .environmentOption > small { white-space: nowrap; }
-.environmentError { color: var(--color-red, #b54848); font-size: 12px; line-height: 1.5; }
+.environmentError { color: var(--color-alert); font-size: 12px; line-height: 1.5; }
 .checking { animation: environment-spin 1.2s linear infinite; }
 @keyframes environment-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .checking { animation: none; } }
@@ -483,7 +383,7 @@
   width: 100%;
 }
 .detailSection small {
-  color: #526c60;
+  color: var(--color-muted);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -503,7 +403,7 @@
   display: grid;
   gap: 6px;
   font-size: 12px;
-  color: #526c60;
+  color: var(--color-muted);
   overflow-wrap: anywhere;
 }
 .inspectionContext code {
@@ -522,7 +422,7 @@
 }
 .frameworkHeading span {
   font-size: 12px;
-  color: #526c60;
+  color: var(--color-muted);
 }
 .gpuReady {
   color: var(--color-green2);
@@ -564,9 +464,6 @@
   }
   .facts > div {
     grid-template-columns: 100px minmax(0, 1fr);
-  }
-  .header > button {
-    min-height: 38px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

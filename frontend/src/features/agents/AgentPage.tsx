@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   Maximize2,
   Minimize2,
   MoreHorizontal,
+  PanelLeftOpen,
   PanelRight,
+  Plus,
+  Search,
   ShieldCheck,
   FileCheck2,
+  ChevronDown,
 } from "lucide-react";
 import { api, ApiClientError, projectId } from "@/shared/lib/api";
 import {
   agentStorageKey,
+  agentStorageScope,
   readAgentStorage,
   writeAgentStorage,
 } from "@/features/agents/sessions/agentStorage";
@@ -27,9 +32,12 @@ import {
   mergeAgentSnapshot,
   useAgentSessionStream,
 } from "@/features/agents/conversation/model/agentSession";
-import { agentStatus } from "@/features/agents/conversation/model/agentPresentation";
+import { liveSessionStatus } from "@/features/agents/conversation/model/agentPresentation";
 import { useUiStore } from "@/shared/state/ui";
-import type { AgentSession } from "@/shared/types/api";
+import { desktop } from "@/shared/platform/desktop";
+import { useUnsavedChanges } from "@/features/research/useResearch";
+import { PageBar } from "@/shared/layout/PageSplitShell";
+import type { AgentSession, ResearchContext } from "@/shared/types/api";
 import { useAgentAttachmentDraft } from "./conversation/useAgentAttachmentDraft";
 import {
   AgentComposer,
@@ -38,11 +46,14 @@ import { AgentSessionRail } from "@/features/agents/sessions/AgentSessionRail";
 import { AgentResearchDrawer } from "@/features/agents/research/AgentResearchDrawer";
 import { AgentTranscript } from "@/features/agents/conversation/components/AgentTranscript";
 import { Skeleton } from "@/shared/ui/LoadingSkeleton";
-import { WorkingIndicator } from "@/features/agents/conversation/components/WorkingIndicator";
 import { AgentIcon } from "@/features/agents/icons/AgentIcon";
 import { AgentHistoryStatus } from "./sessions/AgentHistoryStatus";
 import { useAgentSubmission } from "./conversation/useAgentSubmission";
 import { SelectMenu } from "@/shared/ui/SelectMenu";
+import { AgentExecutionLocation } from "./AgentExecutionLocation";
+import { AgentConversationStart } from "./conversation/components/AgentConversationStart";
+import { awaitingResearchReview, useSessionResearch } from "./research/useSessionResearch";
+import { AgentTurnInputSchema } from "@/shared/types/schemas";
 
 const effortLabels: Record<string, [string, string]> = {
   minimal: ["极简", "Minimal"],
@@ -55,26 +66,44 @@ const effortLabels: Record<string, [string, string]> = {
 };
 
 export function AgentPage() {
-  const [params] = useSearchParams();
+  return <AgentConversationPage key={agentStorageScope()} />;
+}
+
+function AgentConversationPage() {
+  const [params, setParams] = useSearchParams();
   const focusedCandidateId = params.get("candidate") ?? undefined;
+  const linkedSession = params.get("session") || undefined;
+  const linkedNew = params.get("new") === "1";
   const project = projectId(),
     client = useQueryClient();
+  const storageScope = agentStorageScope();
+  const selectionKey = agentStorageKey("selected", "", storageScope);
+  const draftEngineKey = agentStorageKey("new-engine", "", storageScope);
   const profiles = useAgentProfiles(),
     sessions = useAgentSessions();
   const rows = sessions.data?.sessions ?? [];
   const [selected, setSelected] = useState(() =>
-    readAgentStorage<string | undefined>(
-      agentStorageKey("selected"),
+    readAgentStorage<string | null | undefined>(
+      selectionKey,
       undefined,
     ),
   );
-  const activeId = rows.some((row) => row.id === selected)
-    ? selected
-    : (rows.find((row) => !row.archived)?.id ?? rows[0]?.id);
+  const initialSession = rows.find((row) => !row.archived) ?? rows[0];
+  const activeId = linkedNew ? undefined
+    : linkedSession ?? (selected === undefined ? initialSession?.id : selected ?? undefined);
   const detail = useAgentDetail(activeId),
     session = detail.data?.id === activeId ? detail.data : undefined;
   const summary = rows.find(row => row.id === activeId);
-  const loadingSession = sessions.isPending || Boolean(activeId && detail.isPending);
+  const loadingSession = activeId ? detail.isPending : sessions.isPending;
+  const newConversation = !activeId && !sessions.isPending && !sessions.error;
+  const research = useSessionResearch(session, session?.conversationEvents ?? session?.events);
+  const projectResearch = useQuery({
+    queryKey: ["research-context", project],
+    queryFn: ({ signal }) => api<ResearchContext>("/api/research/context", { signal }),
+    enabled: newConversation,
+  });
+  const reviewCount = (newConversation ? projectResearch.data : research.data)
+    ?.candidates?.filter(awaitingResearchReview).length ?? 0;
   const {
     locale,
     agentFocus,
@@ -94,6 +123,9 @@ export function AgentPage() {
   } = useAgentAttachmentDraft(activeId, en);
   const [creating, setCreating] = useState(false),
     [title, setTitle] = useState("");
+  const dialogAttempt = useRef<{ input: string; id: string } | null>(null);
+  const [startingDraft, setStartingDraft] = useState(false);
+  const [draftEngineId, setDraftEngineId] = useState(() => readAgentStorage(draftEngineKey, ""));
   const [profileId, setProfileId] = useState(""),
     [model, setModel] = useState(""),
     [effort, setEffort] = useState("");
@@ -116,8 +148,60 @@ export function AgentPage() {
     eventId: string;
     sequence: number;
   }>();
+  const [openAt, setOpenAt] = useState<{ sessionId: string; sequence: number; target: "approval" | "latest" }>();
+  const navigationSequence = useRef(0);
+  const rememberSelection = useCallback((id: string | null) => {
+    setSelected(id);
+    writeAgentStorage(selectionKey, id);
+  }, [selectionKey]);
+  const clearSessionLink = useCallback(() => {
+    setParams(current => {
+      const next = new URLSearchParams(current);
+      for (const key of ["session", "new", "message", "approval"]) next.delete(key);
+      return next;
+    }, { replace: true });
+  }, [setParams]);
+  useEffect(() => {
+    if (linkedNew) {
+      rememberSelection(null);
+    } else {
+      if (!linkedSession || session?.id !== linkedSession) return;
+      rememberSelection(linkedSession);
+      const eventId = params.get("message");
+      const sequence = ++navigationSequence.current;
+      if (eventId) {
+        setOpenAt(undefined);
+        setSearchTarget({ sessionId: linkedSession, eventId, sequence });
+      } else {
+        setSearchTarget(undefined);
+        setOpenAt({ sessionId: linkedSession, sequence, target: params.get("approval") === "1" ? "approval" : "latest" });
+      }
+    }
+    clearSessionLink();
+  }, [linkedNew, linkedSession, session?.id, params, rememberSelection, clearSessionLink]);
   const [narrow, setNarrow] = useState(() => window.innerWidth <= 900),
     [railOverlay, setRailOverlay] = useState(false);
+  const [searchSession, setSearchSession] = useState<string>();
+  const railHidden = narrow ? !railOverlay : agentFocus || sessionRailCollapsed;
+  const searching = Boolean(activeId) && searchSession === activeId;
+  const searchTrigger = useRef<HTMLButtonElement>(null);
+  const composerInput = useRef<HTMLTextAreaElement>(null);
+  const changesTrigger = useRef<HTMLButtonElement>(null);
+  const expandRail = () => {
+    if (narrow) setRailOverlay(true);
+    else {
+      if (agentFocus) toggleAgentFocus();
+      if (sessionRailCollapsed) toggleSessionRail();
+    }
+  };
+  const openCreate = () => {
+    if (creating || actionLock.current) return;
+    dialogAttempt.current = null;
+    setTitle("");
+    setError("");
+    setProfileId(session?.profileId ?? profile?.id ?? "");
+    setCreating(true);
+  };
   useEffect(() => {
     const resize = () => setNarrow(window.innerWidth <= 900);
     window.addEventListener("resize", resize);
@@ -128,9 +212,7 @@ export function AgentPage() {
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setRailOverlay(false);
-        document
-          .querySelector<HTMLButtonElement>(".session-rail-toggle")
-          ?.focus();
+        requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".conversation-head .session-rail-toggle")?.focus());
       }
     };
     window.addEventListener("keydown", escape);
@@ -139,13 +221,14 @@ export function AgentPage() {
   const contextTrigger = useRef<HTMLButtonElement>(null),
     activeRef = useRef(activeId);
   activeRef.current = activeId;
-  const key = agentStorageKey("draft", activeId);
+  const key = agentStorageKey("draft", activeId, storageScope);
   const [draftState, setDraftState] = useState(() => ({
     key,
     value: readAgentStorage(key, ""),
   }));
   const draft =
     draftState.key === key ? draftState.value : readAgentStorage(key, "");
+  useUnsavedChanges(Boolean(desktop && (draft.trim() || images.length || uploadingImages)), { guardNavigation: false });
   const setDraft = useCallback(
     (value: string) => {
       writeAgentStorage(key, value);
@@ -154,12 +237,20 @@ export function AgentPage() {
     [key],
   );
   const available = profiles.data?.profiles ?? [];
-  const profile =
-    available.find(
-      (item) => item.id === (creating ? profileId : session?.profileId),
-    ) ??
+  const defaultEngine = available.find((item) => item.id === profiles.data?.defaultProfileId);
+  const draftEngine = available.find((item) => item.id === draftEngineId) ??
+    (defaultEngine?.availability === "ready" ? defaultEngine : undefined) ??
     available.find((item) => item.availability === "ready") ??
+    defaultEngine ??
     available[0];
+  const boundEngineId = session?.profileId ?? summary?.profileId;
+  const boundEngine = available.find((item) => item.id === boundEngineId);
+  const boundProvider = session?.provider ?? summary?.provider;
+  const headerEngine = activeId ? boundEngine?.label ?? boundProvider ?? boundEngineId : draftEngine?.label;
+  const profile = creating
+    ? available.find((item) => item.id === profileId) ?? draftEngine
+    : boundEngineId ? boundEngine : draftEngine;
+  const canStart = Boolean(newConversation && draftEngine?.availability === "ready");
   const models = profile?.models?.length
     ? profile.models
     : profile?.model
@@ -170,22 +261,21 @@ export function AgentPage() {
     profile?.reasoningEfforts ??
     [];
   const reasoningKey = reasoning.join("|");
+  const initialEffort = (!creating && session?.reasoningEffort) || profile?.reasoningEffort || "";
   useEffect(() => {
-    if (effort && !reasoningKey.split("|").includes(effort)) setEffort("");
-  }, [effort, reasoningKey]);
-  const initialModel = profile?.model || profile?.models?.[0]?.id || "";
+    if (effort && effort !== initialEffort && reasoningKey && !reasoningKey.split("|").includes(effort)) setEffort("");
+  }, [effort, initialEffort, reasoningKey]);
+  const initialModel = profile?.model || "";
+  const modelSession = creating ? undefined : activeId;
+  const modelDefault = (!creating && session?.model) || initialModel;
   useEffect(() => {
-    setModel((!creating && session?.model) || initialModel);
-    setEffort(
-      (!creating && session?.reasoningEffort) || profile?.reasoningEffort || "",
-    );
+    setModel(modelDefault);
+    setEffort(initialEffort);
   }, [
-    activeId,
+    modelSession,
     profile?.id,
-    initialModel,
-    profile?.reasoningEffort,
-    session?.model,
-    session?.reasoningEffort,
+    modelDefault,
+    initialEffort,
     creating,
   ]);
   useEffect(() => {
@@ -196,11 +286,13 @@ export function AgentPage() {
     setSource(undefined);
   }, [activeId]);
   const select = (id: string, eventId?: string) => {
-    setSelected(id);
+    rememberSelection(id);
     setRailOverlay(false);
-    writeAgentStorage(agentStorageKey("selected"), id);
-    if (eventId)
-      setSearchTarget({ sessionId: id, eventId, sequence: Date.now() });
+    if (linkedSession || linkedNew) clearSessionLink();
+    if (eventId) {
+      setOpenAt(undefined);
+      setSearchTarget({ sessionId: id, eventId, sequence: ++navigationSequence.current });
+    }
   };
   const put = useCallback(
     (value: AgentSession) => {
@@ -245,26 +337,77 @@ export function AgentPage() {
       setBusy(false);
     }
   };
+  const createSession = async (
+    input: { profileId: string; title: string; model?: string; reasoningEffort?: string },
+    clientSessionId: string,
+  ) => {
+    const session = await request<AgentSession>("/api/agent-sessions", {
+      method: "POST",
+      body: JSON.stringify({ ...input, clientSessionId }),
+    });
+    if (!session.id) throw new Error(en ? "The session response was incomplete. Try again." : "会话创建响应不完整，请重试。");
+    return session;
+  };
+  const defaultTitle = en ? "Research conversation" : "研究会话";
   const create = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (profile?.availability !== "ready") return;
     await run(async () => {
-      const value = await request<AgentSession>("/api/agent-sessions", {
-        method: "POST",
-        body: JSON.stringify({
-          profileId: profile?.id,
-          title: title.trim() || (en ? "Research conversation" : "研究会话"),
-          model: model || undefined,
-          reasoningEffort: effort,
-        }),
-      });
-      put(value);
-      select(value.id);
+      const input = {
+        profileId: profile.id,
+        title: title.trim() || defaultTitle,
+        model: model || undefined,
+        reasoningEffort: effort,
+      };
+      const signature = JSON.stringify(input);
+      const previous = dialogAttempt.current;
+      const clientSessionId = previous?.input === signature ? previous.id : crypto.randomUUID();
+      dialogAttempt.current = { input: signature, id: clientSessionId };
+      const value = await createSession(input, clientSessionId);
+      dialogAttempt.current = null;
+      enterSession(value);
       setCreating(false);
       setTitle("");
       await refresh(value.id);
     });
   };
-  const { send, failure, retry, recover, isSubmitting } = useAgentSubmission({ activeId, activeRef, session, draft, images, model, effort, uploadingImages, en, key, setDraft, setImages, setDraftState, put, refresh, request, setError });
+  const enterSession = (value: AgentSession) => {
+    put(value);
+    client.setQueryData<{ sessions: AgentSession[] }>(
+      ["agent-sessions", project],
+      (current) => ({ ...current, sessions: [value, ...(current?.sessions ?? []).filter((item) => item.id !== value.id)] }),
+    );
+    select(value.id);
+  };
+  const { send: sendCurrent, sendFirst, failure, retry, recover, isSubmitting, regenerate, canRegenerate } = useAgentSubmission({ activeId, activeRef, session, draft, images, model, effort, uploadingImages, en, storageScope, key, setDraft, setImages, setDraftState, put, refresh, request, setError });
+  const send = () => {
+    if (session) {
+      sendCurrent();
+      return;
+    }
+    if (!canStart || !draftEngine || actionLock.current || !draft.trim() || draft.trimStart().startsWith("/")) return;
+    setStartingDraft(true);
+    rememberSelection(null);
+    void run(async () => {
+      const input = AgentTurnInputSchema.parse({ text: draft, model: model || undefined, reasoningEffort: effort });
+      const attemptKey = agentStorageKey("new-session", draftEngine.id, storageScope);
+      const clientSessionId = readAgentStorage(attemptKey, "") || crypto.randomUUID();
+      writeAgentStorage(attemptKey, clientSessionId);
+      const value = await createSession({
+        profileId: draftEngine.id,
+        title: defaultTitle,
+        model: input.model,
+        reasoningEffort: input.reasoningEffort,
+      }, clientSessionId);
+      writeAgentStorage(attemptKey, undefined);
+      setDraft("");
+      const submitted = sendFirst(value, { ...input, reasoningEffort: effort, clientMessageId: clientSessionId });
+      enterSession(value);
+      setStartingDraft(false);
+      requestAnimationFrame(() => composerInput.current?.focus());
+      await submitted;
+    }).finally(() => setStartingDraft(false));
+  };
   const cancel = () =>
     void run(async () => {
       if (!activeId) return;
@@ -331,6 +474,10 @@ export function AgentPage() {
     setTab("context");
     setContextOpen(true);
   }, []);
+  const toggleDrawer = (next: "changes" | "context") => {
+    setContextOpen(!contextOpen || tab !== next);
+    setTab(next);
+  };
   const onReview = useCallback(
     async (id: string, decision: string, revision: unknown) => {
       try {
@@ -398,20 +545,28 @@ export function AgentPage() {
     executing = ["running", "awaiting_permission"].includes(
       session?.status ?? "",
     );
-  const label = stopping
-    ? agentStatus("stopping", en)
-    : agentStatus(session?.status ?? "ready", en);
-  const modelOptions = models.map((item) => ({
+  const liveStatus = stopping ? undefined : liveSessionStatus(session ?? summary);
+  const modelOptions = models.filter((item) => item.id).map((item) => ({
     value: item.id,
     label: item.label,
   }));
+  const effectiveModel = model || (!creating ? session?.model : undefined) || initialModel;
+  if (effectiveModel && !modelOptions.some((option) => option.value === effectiveModel))
+    modelOptions.unshift({ value: effectiveModel, label: effectiveModel });
+  if (!initialModel && (creating || !session?.model))
+    modelOptions.unshift({ value: "", label: en ? "Default model" : "默认模型" });
+  const effectiveEffort = effort || "";
+  const effortLevels = [...new Set([...reasoning, ...(effectiveEffort ? [effectiveEffort] : [])])];
   const effortOptions = [
     { value: "", label: en ? "Default reasoning" : "默认推理" },
-    ...reasoning.map((value) => ({
+    ...effortLevels.map((value) => ({
       value,
-      label: effortLabels[value]?.[en ? 1 : 0] ?? value,
+      label: en ? `${effortLabels[value]?.[1] ?? value} reasoning` : `${effortLabels[value]?.[0] ?? value}推理`,
     })),
   ];
+  const changesLabel = en ? "Research changes" : "研究变更";
+  const changesActive = contextOpen && tab === "changes";
+  const contextActive = contextOpen && tab === "context";
   return (
     <section
       className={`agent-page agent-workbench ${agentFocus ? "is-focused" : ""}`}
@@ -447,57 +602,79 @@ export function AgentPage() {
         )}
         <AgentSessionRail
           sessions={rows}
+          profiles={available}
           activeId={activeId}
-          collapsed={narrow ? !railOverlay : agentFocus || sessionRailCollapsed}
+          activeStatus={liveStatus}
+          collapsed={railHidden}
           floating={narrow && railOverlay}
           en={en}
           pending={busy}
           loading={sessions.isPending && !sessions.data}
           failed={Boolean(sessions.error)}
           onSelect={select}
-          onCreate={() => {
-            setProfileId(session?.profileId ?? profile?.id ?? "");
-            setCreating(true);
-          }}
-          onToggle={() => {
-            if (narrow) setRailOverlay((value) => !value);
-            else if (agentFocus) {
-              toggleAgentFocus();
-              if (sessionRailCollapsed) toggleSessionRail();
-            } else toggleSessionRail();
-          }}
+          onCreate={openCreate}
+            onToggle={() => {
+              if (narrow) setRailOverlay(false);
+              else toggleSessionRail();
+              requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(".conversation-head .session-rail-toggle")?.focus());
+            }}
           onUpdate={updateSession}
         />
-        <section className="agent-panel conversation">
-          <div className="conversation-head">
+        <section className="agent-panel conversation wb-canvas">
+          <PageBar className="conversation-head" left={<>
+            {railHidden && <>
+              <button type="button" className="icon-button session-rail-toggle" aria-label={en ? "Expand sessions" : "展开会话列表"} title={en ? "Expand sessions" : "展开会话列表"} aria-expanded={false} onClick={expandRail}><PanelLeftOpen size={16} aria-hidden /></button>
+              <button type="button" className="icon-button" aria-label={en ? "New session" : "新建会话"} title={en ? "New session" : "新建会话"} onClick={openCreate}><Plus size={16} aria-hidden /></button>
+            </>}
             <div className="conversation-title">
-              <span className="conversation-mark">
-                {loadingSession ? <Skeleton width={16} height={16} /> : <AgentIcon profile={session ? profile : profiles.data?.profiles.find(item => item.id === summary?.profileId)} size={15} />}
+              <span className="conversation-mark" role={headerEngine ? "img" : undefined} aria-label={headerEngine} title={headerEngine}>
+                {loadingSession ? <Skeleton width={15} height={15} /> : (
+                  <AgentIcon profile={activeId ? boundEngine ?? { id: boundEngineId, provider: boundProvider } : draftEngine} size={15} />
+                )}
               </span>
-              <div>
-                <h2 translate="no">
-                  {session?.title ?? summary?.title ?? (loadingSession ? <Skeleton width={160} height={18} /> : en ? "Agent conversation" : "Agent 会话")}
-                </h2>
-                <span
-                  className={`conversation-status status-${stopping ? "stopping" : (session?.status ?? "idle")}`}
-                  data-session-status={loadingSession ? "loading" : stopping ? "stopping" : (session?.status ?? "unavailable")}
-                >
-                  {loadingSession ? <Skeleton width={64} height={12} /> : !session ? "—" : session.status === "running" && !stopping ? (
-                    <WorkingIndicator
-                      session={session}
-                      events={session.conversationEvents ?? []}
-                      en={en}
-                    />
-                  ) : (
-                    <>
-                      <i />
-                      {label}
-                    </>
-                  )}
-                </span>
-              </div>
+              <h2 translate="no" aria-label={newConversation ? draftEngine?.label : undefined} title={session?.title ?? summary?.title}>
+                {newConversation && available.length ? (
+                  <DropdownMenu.Root>
+                    <DropdownMenu.Trigger asChild>
+                      <button type="button" className="agent-engine-trigger" disabled={startingDraft || creating} aria-label={en ? `Choose engine for new conversation · ${draftEngine?.label ?? ""}` : `选择新会话引擎 · ${draftEngine?.label ?? ""}`}>
+                        <span>{draftEngine?.label}</span><ChevronDown size={13} aria-hidden />
+                      </button>
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Portal>
+                      <DropdownMenu.Content className="agent-menu agent-engine-menu" align="start" sideOffset={5}>
+                        <DropdownMenu.RadioGroup value={draftEngine?.id} onValueChange={(id) => {
+                          setDraftEngineId(id);
+                          writeAgentStorage(draftEngineKey, id);
+                        }}>
+                          {available.map((item) => (
+                            <DropdownMenu.RadioItem value={item.id} key={item.id} disabled={item.availability !== "ready"}>
+                              <AgentIcon profile={item} size={14} />
+                              <span>{item.label}</span>
+                              {item.id === defaultEngine?.id && <small>{en ? "Default" : "默认"}</small>}
+                              {item.availability !== "ready" && <small>{en ? "Unavailable" : "不可用"}</small>}
+                            </DropdownMenu.RadioItem>
+                          ))}
+                        </DropdownMenu.RadioGroup>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Portal>
+                  </DropdownMenu.Root>
+                ) : session?.title ?? summary?.title ?? (
+                  loadingSession || profiles.isPending ? <Skeleton width={128} height={16} /> : en ? "Choose an Agent" : "选择 Agent"
+                )}
+              </h2>
+              <span
+                className="conversation-status"
+                data-session-status={loadingSession ? "loading" : stopping ? "stopping" : (session?.status ?? "unavailable")}
+                data-live-status={liveStatus}
+                hidden={!liveStatus}
+              >
+                {liveStatus === "running" && (en ? "Running" : "运行中")}
+                {liveStatus === "awaiting_permission" && (en ? "Awaiting approval" : "待审批")}
+              </span>
             </div>
+            </>} right={
             <div className="conversation-actions">
+              <button type="button" ref={searchTrigger} className="icon-button" disabled={!session} aria-label={en ? "Search this conversation" : "搜索当前会话"} title={en ? "Search this conversation" : "搜索当前会话"} aria-expanded={searching} onClick={() => setSearchSession(searching ? undefined : activeId)}><Search size={15} aria-hidden /></button>
               {session?.permissionGrants?.length ? (
                 <button
                   className="permission-mode-chip"
@@ -546,23 +723,29 @@ export function AgentPage() {
                   </button>
                 )}
               <button
-                className="button conversation-context-button"
-                onClick={() => {
-                  setTab("changes");
-                  setContextOpen(true);
-                }}
+                ref={changesTrigger}
+                className={`button conversation-context-button ${changesActive ? "is-active" : ""}`}
+                aria-label={changesLabel}
+                aria-description={reviewCount ? (en ? `${reviewCount} awaiting review` : `${reviewCount} 项待审阅`) : undefined}
+                title={changesLabel}
+                aria-expanded={changesActive}
+                onClick={() => toggleDrawer("changes")}
               >
                 <FileCheck2 size={15} />
-                {en ? "Research changes" : "研究变更"}
+                <span className="conversation-action-label">{changesLabel}</span>
+                {reviewCount > 0 && <span className="conversation-review-count" aria-hidden="true">{reviewCount}</span>}
               </button>
               <button
                 ref={contextTrigger}
-                className={`button conversation-context-button ${contextOpen ? "is-active" : ""}`}
-                aria-expanded={contextOpen}
-                onClick={() => setContextOpen((value) => !value)}
+                className={`button conversation-context-button ${contextActive ? "is-active" : ""}`}
+                aria-label={en ? "Context" : "上下文"}
+                title={en ? "Context" : "上下文"}
+                aria-expanded={contextActive}
+                disabled={!session}
+                onClick={() => toggleDrawer("context")}
               >
                 <PanelRight size={15} />
-                {en ? "Context" : "上下文"}
+                <span className="conversation-action-label">{en ? "Context" : "上下文"}</span>
               </button>
               <button
                 className="icon-button"
@@ -649,7 +832,7 @@ export function AgentPage() {
                 </DropdownMenu.Root>
               )}
             </div>
-          </div>
+          } />
           {session?.archived && (
             <div className="archived-session-banner">
               {en ? "This conversation is archived." : "此会话已归档。"}
@@ -678,14 +861,40 @@ export function AgentPage() {
             }
             onSource={onSource}
             onReview={onReview}
+            onRegenerate={regenerate}
+            regenerateDisabled={!canRegenerate || stopping || disconnected}
+            searchOpen={searching}
+            research={research}
+            start={newConversation && (
+              <AgentConversationStart
+                en={en}
+                engine={draftEngine?.label}
+                isDefault={Boolean(draftEngine && draftEngine.id === defaultEngine?.id)}
+                ready={canStart}
+                starting={startingDraft}
+                onPick={(prompt) => {
+                  setDraft([draft.trimEnd(), prompt].filter(Boolean).join("\n\n").slice(0, 10_000));
+                  composerInput.current?.focus();
+                }}
+              />
+            )}
+            onCloseSearch={() => {
+              setSearchSession(undefined);
+              searchTrigger.current?.focus();
+            }}
             searchTarget={
               searchTarget?.sessionId === activeId ? searchTarget : undefined
             }
+            openAt={openAt?.sessionId === activeId ? openAt : undefined}
           />
           <AgentComposer
             key={`composer:${activeId}`}
             session={session}
-            loading={loadingSession}
+            inputRef={composerInput}
+            newConversation={newConversation}
+            canStart={canStart && !creating}
+            starting={startingDraft}
+            loading={loadingSession || profiles.isPending}
             draft={draft}
             setDraft={setDraft}
             images={images}
@@ -696,7 +905,7 @@ export function AgentPage() {
             en={en}
             submitting={isSubmitting}
             stopping={stopping}
-            model={model}
+            model={effectiveModel}
             effort={effort}
             models={modelOptions}
             efforts={effortOptions}
@@ -732,7 +941,7 @@ export function AgentPage() {
           setSource={setSource}
           onClose={() => {
             setContextOpen(false);
-            contextTrigger.current?.focus();
+            (tab === "changes" ? changesTrigger : contextTrigger).current?.focus();
           }}
           onReview={onReview}
           busy={busy}
@@ -752,10 +961,10 @@ export function AgentPage() {
       <Dialog.Root
         open={creating}
         onOpenChange={(value) => {
-          if (!busy) {
-            setCreating(value);
-            setError("");
-          }
+          if (value || actionLock.current) return;
+          dialogAttempt.current = null;
+          setCreating(false);
+          setError("");
         }}
       >
         <Dialog.Portal>
@@ -766,6 +975,7 @@ export function AgentPage() {
             </Dialog.Title>
 
             <form onSubmit={create}>
+              {creating && <AgentExecutionLocation en={en} />}
               {error && (
                 <div className="form-error" role="alert">
                   {error}

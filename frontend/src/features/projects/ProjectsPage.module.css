@@ -70,7 +70,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #98a49e;
+  color: var(--color-ink-soft);
   opacity: 0.72;
 }
 .deleteButton:hover,
@@ -122,11 +122,6 @@
 .deleteForm footer button {
   min-height: 44px;
 }
-.confirmDelete {
-  color: var(--color-panel);
-  background: var(--color-alert);
-  border-color: var(--color-alert);
-}
 .notice {
   margin-bottom: 16px;
   font-size: 14px;
@@ -152,15 +147,13 @@
   gap: 10px;
   flex-wrap: wrap;
 }
-.createProject {
-  border-color: #134D36;
-  background: #134D36;
-  color: #fff !important;
+.headerActions .createProject {
+  border-color: var(--color-primary-action);
+  background: var(--color-primary-action);
 }
-.createProject:hover {
-  border-color: #0F3C2A;
-  background: #0F3C2A;
-  color: #fff !important;
+.headerActions .createProject:hover {
+  border-color: var(--color-primary-hover);
+  background: var(--color-primary-hover);
 }
 .projectCell {
   min-width: 220px;
@@ -178,8 +171,8 @@
   width: max-content;
   padding: 3px 7px;
   border-radius: 999px;
-  background: #E6F4EE;
-  color: #134D36;
+  background: var(--color-mint-soft);
+  color: var(--color-green2);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
@@ -212,7 +205,7 @@
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: #98a49e;
+  color: var(--color-ink-soft);
   opacity: 0.55;
 }
 .copyId:hover,
@@ -234,25 +227,25 @@
   white-space: nowrap;
 }
 .roleBadge {
-  background: #F0F3F1;
-  color: #5D6D65;
+  background: var(--color-paper);
+  color: var(--color-muted);
 }
 .statusBadge {
-  background: #E6F4EE;
-  color: #134D36;
+  background: var(--color-mint-soft);
+  color: var(--color-green2);
 }
 .statusBadge i {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #178D70;
+  background: var(--status-succeeded);
 }
 .statusArchived {
-  background: #F0F3F1;
-  color: #68766E;
+  background: var(--color-paper);
+  color: var(--color-muted);
 }
 .statusArchived i {
-  background: #98A49E;
+  background: var(--status-unknown);
 }
 .openHint {
   flex: 0 0 auto;

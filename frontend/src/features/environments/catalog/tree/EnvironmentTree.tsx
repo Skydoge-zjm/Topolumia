@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { api } from "@/shared/lib/api";
 import { environmentHeaders } from "@/features/environments/ssh/ssh";
+import { SettingsGroup } from "@/features/settings/SettingsPrimitives";
 import type {
   EnvironmentCatalog,
   CatalogEnvironment,
@@ -99,12 +100,9 @@ export function EnvironmentTree({
       aria-label={en ? "Research environments" : "科研环境"}
       data-scope={scope}
     >
-      <div className={styles.sectionHeading}>
-        <div>
-          <h2>{en ? "Research environments" : "科研环境"}</h2>
-
-        </div>
-        {canManage && (
+      <SettingsGroup
+        title={en ? "Interpreters" : "解释器"}
+        action={canManage && (
           <button
             className="button"
             onClick={() => {
@@ -116,7 +114,7 @@ export function EnvironmentTree({
             {en ? "Add interpreter" : "添加解释器"}
           </button>
         )}
-      </div>
+      >
           {showCurrent && (
             <div className={styles.currentEnvironment}>
               {en ? "Project current" : "项目当前环境"}：
@@ -254,6 +252,7 @@ export function EnvironmentTree({
           onClose={() => setPackages(null)}
         />
       )}
+      </SettingsGroup>
     </section>
   );
 }

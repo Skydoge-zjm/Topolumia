@@ -34,6 +34,7 @@ export type RouteContext = Pick<
   response: ServerResponse;
   url: URL;
   pathname: string;
+  researchApiUrl: string;
   requestedProjectId: string;
   requestActor: CollaborationActor;
   commandActor: CollaborationActor;

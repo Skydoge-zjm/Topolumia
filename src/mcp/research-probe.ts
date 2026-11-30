@@ -6,7 +6,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Readable } from "node:stream";
 import type { ResearchMcpBinding } from "../domain/agents/agent-types.js";
 
-export async function openResearchMcp(binding: Pick<ResearchMcpBinding, "command" | "args" | "cwd" | "env">) {
+export async function openResearchMcp(binding: Pick<ResearchMcpBinding, "command" | "args" | "cwd" | "env">, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const transport = new StdioClientTransport({
     command: binding.command,
     args: binding.args,
@@ -19,8 +20,16 @@ export async function openResearchMcp(binding: Pick<ResearchMcpBinding, "command
     name: "topolumia-integration",
     version: "1.0.0",
   });
+  let interruptedClose: Promise<void> | undefined;
+  const abort = () => {
+    interruptedClose = transport.close();
+    void interruptedClose.catch(() => {});
+  };
+  signal?.addEventListener("abort", abort, { once: true });
   try {
-    await client.connect(transport, { timeout: 15000 });
+    // Closing the owned stdio process also interrupts initialization before the
+    // SDK has an in-flight request to cancel.
+    await client.connect(transport, { timeout: 15000, signal });
     return {
       client,
       close: async () => {
@@ -40,14 +49,16 @@ export async function openResearchMcp(binding: Pick<ResearchMcpBinding, "command
       },
     };
   } catch (error) {
-    await transport.close();
+    await (interruptedClose ?? transport.close());
     throw error;
+  } finally {
+    signal?.removeEventListener("abort", abort);
   }
 }
-export async function verifyResearchMcp(binding: Pick<ResearchMcpBinding, "command" | "args" | "cwd" | "env">) {
-  const connection = await openResearchMcp(binding);
+export async function verifyResearchMcp(binding: Pick<ResearchMcpBinding, "command" | "args" | "cwd" | "env">, signal?: AbortSignal) {
+  const connection = await openResearchMcp(binding, signal);
   try {
-    const { tools } = await connection.client.listTools();
+    const { tools } = await connection.client.listTools(undefined, { signal });
     if (
       !tools.some((tool) => tool.name === "get_context") ||
       tools.some((tool) => !Object.hasOwn(researchTools, tool.name))
@@ -56,7 +67,7 @@ export async function verifyResearchMcp(binding: Pick<ResearchMcpBinding, "comma
     const result = await connection.client.callTool(
       { name: "get_context", arguments: {} },
       undefined,
-      { timeout: 25000 },
+      { timeout: 25000, signal },
     );
     const structured = result.structuredContent as Record<string, unknown> | undefined;
     const nativeExecution = result._meta?.execution;

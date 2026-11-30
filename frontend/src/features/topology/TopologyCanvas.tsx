@@ -5,6 +5,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { ArrowDownRight, ArrowLeft, ArrowUpLeft, ChevronDown, ChevronRight, ExternalLink, Focus, Info, Layers, Maximize2, Minus, Plus, RotateCcw, Spline } from "lucide-react";
 import { Link } from "react-router-dom";
 import { groupRef, objectKey } from "@domain/research/object-ref";
+import { uiPreferences } from "@/shared/platform/preferences";
 import { objectUrl, text } from "@/features/research/model";
 import type { ResearchObjectRef } from "@/features/research/model";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
@@ -166,17 +167,17 @@ export function TopologyCanvas({ graph, en, onOpen, onExpand, storageScope, sele
       if (pending?.restore) saved = positionsOf(pending.restore.layout);
       else if (!reset && !pending && (!initialized.current || !shapeChanged)) {
         if (initialized.current) saved = positionsOf(layoutRef.current);
-        else try { saved = JSON.parse(localStorage.getItem(storageKey) ?? "{}"); } catch { /* Use the measured layout. */ }
+        else try { saved = JSON.parse(uiPreferences.getItem(storageKey) ?? "{}"); } catch { /* Use the measured layout. */ }
       }
       if (pending && !pending.restore && ["expand", "focus"].includes(pending.action.kind)) {
-        try { const points: Record<string, SavedPoint> = JSON.parse(localStorage.getItem(storageKey) ?? "{}"); saved = Object.fromEntries(Object.entries(points).filter(([, point]) => Boolean(point.parentId))); }
+        try { const points: Record<string, SavedPoint> = JSON.parse(uiPreferences.getItem(storageKey) ?? "{}"); saved = Object.fromEntries(Object.entries(points).filter(([, point]) => Boolean(point.parentId))); }
         catch { /* Use freshly measured member positions. */ }
       }
       applyPositions(scene, saved); rememberPreview(scene, graph);
       if (pending?.restore) {
         let points: Record<string, SavedPoint> = {};
-        try { points = JSON.parse(localStorage.getItem(storageKey) ?? "{}"); } catch { /* Replace unreadable saved coordinates. */ }
-        localStorage.setItem(storageKey, JSON.stringify({ ...points, ...positionsOf(scene) }));
+        try { points = JSON.parse(uiPreferences.getItem(storageKey) ?? "{}"); } catch { /* Replace unreadable saved coordinates. */ }
+        uiPreferences.setItem(storageKey, JSON.stringify({ ...points, ...positionsOf(scene) }));
       }
       layoutRef.current = scene; setLayout(scene);
       if (pending?.restore) moveCamera(pending.restore.camera);
@@ -332,7 +333,7 @@ export function TopologyCanvas({ graph, en, onOpen, onExpand, storageScope, sele
     }}
     onPointerUp={() => {
       const current = drag.current;
-      if (current?.moved && current.id) { localStorage.setItem(storageKey, JSON.stringify(positionsOf(layoutRef.current))); rememberPreview(layoutRef.current, graph); }
+      if (current?.moved && current.id) { uiPreferences.setItem(storageKey, JSON.stringify(positionsOf(layoutRef.current))); rememberPreview(layoutRef.current, graph); }
       // A plain click on empty canvas releases the selection.
       if (current && !current.moved && !current.id && selection.length) onSelect(null, false);
       drag.current = null;
@@ -404,7 +405,7 @@ export function TopologyCanvas({ graph, en, onOpen, onExpand, storageScope, sele
     {[...contexts.values()].slice(0, 6).map(context => <button className="topology-context-link" key={context.id} style={{ left: context.x, top: context.y }} aria-label={`${en ? "Locate external object" : "定位外部对象"} ${context.label}`} onClick={() => { const frame = layout.frames[context.id]; if (frame) moveCamera(cameraForFrame(frame, viewport(), 0.6)); }}>{context.incoming ? <ArrowUpLeft size={13} /> : <ArrowDownRight size={13} />}<span>{context.label}</span></button>)}
     {selectedEdge && <ResearchDialog title={selectedEdge.projected ? (en ? "Projected member relations" : "成员关系投影") : (en ? "Research relation" : "科研关系")} onClose={() => setSelectedEdge(null)}>{selectedEdge.origins.map(edge => <div className="group-relation-path" key={edge.id}><Link to={objectUrl(edge.from)}>{edge.fromLabel}</Link><span className="relation-type">{text(edge.label, en) || relationTypeLabel(edge.type, en)}</span><span aria-hidden="true">→</span><Link to={objectUrl(edge.to)}>{edge.toLabel}</Link></div>)}</ResearchDialog>}
     {Object.keys(layout.frames).length >= 6 && <Minimap layout={layout} graph={graph} camera={camera} viewport={viewportSize} selection={selection} en={en} onCenter={point => { const size = viewport(), current = cameraRef.current; moveCamera({ scale: current.scale, x: size.width / 2 - point.x * current.scale, y: size.height / 2 - point.y * current.scale }); }} />}
-    <div className="research-canvas-controls"><button className="button" aria-label={en ? "Zoom out" : "缩小"} onClick={() => zoom(1 / 1.15)}><Minus size={15} /></button><span>{Math.round(camera.scale * 100)}%</span><button className="button" aria-label={en ? "Zoom in" : "放大"} onClick={() => zoom(1.15)}><Plus size={15} /></button><button className="button" aria-label={en ? "Fit graph" : "适配视图"} title={en ? "Fit graph" : "适配视图"} onClick={() => moveCamera(cameraForFrame(activeFrame ?? layoutBounds(layout.frames, layout.roots), viewport(), activeFrame ? 0.8 : 0.88, activeFrame ? 1.8 : 1))}><Maximize2 size={15} /></button><button className="button" aria-label={en ? "Reset layout" : "重置布局"} title={en ? "Reset layout" : "重置布局"} onClick={() => { localStorage.removeItem(storageKey); setResetRevision(value => value + 1); }}><RotateCcw size={15} /></button></div>
+    <div className="research-canvas-controls"><button className="button" aria-label={en ? "Zoom out" : "缩小"} onClick={() => zoom(1 / 1.15)}><Minus size={15} /></button><span>{Math.round(camera.scale * 100)}%</span><button className="button" aria-label={en ? "Zoom in" : "放大"} onClick={() => zoom(1.15)}><Plus size={15} /></button><button className="button" aria-label={en ? "Fit graph" : "适配视图"} title={en ? "Fit graph" : "适配视图"} onClick={() => moveCamera(cameraForFrame(activeFrame ?? layoutBounds(layout.frames, layout.roots), viewport(), activeFrame ? 0.8 : 0.88, activeFrame ? 1.8 : 1))}><Maximize2 size={15} /></button><button className="button" aria-label={en ? "Reset layout" : "重置布局"} title={en ? "Reset layout" : "重置布局"} onClick={() => { uiPreferences.removeItem(storageKey); setResetRevision(value => value + 1); }}><RotateCcw size={15} /></button></div>
   </div>;
 }
 

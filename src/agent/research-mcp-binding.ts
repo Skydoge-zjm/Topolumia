@@ -1,5 +1,5 @@
 import path from "node:path";
-import { mkdirSync } from "node:fs";
+import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { bundledRoot } from "../config.js";
 import { snapshotSkillBundle } from "./skill-bundle.js";
@@ -12,18 +12,29 @@ export function buildResearchMcpBinding({
   cwd,
   runtimeInstanceId = randomUUID(),
   researchSessionId = runtimeInstanceId,
-  dataRoot = path.join(cwd, ".topolumia"),
-}: { baseUrl: string; projectId: string; sessionToken: string; cwd: string; runtimeInstanceId?: string; researchSessionId?: string; dataRoot?: string }): ResearchMcpBinding {
-  const transferRoot = path.join(cwd, ".topolumia", "transfers", runtimeInstanceId);
-  mkdirSync(path.join(transferRoot,"out"),{recursive:true});
-  mkdirSync(path.join(transferRoot,"in"),{recursive:true});
+  filesRoot,
+  transfersRoot,
+}: { baseUrl: string; projectId: string; sessionToken: string; cwd: string; runtimeInstanceId?: string; researchSessionId?: string; filesRoot: string; transfersRoot?: string }): ResearchMcpBinding {
+  const stagingDirectory = transfersRoot ?? path.join(filesRoot, "transfers");
+  mkdirSync(stagingDirectory, { recursive: true, mode: 0o700 });
+  if (!lstatSync(stagingDirectory).isDirectory()) throw new Error("Invalid Agent transfer directory.");
+  if (transfersRoot) {
+    try { writeFileSync(path.join(stagingDirectory, ".gitignore"), "*\n", { flag: "wx", mode: 0o600 }); }
+    catch (error) {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "EEXIST") throw error;
+    }
+  }
+  const transferRoot = path.join(stagingDirectory, runtimeInstanceId);
+  mkdirSync(transferRoot, { mode: 0o700 });
+  mkdirSync(path.join(transferRoot, "out"), { mode: 0o700 });
+  mkdirSync(path.join(transferRoot, "in"), { mode: 0o700 });
   const source = path.join(bundledRoot,"src/agent/skills/topolumia-paper-reading");
   let skillInstructions = "";
   let skillDelivery;
   try {
     const { entryPath, bundleHash } = snapshotSkillBundle({
       sourceRoot: source,
-      destinationRoot: path.join(dataRoot, "agent-skills"),
+      destinationRoot: path.join(filesRoot, "agent-skills"),
       researchSessionId,
     });
     skillInstructions = `Skill topolumia-paper-reading: only when a paper task uses Topolumia nodes, blocks, assets or candidates, read ${entryPath} using your native file tools. For a full reading, use the user's language, save an overview followed by separate evidence blocks, and attach the original PDF last. Crop useful figures and large tables from the source. Use a compiled TeX table for a small table or key result when feasible.`;

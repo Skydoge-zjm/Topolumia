@@ -28,4 +28,8 @@ Agent 与人类共享科研对象的含义，但权限不同。执行工具获�
 
 已有权限能力为团队演进提供基础，但互联网生产部署、远程 MCP、完整协同冲突体验和托管训练调度尚未交付。本机 SSH 检测不意味着 Agent 自动迁移到远端运行。
 
+## 部署
+
+个人本机模式提供 Windows 桌面版和网页工作台。桌面用户安装后可以直接启动工作台，并从托盘接回执行中的任务。实验室部署计划覆盖服务器运行 Agent 和研究者用自己电脑的工作区运行 Agent 两种场景。 [客户端与运行需求](requirements/agent-workbench.md#客户端与运行端)
+
 相关入口：[科研模型](business/research-model.md)、[Agent 协作](business/agent-collaboration.md)、[技术地图](../technical/overview.md)。

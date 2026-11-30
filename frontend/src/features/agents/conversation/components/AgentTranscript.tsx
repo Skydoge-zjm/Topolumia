@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import {
   ArrowDown,
   ChevronDown,
@@ -19,7 +20,7 @@ import type { AgentApprovalSelection } from "@domain/agents/agent-approval";
 import { ConversationItems } from "./ConversationItems";
 import { WorkingIndicator } from "./WorkingIndicator";
 import { ConversationNavigator } from "./ConversationNavigator";
-import { useSessionResearch } from "../../research/useSessionResearch";
+import { awaitingResearchReview, type useSessionResearch } from "../../research/useSessionResearch";
 import { TurnResearchChanges } from "../../research/TurnResearchChanges";
 import { useResearchPermissions } from "@/features/research/useResearch";
 const noEvents: AgentEvent[] = [];
@@ -35,7 +36,14 @@ export function AgentTranscript({
   working,
   onSource,
   onReview,
+  onRegenerate,
+  regenerateDisabled,
+  searchOpen,
+  onCloseSearch,
   searchTarget,
+  openAt,
+  start,
+  research,
 }: {
   session?: AgentSession;
   sessionId?: string;
@@ -47,7 +55,14 @@ export function AgentTranscript({
   working: boolean;
   onSource: (ref: string, version?: string) => void;
   onReview: (id: string, decision: string, revision: unknown) => Promise<void>;
+  onRegenerate?: (prompt: Pick<ConversationItem, "text" | "attachments">) => void;
+  regenerateDisabled?: boolean;
+  searchOpen: boolean;
+  onCloseSearch: () => void;
   searchTarget?: { eventId: string; sequence: number };
+  openAt?: { sequence: number; target: "approval" | "latest" };
+  start?: ReactNode;
+  research: ReturnType<typeof useSessionResearch>;
 }) {
   const loadingHistory = (loading ?? (!ready && Boolean(sessionId))) && !ready;
   const events = session?.conversationEvents ?? session?.events ?? noEvents;
@@ -57,7 +72,16 @@ export function AgentTranscript({
     () => projector.current(events, Boolean(session?.conversationEvents)),
     [events, session?.conversationEvents],
   );
-  const research = useSessionResearch(session, events);
+  const turns = useMemo(() => {
+    const groups: { items: ConversationItem[]; prompt?: ConversationItem }[] = [];
+    for (const item of items) {
+      const prompt = item.kind === "message" && item.role === "user" ? item : undefined;
+      if (prompt || !groups.length) groups.push({ items: [item], prompt });
+      else groups[groups.length - 1].items.push(item);
+    }
+    return groups;
+  }, [items]);
+  const commandTurns = useMemo(() => new Set(session?.turns?.filter(turn => turn.kind === "command").map(turn => turn.id)), [session?.turns]);
   const turnChanges = useMemo(() => {
     const settled = new Set(
       session?.turns?.filter((turn) => turn.completedAt).map((turn) => turn.id),
@@ -90,8 +114,7 @@ export function AgentTranscript({
   }, [session?.turns, events, items, research.data?.candidates]);
   const scrollRef = useRef<HTMLDivElement>(null),
     client = useQueryClient();
-  const [searchOpen, setSearchOpen] = useState(false),
-    [query, setQuery] = useState(""),
+  const [query, setQuery] = useState(""),
     [match, setMatch] = useState(0);
   const lastRead = useRef(0),
     readInFlight = useRef(false);
@@ -232,35 +255,48 @@ export function AgentTranscript({
     }
   };
   const pending = session?.pendingApprovals ?? [];
-  const revealApproval = () => {
-    viewport.pause();
+  const reviewTurns = new Set<string>();
+  for (const approval of pending) {
+    const turnId = approval.turnId ?? session?.activeTurnId;
+    if (turnId) reviewTurns.add(turnId);
+  }
+  for (const candidate of research.data?.candidates ?? []) {
+    if (candidate.turnId && awaitingResearchReview(candidate)) reviewTurns.add(candidate.turnId);
+  }
+  const pause = viewport.pause;
+  const latest = viewport.latest;
+  const revealApproval = useCallback(() => {
     const target = scrollRef.current?.querySelector<HTMLElement>(
       ".agent-approval.is-pending",
     );
-    target?.scrollIntoView({ block: "start", behavior: "auto" });
-  };
+    if (!target) return false;
+    pause();
+    target.scrollIntoView({ block: "start", behavior: "auto" });
+    return true;
+  }, [pause]);
+  const lastOpen = useRef(0);
+  useEffect(() => {
+    if (!ready || !openAt || lastOpen.current === openAt.sequence) return;
+    if (openAt.target === "approval" && pending.length) {
+      if (!revealApproval()) return;
+    } else latest();
+    lastOpen.current = openAt.sequence;
+  }, [ready, openAt, pending.length, items, revealApproval, latest]);
   return (
     <div
       className="conversation-body"
       data-motion-enabled={working}
       data-long-conversation={messages.length > 300 || undefined}
     >
-      <div className="transcript-controls">
-        <button
-          className="icon-button"
-          aria-label={en ? "Search this conversation" : "搜索当前会话"}
-          onClick={() => setSearchOpen((open) => !open)}
-        >
-          <Search size={14} />
-        </button>
-        {pending.length > 0 && (
+      {pending.length > 0 && (
+        <div className="transcript-controls">
           <button className="pending-approval-link" onClick={revealApproval}>
             {en
               ? `${pending.length} approvals waiting · View`
               : `等待 ${pending.length} 项操作授权 · 查看`}
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {searchOpen && (
         <div className="transcript-search">
           <Search size={14} />
@@ -275,7 +311,7 @@ export function AgentTranscript({
             onKeyDown={(e) => {
               if (e.key === "Enter" && matches.length)
                 find(e.shiftKey ? match - 1 : match);
-              if (e.key === "Escape") setSearchOpen(false);
+              if (e.key === "Escape") onCloseSearch();
             }}
             placeholder={en ? "Search messages…" : "搜索消息内容…"}
           />
@@ -302,7 +338,7 @@ export function AgentTranscript({
           </button>
           <button
             aria-label={en ? "Close search" : "关闭搜索"}
-            onClick={() => setSearchOpen(false)}
+            onClick={onCloseSearch}
           >
             <X size={14} />
           </button>
@@ -313,35 +349,56 @@ export function AgentTranscript({
         scrollRef={scrollRef}
         en={en}
         onNavigate={viewport.pause}
+        reviewTurns={reviewTurns}
       />
-      <div className="conversation-scroll" ref={scrollRef} role="region" aria-label={en ? "Conversation history" : "会话历史"} aria-busy={loadingHistory}>
+      <div className={`conversation-scroll${start ? " is-starting" : ""}`} ref={scrollRef} role="region" aria-label={en ? "Conversation history" : "会话历史"} aria-busy={loadingHistory}>
         <div className="conversation-content">
           {loadError && <div className="form-error" role="alert">{loadError}{onRetry && <button className="button" onClick={onRetry}>{en ? "Retry" : "重试"}</button>}</div>}
           {loadingHistory ? (
             <LoadingSkeleton layout="conversation" label={en ? "Loading conversation…" : "正在读取会话…"} />
-          ) : loadError && !ready ? null : !items.length ? (
+          ) : loadError && !ready ? null : start || (!items.length ? (
             <div className="conversation-empty">
               <strong>
-                {sessionId ? (en ? "No messages" : "暂无消息") : (en ? "No conversation selected" : "尚未选择会话")}
+                {en ? "No messages" : "暂无消息"}
               </strong>
             </div>
           ) : (
-            <ConversationItems
-              items={items}
-              en={en}
-              groupActivities={false}
-              onApproval={approval}
-              canApproveHighRisk={permissions.approveHighRisk}
-              onSource={onSource}
-              afterItem={(item) => (
-                <TurnResearchChanges
-                  candidates={turnChanges.get(item.key) ?? []}
-                  en={en}
-                  onReview={onReview}
-                />
-              )}
-            />
-          )}
+            <div className="conversation-thread">
+              {turns.map(({ items: rows, prompt }) => {
+                const reply = prompt && rows.filter(item => item.finalReply && item.turnKey === prompt.turnKey).at(-1);
+                const regenerate = prompt && onRegenerate && reply && !commandTurns.has(prompt.turnKey ?? "") &&
+                  (prompt.text?.trim() || prompt.attachments?.length) ? {
+                    messageKey: reply.key,
+                    disabled: regenerateDisabled,
+                    run: () => {
+                      viewport.latest();
+                      onRegenerate(prompt);
+                    },
+                  } : undefined;
+                return (
+                  <div className="conversation-turn" key={rows[0].key}>
+                    <ConversationItems
+                      items={rows}
+                      en={en}
+                      groupActivities={false}
+                      deferMessages={items.length > 100}
+                      onApproval={approval}
+                      canApproveHighRisk={permissions.approveHighRisk}
+                      onSource={onSource}
+                      regenerate={regenerate}
+                      afterItem={(item) => (
+                        <TurnResearchChanges
+                          candidates={turnChanges.get(item.key) ?? []}
+                          en={en}
+                          onReview={onReview}
+                        />
+                      )}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          ))}
           {research.error && (
             <div className="agent-turn-changes" role="alert">
               {en ? "Could not load research changes." : "科研变更读取失败。"}

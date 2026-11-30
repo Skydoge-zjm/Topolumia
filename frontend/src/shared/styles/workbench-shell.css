@@ -1,0 +1,169 @@
+.app {
+  grid-template-rows: var(--wb-window-height) minmax(0, 1fr);
+  background: var(--wb-chrome);
+}
+
+.app > :is(.topbar, .project-topbar, .desktop-window-bar) {
+  min-height: 0;
+  border: 0;
+  background: var(--wb-chrome);
+}
+
+.app > :is(.topbar, .project-topbar) {
+  padding-inline: 16px;
+}
+
+.app > :is(.topbar, .project-topbar) :is(.topbar-account-trigger, .select-menu-trigger, .button) {
+  min-height: 30px;
+}
+
+.app > :is(.topbar, .project-topbar) :is(.topbar-account-trigger, .account-chip) small {
+  display: none;
+}
+
+.app .avatar {
+  background: var(--wb-nav-active);
+  color: var(--color-ink);
+}
+
+.app .sidebar {
+  border-color: transparent;
+  background: var(--wb-chrome);
+}
+
+.sidebar a.nav-item:hover { background: var(--wb-nav-hover); }
+.sidebar a.nav-item.active { background: var(--wb-nav-active); }
+
+.app .project-main { min-height: 0; }
+
+.app .main,
+.wb-canvas {
+  min-width: 0;
+  min-height: 0;
+  border-block-start: 1px solid var(--wb-border);
+  border-inline-start: 1px solid var(--wb-border);
+  border-start-start-radius: var(--wb-canvas-radius);
+  background: var(--wb-canvas);
+}
+
+.app .main:has(> .wb-split, > .agent-workbench, > .topology-workspace) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  scrollbar-gutter: auto;
+}
+
+.app .main:has(> .wb-page) { padding: 0; scrollbar-gutter: auto; }
+.wb-page > .wb-page-bar { padding-inline: var(--wb-page-inset, 24px); }
+.wb-page-content { padding: 20px 24px 28px; }
+.wb-page-bar .research-tabs { gap: 2px; margin: 0; border: 0; }
+.wb-page-bar .research-tabs button { padding: 8px 10px; white-space: nowrap; font-size: 13px; }
+.button.primary:is(:hover, :visited) { color: var(--color-on-primary); }
+
+.wb-split {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.wb-sub-sidebar {
+  flex: 0 0 var(--wb-sidebar-width);
+  min-width: 0;
+  min-height: 0;
+  background: var(--wb-chrome);
+}
+
+.wb-pane {
+  flex: 1 1 auto;
+  overflow: auto;
+}
+
+.wb-page-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+  min-height: var(--wb-page-bar-height);
+  border-bottom: 1px solid var(--wb-border);
+  background: var(--wb-canvas);
+  color: var(--wb-text);
+}
+
+.wb-page-bar-left,
+.wb-page-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wb-page-bar-left { flex: 1 1 auto; }
+.wb-page-bar-right { flex: 0 0 auto; margin-inline-start: auto; }
+
+.wb-page-bar .button {
+  min-height: 30px;
+  padding-inline: 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.button:not(.primary, .danger):hover {
+  border-color: var(--wb-border-strong);
+  background-color: var(--wb-surface-hover);
+}
+
+.wb-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: var(--wb-page-bar-height);
+  padding-inline: 12px;
+  color: var(--wb-text);
+  font-size: 13px;
+}
+
+.wb-sidebar-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  border: 1px solid var(--wb-border-strong);
+  border-radius: 7px;
+  background: var(--wb-surface);
+  color: var(--wb-text);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+  font-size: 13px;
+}
+
+.wb-sidebar-action:hover:not(:disabled) { background: var(--wb-surface-hover); }
+.wb-sidebar-action > svg { color: var(--wb-brand-action); }
+
+.wb-dot-grid {
+  background-color: var(--wb-canvas);
+  background-image: radial-gradient(var(--wb-canvas-dot) 1px, transparent 1.2px);
+  background-size: 20px 20px;
+}
+
+@media (min-width: 761px) {
+  .wb-page > .wb-page-bar { position: sticky; top: 0; z-index: 5; }
+}
+
+@media (max-width: 760px) {
+  .wb-split { flex-direction: column; height: auto; }
+  .wb-sub-sidebar { flex: none; }
+  .wb-pane { overflow: visible; }
+  .app .main:not(.agent-workspace-main) { flex: 1 0 auto; }
+  .app .main:has(> .wb-split, > .topology-workspace) { display: flex; flex-direction: column; }
+  .app .main > .topology-workspace { flex: 1; }
+  .app .main:has(> .agent-workbench) { flex: 1; overflow: hidden; }
+  .wb-page > .wb-page-bar, .wb-page-content { padding-inline: 14px; }
+  .wb-page-bar .research-tabs { overflow: auto; flex-wrap: nowrap; }
+}

@@ -6,6 +6,22 @@
 
 [shared/lib/api.ts](../../../frontend/src/shared/lib/api.ts) 统一请求与项目绑定。跨项目查询键必须包含项目身份；项目切换不能复用其他项目的结果。
 
+## 网页与桌面外壳
+
+前端入口按运行环境装配网页或桌面外壳。两个外壳分别组织顶部操作与登录布局，共用工作台侧栏、登录表单、业务路由、项目上下文和会话事件合并。桌面顶栏的前进和后退使用页面历史，并复用未保存编辑的离开确认。桌面主题向共用组件提供表面、控件和选中项颜色。关闭窗口时保留页面实例和当前会话，恢复窗口时继续显示进度与审批。 [网页外壳](../../../frontend/src/app/shells/WebShell.tsx) · [桌面外壳](../../../frontend/src/app/shells/DesktopShell.tsx) · [界面约定](../../../DESIGN.md#客户端外壳)
+
+侧栏齿轮进入外观与语言。项目列表入口只显示应用设置，工作台入口另显示当前项目的工作区、Agent 配置、科研环境和数据接入。各类别对应独立路由，共用分类栏。目录在工作区编辑，实验记录的配置入口直达数据接入。 [设置布局](../../../frontend/src/features/settings/SettingsLayout.tsx)
+
+研究总览按项目读取 `/api/research-overview`，汇集正式拓扑、待审候选、会话、记录和历程摘要。项目目标保存在项目数据库，并随研究上下文提供给 Agent。目标编辑提交时核对读到的原值。会话页按链接中的 ID 读取详情，确认目标后保存选中会话、定位消息或审批，再清除链接参数。侧栏列表独立刷新。 [总览组件](../../../frontend/src/features/overview/OverviewPage.tsx) · [总览聚合](../../../src/services/research/research-overview.ts)
+
+界面语言切换立即生效。页面通过同一接口读写语言和布局偏好。网页使用当前站点的本地存储。桌面主进程将偏好和 Agent 草稿保存在 Electron 用户资料，渲染进程在加载工作台前读取，服务重启更换回环端口时继续使用同一份数据。外观支持跟随系统、浅色和深色。托盘和桌面设置共用外观文件，前端平台模块统一读取并订阅外观，页面主题、首次引导和外观设置从同一状态更新。 [前端偏好接口](../../../frontend/src/shared/platform/preferences.ts) · [桌面偏好存储](../../../desktop/preferences.mjs) · [外观状态](../../../frontend/src/shared/platform/appearance.ts)
+
+Windows x64 版使用 Electron 和 NSIS 安装包。主窗口先加载安装包内的开屏页，同时由主进程启动随包提供的 Node.js 服务。收到就绪地址后立即切换到回环 HTTP 工作台。开屏页的重试接口只接受该主窗口内本地开屏页的调用。主进程管理托盘、外观偏好和服务退出，后端保存科研数据与会话历史。 [桌面主进程](../../../desktop/main.mjs) · [开屏页](../../../desktop/boot.html) · [打包入口](../../../scripts/desktop/windows.mjs) · [服务和运行器的启动与退出](agent-integration.md#服务和运行器的启动与退出)
+
+首次账号建立后，桌面按账号保存引导进度。引导调用本机 Agent 探测，选择跳过后可立即关联工作目录。项目准备复用工作区绑定和 Agent 配置。可选示例通过项目数据库事务写入，使用标准科研对象和待审候选。上手清单读取当前项目的拓扑、会话与审阅状态，关闭和完成状态随桌面偏好保存。 [首次引导](../../../frontend/src/features/onboarding/OnboardingWizard.tsx) · [示例写入](../../../src/services/research/onboarding-examples.ts)
+
+项目目录表单通过平台接口选择目录。Electron 主进程核对请求来自工作台主窗口，且页面地址属于它实际启动的本机项目服务时，打开系统目录对话框。其他服务目录和 SSH 目录使用工作台内的目录浏览器。选中的路径统一交给项目服务验证。 [平台接口](../../../frontend/src/shared/platform/desktop.ts) · [项目工作区表单](../../../frontend/src/features/projects/ProjectWorkspaceFields.tsx)
+
 ## 页面加载
 
 导航与页面外壳先挂载，项目上下文、路由模块和业务数据分别提供等待反馈。路由的 Suspense 与 [PageBoundary](../../../frontend/src/shared/layout/PageBoundary.tsx) 放在正文区域内，页面模块等待或失败都不卸载导航和账号区域。

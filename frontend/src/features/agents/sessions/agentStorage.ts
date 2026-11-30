@@ -1,11 +1,16 @@
 import { projectId } from "../../../shared/lib/api";
+import { uiPreferences } from "../../../shared/platform/preferences";
 
-export function agentStorageKey(part: string, sessionId = "") {
-  return `topolumia:agent:v1:${localStorage.getItem("topolumia-actor-id") ?? "local"}:${projectId()}:${part}:${sessionId}`;
+export function agentStorageScope() {
+  return `topolumia:agent:v1:${localStorage.getItem("topolumia-actor-id") ?? "local"}:${projectId()}`;
+}
+
+export function agentStorageKey(part: string, sessionId = "", scope = agentStorageScope()) {
+  return `${scope}:${part}:${sessionId}`;
 }
 export function readAgentStorage<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = uiPreferences.getItem(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
@@ -13,9 +18,9 @@ export function readAgentStorage<T>(key: string, fallback: T): T {
 }
 export function writeAgentStorage(key: string, value: unknown) {
   try {
-    if (value === undefined) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(value));
+    if (value === undefined) uiPreferences.removeItem(key);
+    else uiPreferences.setItem(key, JSON.stringify(value));
   } catch {
-    /* The current draft/view remains usable when browser storage is full. */
+    /* Keep the current draft and view usable when storage is full. */
   }
 }

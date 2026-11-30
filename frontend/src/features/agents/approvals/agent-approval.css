@@ -1,6 +1,6 @@
 .agent-approval { width: min(820px, 100%); min-width: 0; border: 1px solid var(--color-line); border-radius: 10px; margin: 8px auto; overflow: hidden; font-family: inherit; font-size: 14px; }
 .agent-approval code, .agent-approval pre { font-family: inherit; }
-.agent-approval.is-pending { border-color: color-mix(in srgb, var(--color-mint) 45%, var(--color-line)); background: color-mix(in srgb, var(--color-mint) 4%, var(--color-panel)); }
+.agent-approval.is-pending { border-color: color-mix(in srgb, var(--wb-review-dot) 42%, var(--color-line)); background: var(--wb-review-tint); }
 .agent-approval > header, .agent-approval > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 9px 12px; }
 .agent-approval > summary { cursor: pointer; }
 .agent-approval > header strong, .agent-approval > summary strong { font-weight: 600; }
@@ -8,7 +8,7 @@
 .approval-body { padding: 0 12px 12px; overflow-wrap: anywhere; }
 .approval-reason { margin: 3px 0 8px; line-height: 1.5; }
 .agent-approval pre { margin: 6px 0; padding: 9px 10px; max-height: 250px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: 6px; background: var(--color-mint-pale); font-size: 12px; line-height: 1.55; }
-.approval-command { border-left: 2px solid var(--color-mint); }
+.approval-command { border-left: 2px solid var(--wb-review-dot); }
 .approval-location { display: flex; align-items: baseline; gap: 10px; margin: 6px 0; }
 .approval-paths { margin: 6px 0; padding-left: 20px; }
 .approval-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

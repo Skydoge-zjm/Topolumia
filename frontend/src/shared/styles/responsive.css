@@ -15,8 +15,6 @@
 .page--collab .section-title h2 { margin: 0; }
 .page--collab .collab-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .page-title h1, .reference-page-header h1, .page-head h1, .collab-head h1 { overflow-wrap: anywhere; }
-.research-page-heading > div:first-child { min-width: 0; }
-.research-page-heading h1 { overflow-wrap: anywhere; }
 .research-dialog header, .dialog-actions { flex-wrap: wrap; }
 .research-workspace .research-section-heading { align-items: center; }
 .research-record-labels { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -43,29 +41,22 @@
   .project-topbar .account-chip > span:last-child { display: none; }
   .project-topbar .button { min-width: 44px; min-height: 44px; padding: 0 8px; font-size: 12px; white-space: nowrap; flex-shrink: 0; }
   .project-topbar .account-chip { margin: 0; }
-  .app .shell, .app .shell.is-collapsed, .app .shell:has(.agent-workbench) { display: flex; flex-direction: column; min-width: 0; }
-  .app .shell > .sidebar { display: flex; flex-direction: row; align-items: center; gap: 4px; flex: none; width: 100%; height: auto; min-width: 0; min-height: 0; padding: 8px; border-right: 0; border-bottom: 1px solid var(--color-line); }
-  .app .shell .sidebar nav { display: flex; flex: 1; min-width: 0; flex-wrap: nowrap; gap: 4px; overflow-x: auto; }
-  .app .shell .sidebar .nav-item { flex: 0 0 auto; gap: 6px; min-height: 40px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
-  .app .shell .sidebar .nav-item span:last-child { display: inline; }
-  .app .shell .sidebar-head { display: flex; flex: none; min-height: 40px; margin: 0; padding: 0; border: 0; }
-  .app .shell .sidebar-head .sidebar-return { display: flex; justify-content: center; width: 32px; min-height: 40px; padding: 0; }
-  .app .shell .sidebar-return > span, .app .shell .sidebar-collapse, .app .shell .sidebar-section-label, .app .shell .sidebar-footer { display: none; }
-  .nav-item.active::before { width: 0; }
+  .app .shell { display: flex; flex-direction: column; min-width: 0; }
+  .sidebar { flex: none; min-width: 0; border-right: 0; border-bottom: 1px solid var(--color-line); }
+  .sidebar nav, .sidebar-pages, .sidebar-footer { flex-direction: row; min-width: 0; }
+  .sidebar .nav-item { width: 38px; height: 40px; }
+  .sidebar-footer { margin-block-start: 0; margin-inline-start: auto; }
+  .topbar .web-sidebar-toggle { margin-inline-end: 0; flex: none; }
   .main { width: 100%; padding: 20px 16px; overflow: visible; }
   .project-main { padding: 24px 16px; }
   .reference-page, .page--collab { padding: 0; }
-  .reference-page-header, .page-title, .research-page-heading, .research-section-heading { flex-wrap: wrap; align-items: center; gap: 16px; }
-  .research-page-heading { flex-direction: row; }
+  .reference-page-header, .page-title, .research-section-heading { flex-wrap: wrap; align-items: center; gap: 16px; }
   .reference-project-table { max-width: 100%; overflow-x: auto; }
   .reference-project-table > header, .reference-project-row { min-width: 680px; }
   .page--create { width: 100%; max-width: 100%; margin: 0; padding: 0; }
   .page-head--narrow { margin: 0 0 24px; }
   .create-form { width: 100%; max-width: 100%; padding: 20px; }
   .create-form input { width: 100%; min-width: 0; }
-  .settings-grid-ref { grid-template-columns: 1fr; gap: 32px; }
-  .setting-card label { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
-  .settings-actions { margin-top: 24px; }
   .activity-head, .activity-row { min-width: 620px; }
   .coverage-row { grid-template-columns: minmax(0, 1fr) minmax(70px, 1fr) 40px; }
   .collaboration-table { min-width: 650px; }

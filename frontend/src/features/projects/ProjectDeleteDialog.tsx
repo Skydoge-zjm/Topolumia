@@ -91,7 +91,7 @@ export function ProjectDeleteDialog({
           </button>
           <button
             type="submit"
-            className={`button ${styles.confirmDelete}`}
+            className="button danger"
             disabled={busy || name !== project.name}
           >
             {busy

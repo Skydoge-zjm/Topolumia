@@ -4,7 +4,9 @@
 
 ## 运行与配置
 
-基础启动见[开发指南](development.md)。账号、登录和全局配置收在用户主目录 ~/.topolumia，Windows 使用相同目录约定；项目配置、科研库、资产和会话位于各项目根/.topolumia。全局配置为 ~/.topolumia/topolumia.config.json，结构参考[配置样例](../../config/topolumia.config.example.json)；前后端读取同一文件，TOPOLUMIA_CONFIG 可指定隔离实例配置，源码内配置不自动加载。
+账号、登录、全局配置和服务管理的项目数据默认位于用户主目录的 `~/.topolumia/`。全局配置文件为 `topolumia.config.json`。`TOPOLUMIA_CONFIG` 可以指定配置文件，后端入口的 `--state-dir` 可以指定实例状态目录。 [开发指南](development.md) · [配置样例](../../config/topolumia.config.example.json)
+
+同一状态目录、项目数据根或账号数据库由一个服务进程持有。服务启动时检查写入锁。已有进程使用该目录时，后启动的服务会收到 `SERVICE_STATE_IN_USE`。
 
 
 后端同时服务前端构建，生产式本机运行使用 5510；5610 用于 Vite 开发。修改端口后同时检查代理 apiUrl，并重启受影响服务。
@@ -15,7 +17,7 @@
 
 Agent 原生配置在各项目应用数据目录编辑与保存，使用配置页或 [配置模块](../technical/modules/agent-workbench/configuration.md) 的机制，不能替换为改用户主目录全局文件。
 
-默认工作区位于 ~/.topolumia/workspaces/<项目 ID>，前端显示工作目录及内部 .topolumia 的完整路径；已有本机目录直接在原位置保存项目数据。路径与数据权威见[存储架构](../technical/architecture/data-and-storage.md)。更改默认工作区配置不会重新定位已登记项目；已知数据目录缺失时报告不可用，不能以空库替代。更换项目目录会关闭写入、复制并校验完整项目数据，再切换登记位置，原副本保留。
+默认工作区和项目数据位置在创建页分别显示。修改默认工作区设置影响之后创建的默认工作区。已有项目在「设置」的「工作区」查看数据位置并更新目录绑定。 [存储架构](../technical/architecture/data-and-storage.md)
 
 ## 健康检查与排障
 
@@ -27,23 +29,21 @@ Agent 原生配置在各项目应用数据目录编辑与保存，使用配置�
 
 ## 备份
 
-备份应覆盖用户级账号与全局配置，以及每个完整项目目录，包含 .topolumia 内的科研库、会话库、资产、会话媒体、设置和原生配置；训练机未发送队列与外部科研文件另行备份。数据归属见[存储架构](../technical/architecture/data-and-storage.md)。
+备份覆盖实例登记、账号库、全局配置及服务管理的项目数据。外部工作区、科研文件和训练机未发送队列单独备份。 [存储架构](../technical/architecture/data-and-storage.md)
 
 最简单可靠的本机操作是：
 
 1. 记录实际数据路径并让应用正常关闭，确保检查点与数据库连接结束。
-2. 将 ~/.topolumia 与所有位于其他位置的项目目录复制到独立备份位置，包含各项目隐藏的 .topolumia。记录时间和代码版本。
+2. 将实例目录与主动配置到其他位置的数据目录复制到独立备份位置。记录时间和代码版本。
 3. 校验文件完整性，恢复到隔离位置检查，再用于真实恢复。
 
 运行中不能只复制一个 .sqlite 文件并忽略 WAL；如需在线备份，应使用 SQLite 正规备份机制。不要把候选、媒体或历史当作可随意重建的缓存。
 
-当前没有统一的自动备份/恢复产品功能，上述是人工操作方法。
-
-在新实例打开项目副本时，创建页选择其本机目录并校验，识别原 ID 和名称后打开；账号与主机登录不随项目副本导入。同一实例中，原位置仍存在的重复副本不会自动替换原项目。项目目录已整体移走时，可以用同一入口重新关联新位置。
+手动恢复整个实例时，将备份放回实例目录和相应的数据路径，启动后用原项目 ID 核对记录。工作区换位置时，在项目内重新绑定。单项目的备份导入界面待交付。
 
 ## 源码发布与文档版本
 
-`npm run release:source` 从当前源码导出干净发布目录 `artifacts/github/topolumia/`，文件校验清单保存在同级 `source-manifest.json`；[导出器](../../scripts/release/export-source.mjs) 的允许清单是分发边界。导出包含根开发入口、[设计约定](../../DESIGN.md)、docs 中的产品、技术和操作文档，以及程序使用的 `scripts/runtime/` 脚本；排除任务记录、第三方参考材料、本机数据和 Git 历史。
+`npm run release:source` 从当前源码导出 `artifacts/github/topolumia/`，并在同级生成 `source-manifest.json`。分发范围包含常驻开发入口、正式文档及其配图、官网源码和程序使用的运行脚本。任务记录、第三方参考材料、本机数据和 Git 历史留在原工作区。 [导出器](../../scripts/release/export-source.mjs) · [设计约定](../../DESIGN.md) · [版本发布](releasing.md)
 
 首次公开发布可从导出目录建立新的 Git 仓库。现有仓库过去跟踪过的文件即使已经删除或加入忽略清单，仍可从提交历史读取；推送原仓库还会公开提交作者和邮箱。`.gitignore`、`.gitattributes` 与源码导出只影响当前文件或归档，不清理旧提交。
 

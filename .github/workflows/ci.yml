@@ -11,13 +11,8 @@ on:
         type: choice
         default: ubuntu-latest
         options: [ubuntu-latest, windows-latest]
-      node:
-        description: Node.js
-        type: choice
-        default: '22'
-        options: ['22', '24']
       release:
-        description: Verify source release and audit dependencies
+        description: Verify the source archive and audit dependencies
         type: boolean
         default: false
 
@@ -25,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.os || 'ubuntu-latest' }}-${{ inputs.node || '22' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ inputs.os || 'ubuntu-latest' }}
   cancel-in-progress: true
 
 jobs:
@@ -33,10 +28,12 @@ jobs:
     runs-on: ${{ inputs.os || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
         with:
-          node-version: ${{ inputs.node || '22' }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run docs:check
@@ -45,9 +42,18 @@ jobs:
       - run: npm run test:frontend
       - run: npm run build
       - run: node scripts/testing/run-backend-tests.mjs
+      - name: Install Chromium for browser acceptance
+        if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+      - name: Run browser acceptance
+        if: runner.os == 'Linux'
+        run: npm run test:e2e -- project-storage.spec.ts react-smoke.spec.ts research-overview.spec.ts agent-native-config.spec.ts
       - name: Verify source release
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
         run: npm run test:docs && npm run test:release && npm run release:source && node artifacts/github/topolumia/scripts/documentation/check-docs.mjs
       - name: Audit dependencies
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.release }}
         run: npm audit --audit-level=high
+
+  desktop:
+    uses: ./.github/workflows/desktop-package.yml

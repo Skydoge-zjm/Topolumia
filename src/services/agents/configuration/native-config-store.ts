@@ -7,7 +7,7 @@ import {
   writeFile,
   rename,
   lstat,
-  chmod,
+  rm,
 } from "node:fs/promises";
 import { randomUUID, createHash } from "node:crypto";
 import { AppError } from "../../../lib/errors.js";
@@ -69,11 +69,15 @@ export class NativeAgentConfigStore {
         { status: 422 },
       );
     const temporary = `${file}.${randomUUID()}.tmp`;
-    await writeFile(temporary, content, { encoding: "utf8", mode: 0o600 });
-    await rename(temporary, file);
-    await chmod(file, 0o600).catch((error) => {
-      if (process.platform !== "win32") throw error;
-    });
+    try {
+      await writeFile(temporary, content, { encoding: "utf8", mode: 0o600 });
+      const updatedAt = (await lstat(temporary)).mtime.toISOString();
+      await rename(temporary, file);
+      return updatedAt;
+    } catch (error) {
+      await rm(temporary, { force: true }).catch(() => {});
+      throw error;
+    }
   }
   async initialize(profiles: AgentProfile[]) {
     for (const provider of Object.keys(nativeFormats)) {
@@ -126,8 +130,7 @@ export class NativeAgentConfigStore {
     this.entries.set(provider, entry);
     return entry;
   }
-  async document(provider: string) {
-    const entry = await this.read(provider);
+  async loadSchema(provider: string) {
     if (!this.schemas.has(provider))
       this.schemas.set(
         provider,
@@ -142,6 +145,8 @@ export class NativeAgentConfigStore {
           ),
         ),
       );
+  }
+  describe(provider: string, entry: ConfigEntry) {
     return {
       schemaVersion: "agent-native-config.v1",
       provider: provider === "opencode-v2" ? "opencode" : provider,
@@ -157,6 +162,11 @@ export class NativeAgentConfigStore {
         : null,
       schema: this.schemas.get(provider),
     };
+  }
+  async document(provider: string) {
+    const entry = await this.read(provider);
+    await this.loadSchema(provider);
+    return this.describe(provider, entry);
   }
   effective(profile: AgentProfile) {
     const entry = this.entries.get(nativeConfigKey(profile));
@@ -206,10 +216,17 @@ export class NativeAgentConfigStore {
           "配置已被修改，请重新载入后保存。",
           { status: 409 },
         );
-      await this.atomicWrite(this.file(provider), content);
-      const entry = await this.read(provider);
-      entry.parsed = parsed;
-      return this.document(provider);
+      await this.loadSchema(provider);
+      const entry = {
+        ...current,
+        content,
+        parsed,
+        revision: `sha256:${digest(content)}`,
+        error: null,
+        updatedAt: await this.atomicWrite(current.file, content),
+      };
+      this.entries.set(provider, entry);
+      return this.describe(provider, entry);
     });
     this.queue = operation.catch(() => {});
     return operation;

@@ -9,10 +9,10 @@
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; padding: 20px 24px; border: 1px solid var(--color-line-soft); border-radius: 8px; }
 .tabs { justify-content: flex-start; padding: 4px 0; }
-.sessions { min-height: 280px; }
+.sessions { min-height: 170px; }
 .sessionIcons { display: grid; justify-items: center; gap: 20px; padding: 20px 0; }
-.session { display: flex; align-items: center; gap: 12px; padding: 18px 10px; }
-.session .lines { gap: 9px; }
+.session { display: flex; align-items: center; gap: 8px; height: 34px; padding-inline: 8px; }
+.session > :last-child { margin-inline-start: auto; }
 .messages { display: grid; align-content: start; gap: 24px; min-height: 360px; padding: 24px 8px; }
 .bubble { width: 80%; max-width: 660px; padding: 24px; border: 1px solid var(--color-line-soft); border-radius: 8px; background: var(--color-panel); }
 .bubble.user { justify-self: end; width: 64%; background: var(--color-mint-pale); }

@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { ToolItem, ToolsEnvironment } from "./types/tools";
 export type { ToolItem, ToolsEnvironment } from "./types/tools";
 import { errorMessage } from "./toolDefinitions";
@@ -10,10 +10,8 @@ import {
   Boxes,
   ChevronDown,
   Cpu,
-  FolderTree,
   Plug,
   RefreshCw,
-  Server,
   Wrench,
 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,28 +25,35 @@ import styles from "./ToolsTable.module.css";
 import { EnvironmentTree } from "@/features/environments/catalog/tree/EnvironmentTree";
 import { SshEnvironmentSelector } from "@/features/environments/ssh/SshEnvironmentSelector";
 import { RecordCollectorsPanel } from "./RecordCollectorsPanel";
-import { ProjectWorkspacePanel } from "@/features/projects/ProjectWorkspacePanel";
+import { useRecordCollectors } from "./recordCollectorQueries";
+import { SettingsGroup, SettingsPage, SettingsStatus } from "@/features/settings/SettingsPrimitives";
 import {
   environmentHeaders,
   sshOverviewKey,
   type SshOverview,
 } from "@/features/environments/ssh/ssh";
 
-export function ToolsEnvironmentPage() {
+export function ToolsEnvironmentPage({ scope = "environment" }: { scope?: "environment" | "data" }) {
   const en = useUiStore((state) => state.locale === "en");
+  const collecting = scope === "data";
   const currentProject = projectId();
   const [searchParams] = useSearchParams();
-  const [workspaceEditing, setWorkspaceEditing] = useState(searchParams.get("workspace") === "edit");
   const queryClient = useQueryClient();
   const context = useQuery({
     queryKey: ["collaboration-context", currentProject],
     queryFn: () => api<CollaborationContext>("/api/collaboration/context"),
   });
-  const [view, setView] = useState<{ project: string; id: string | null }>({ project: currentProject, id: searchParams.get("hostId") });
+  const requestedHost = searchParams.get("hostId");
+  const [view, setView] = useState<{ project: string; id: string | null }>({
+    project: currentProject,
+    id: requestedHost === "local" ? "" : requestedHost,
+  });
   const workspace = context.data?.project?.workspace;
   const preferredHost = workspace?.kind === "ssh" && workspace.ownerId === context.data?.actor?.id ? workspace.connectionId ?? "" : "";
   const sshId = view.project === currentProject ? view.id ?? preferredHost : preferredHost;
   const key = ["tools-environment", currentProject, sshId || "local"];
+  const collectors = useRecordCollectors(sshId, collecting && Boolean(context.data?.project));
+  const adapters = collectors.data?.adapters;
   const headers = environmentHeaders(currentProject, sshId);
   const inventory = useQuery({
     queryKey: key,
@@ -181,22 +186,17 @@ export function ToolsEnvironmentPage() {
     return {
       ready: list.filter((item) => ["ready", "installed"].includes(item.status))
         .length,
-      missing: list.filter((item) =>
-        ["unavailable", "error", "timeout", "not_installed"].includes(
-          item.status,
-        ),
-      ).length,
       total: list.length,
     };
   };
-  const allTools = readiness(items.map((item) => item.id));
-  const hostLabel = sshId
-    ? (ssh.data?.connections.find((item) => item.id === sshId)?.name ??
-      (en ? "Remote host" : "远程主机"))
-    : en
-      ? "Local computer"
-      : "本机";
-
+  const allTools = readiness(items.filter((item) => item.category !== "experiments").map((item) => item.id));
+  const groups = collecting
+    ? [{ name: en ? "Project service connections" : "项目服务连接", ids: ["mlflow", "wandb", "tensorboard"], icon: Plug }]
+    : [
+        { name: en ? "Host resources" : "主机资源", ids: ["nvidia"], icon: Cpu },
+        { name: en ? "Host tools" : "主机工具", ids: ["git", "docker", "uv", "cuda"], icon: Wrench },
+        { name: en ? "Topolumia service runtime" : "Topolumia 服务运行时", ids: ["node"], icon: Boxes },
+      ];
   const openDetails = (item: ToolItem, trigger: HTMLElement | null) => {
     returnFocus.current = trigger;
     configure.reset();
@@ -207,54 +207,26 @@ export function ToolsEnvironmentPage() {
   const inspectLabel = (item: ToolItem) =>
     en ? `View ${label(item)} details` : `查看 ${label(item)} 详情`;
   return (
-    <section
+    <SettingsPage
       className={base.page}
       data-testid="tools-environment-page"
-      data-setup-page
-    >
-      <header className={`${base.header} ${styles.header}`}>
-        <div className={styles.heading}>
-          <h1>{en ? "Tools & environment" : "工具与环境"}</h1>
-          {inventory.data && (
-            <div className={styles.statusStrip}>
-              <span className={styles.stripItem}>
-                <Server size={13} aria-hidden="true" />
-                {hostLabel}
-              </span>
-              <span className={styles.stripItem} title={inventory.data.project.directory}>
-                <FolderTree size={13} aria-hidden="true" />
-                <code>{inventory.data.project.directory}</code>
-              </span>
-              <span
-                className={styles.stripItem}
-                data-state={
-                  allTools.missing
-                    ? "attention"
-                    : allTools.ready < allTools.total
-                      ? "idle"
-                      : "ready"
-                }
-              >
-                <span className={styles.stripDot} aria-hidden="true" />
-                {en
-                  ? `${allTools.ready}/${allTools.total} tools ready`
-                  : `工具可用 ${allTools.ready}/${allTools.total}`}
-              </span>
-            </div>
-          )}
-        </div>
-        {inventory.data && (
+      heading={collecting ? (en ? "Data sources" : "数据接入") : (en ? "Research environment" : "科研环境")}
+      description={collecting
+        ? (en ? "Manage automatic collection and external record sources." : "配置自动采集和外部实验记录来源。")
+        : (en ? "Choose the environment used for this project’s research." : "选择项目使用的科研环境，检查主机工具。")}
+      action={collecting
+        ? <Link className="button" to={"/experiments?view=records&hostId=" + encodeURIComponent(sshId || "local")}>{en ? "View records" : "查看记录"}</Link>
+        : !sshId && (
           <button
             className="button"
-            disabled={busy || !canInspect}
+            disabled={busy || !canInspect || !inventory.data}
             onClick={() => check.mutate(null)}
           >
             <RefreshCw size={14} className={busy ? styles.spinning : undefined} />
             {en ? "Re-check tools" : "重新检查工具"}
           </button>
-        )}
-      </header>
-      <ProjectWorkspacePanel en={en} editable editing={workspaceEditing} onEditingChange={setWorkspaceEditing} onSaved={location => setView({ project: currentProject, id: location.kind === "ssh" && location.ownerId === context.data?.actor?.id ? location.connectionId ?? "" : "" })} />
+      )}
+    >
       <SshEnvironmentSelector
         overview={ssh.data}
         error={ssh.error}
@@ -263,7 +235,20 @@ export function ToolsEnvironmentPage() {
         en={en}
         canManage={canManage}
         selectedId={sshId}
-        onConfigureDirectory={workspace?.kind === "ssh" && workspace.ownerId === actor && workspace.connectionId === sshId ? () => setWorkspaceEditing(true) : undefined}
+        collecting={collecting}
+        summary={collecting ? adapters && (
+          <>
+            <span>{en ? "Enabled" : "已启用"} {adapters.filter((adapter) => adapter.sources.some((source) => source.enabled)).length}/{adapters.length}</span>
+            {inventory.data?.project.directory && (
+              <span title={inventory.data.project.directory}>{en ? "Default: project directory" : "默认采集项目目录"}</span>
+            )}
+          </>
+        ) : inventory.data && (
+          <SettingsStatus tone={allTools.ready > 0 ? "ready" : "idle"}>
+            {en ? `${allTools.ready}/${allTools.total} tools ready` : `工具可用 ${allTools.ready}/${allTools.total}`}
+          </SettingsStatus>
+        )}
+        managesMainDirectory={workspace?.kind === "ssh" && workspace.ownerId === actor && workspace.connectionId === sshId}
         onSelect={(id) => {
           setSelectedId(null);
           setNotice("");
@@ -276,7 +261,8 @@ export function ToolsEnvironmentPage() {
           });
         }}
       />
-      {inventory.isPending && !inventory.data && <LoadingSkeleton layout="rows" label={en ? "Loading tools and environment…" : "正在读取工具与环境…"} />}
+      {collecting && <RecordCollectorsPanel key={sshId} en={en} sshId={sshId} canManage={canManage && workspace?.kind !== "unassigned"} online={Boolean(online)} query={collectors} />}
+      {inventory.isPending && !inventory.data && <LoadingSkeleton layout="rows" label={en ? "Loading tool status…" : "正在读取工具状态…"} />}
       {inventory.error && (
         <div className={base.error} role="alert">
           {errorMessage(inventory.error)}
@@ -297,8 +283,7 @@ export function ToolsEnvironmentPage() {
       )}
       {inventory.data && (
         <>
-          <RecordCollectorsPanel en={en} sshId={sshId} canManage={canManage && workspace?.kind !== "unassigned"} online={Boolean(online)} />
-          <EnvironmentTree
+          {!collecting && <EnvironmentTree
             key={`${currentProject}:${actor}:${sshId}`}
             project={currentProject}
             scope={`${context.data?.actor?.id ?? ""}:${currentProject}`}
@@ -316,69 +301,23 @@ export function ToolsEnvironmentPage() {
                 queryKey: sshOverviewKey(currentProject, actor),
               });
             }}
-          />
-          <section
-            className={styles.toolSection}
-            aria-label={en ? "Tool health" : "工具状态"}
-          >
-            <div className={styles.toolSectionHeading}>
-              <h2>{en ? "Tools" : "工具"}</h2>
-              <span>
-                {`${allTools.total} · ${allTools.missing}`}
-              </span>
-            </div>
-            <div className={styles.toolGroups}>
-              {[
-                {
-                  name: en ? "Host resources" : "主机资源",
-                  ids: ["nvidia"],
-                  icon: Cpu,
-                },
-                {
-                  name: en ? "Host tools" : "主机工具",
-                  ids: ["git", "docker", "uv", "cuda"],
-                  icon: Wrench,
-                },
-                {
-                  name: en ? "Project service connections" : "项目服务连接",
-                  ids: ["mlflow", "wandb", "tensorboard"],
-                  icon: Plug,
-                },
-                {
-                  name: sshId
-                    ? en
-                      ? "Topolumia runtime · local service"
-                      : "Topolumia 运行时 · 本机服务"
-                    : en
-                      ? "Topolumia runtime"
-                      : "Topolumia 运行时",
-                  ids: ["node"],
-                  icon: Boxes,
-                },
-              ].map((group) => {
+          />}
+          <SettingsGroup title={collecting ? (en ? "Connections" : "服务连接") : (en ? "Tools" : "工具")}>
+            <div>
+              {groups.map((group) => {
                 const health = readiness(group.ids),
                   Icon = group.icon;
                 return (
                   <details
                     key={group.name}
                     className={styles.toolGroup}
-                    data-state={
-                      health.missing
-                        ? "attention"
-                        : health.ready < health.total
-                          ? "idle"
-                          : "ready"
-                    }
                   >
                     <summary>
                       <span className={styles.groupIcon}>
                         <Icon size={14} aria-hidden="true" />
                       </span>
                       <span className={styles.groupTitle}>{group.name}</span>
-                      <span className={styles.groupHealth}>
-                        <b>{health.ready}</b>/
-                        {health.total}
-                      </span>
+                      <span className={styles.groupHealth}>{health.ready}/{health.total}</span>
                       <ChevronDown
                         size={15}
                         className={styles.groupChevron}
@@ -411,7 +350,7 @@ export function ToolsEnvironmentPage() {
                 );
               })}
             </div>
-          </section>
+          </SettingsGroup>
         </>
       )}
       <ToolDetailsDrawer
@@ -430,6 +369,6 @@ export function ToolsEnvironmentPage() {
         setDraft={setDraft}
         setNotice={setNotice}
       />
-    </section>
+    </SettingsPage>
   );
 }

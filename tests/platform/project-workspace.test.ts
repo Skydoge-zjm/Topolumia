@@ -68,6 +68,68 @@ async function fixture(t) {
   return { app, actor, user, root, request };
 }
 
+test("first project examples are added once and can be reviewed through the regular API", async (t) => {
+  const { request } = await fixture(t);
+  const current = await request("/api/project-workspaces");
+  const prepare = await request("/api/project-workspaces", {
+    method: "PATCH",
+    body: { workspace: { kind: "managed" }, expectedRevision: current.data.workspace.revision },
+  });
+  assert.equal(prepare.status, 200, JSON.stringify(prepare.data));
+  const seed = () => request("/api/onboarding/examples", { method: "POST" });
+  for (const result of await Promise.all([seed(), seed()])) {
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+  }
+  const research = async () => (await request("/api/research/context")).data;
+  const before = await research();
+  assert.deepEqual(before.topology.nodes.map(node => node.kind).sort(), ["experiment", "paper"]);
+  assert.equal(before.topology.edges.length, 1);
+  assert.equal(before.candidates.length, 1);
+  const candidate = before.candidates[0];
+  const reviewed = await request("/api/research/candidates/" + encodeURIComponent(candidate.id) + "/review", {
+    method: "POST",
+    body: { expectedRevision: candidate.revision, decision: "accept" },
+  });
+  assert.equal(reviewed.status, 200, JSON.stringify(reviewed.data));
+  assert.equal((await seed()).status, 200);
+  const after = await research();
+  assert.equal(after.candidates.length, 1);
+  assert.equal(after.candidates[0].status, "applied");
+  assert.equal(after.topology.nodes.length, 3);
+});
+
+test("first project setup can skip an in-flight Agent check and link a local directory", async (t) => {
+  const { app, root, request } = await fixture(t);
+  const directory = path.join(root, "existing-research");
+  await mkdir(directory);
+  await writeFile(path.join(directory, "original.txt"), "Original research");
+  const before = (await request("/api/project-workspaces")).data;
+  const runtime = await app.getRuntime(before.projectId);
+  const checking = Promise.withResolvers();
+  const finishCheck = Promise.withResolvers();
+  runtime.agentConfiguration.checkOnboardingAgents = async () => {
+    checking.resolve();
+    await finishCheck.promise;
+    return { agents: [] };
+  };
+  const scan = request("/api/onboarding/agents", { method: "POST" });
+  try {
+    await Promise.race([checking.promise, scan.then(result => { throw new Error(JSON.stringify(result)); })]);
+    const prepare = await request("/api/project-workspaces", {
+      method: "PATCH",
+      body: { workspace: { kind: "local", directory }, name: "Existing research", expectedRevision: before.workspace.revision },
+    });
+    assert.equal(prepare.status, 200, JSON.stringify(prepare.data));
+    assert.equal(prepare.data.project.id, before.projectId);
+    assert.equal(prepare.data.project.name, "Existing research");
+  } finally {
+    finishCheck.resolve();
+    assert.equal((await scan).status, 200);
+  }
+  assert.equal((await request("/api/onboarding/examples", { method: "POST" })).status, 409);
+  assert.deepEqual(await readdir(directory), ["original.txt"]);
+});
+
 test("project names generate unique IDs and isolated workspaces without a directory requirement", async (t) => {
   const { app, actor, root, request } = await fixture(t);
   const preview = await request("/api/project-workspaces/defaults");
@@ -96,14 +158,16 @@ test("project names generate unique IDs and isolated workspaces without a direct
   );
   const project = app.collaboration.projectById(first.data.project.id);
   assert.equal(project.workspace.directory, project.root);
-  assert.deepEqual(await readdir(project.root), [".topolumia"]);
+  assert.deepEqual(await readdir(project.root), []);
+  const locations = await request("/api/project-workspaces", { project: project.id });
+  assert.equal(locations.data.dataDirectory, preview.data.dataDirectory);
   assert.equal(
     app.collaboration.membership(project.id, actor.user.id).role,
     "p-admin",
   );
 });
 
-test("existing local directories receive project data while original files remain intact", async (t) => {
+test("existing local directories are linked without writing the project store into them", async (t) => {
   const { app, root, request } = await fixture(t);
   const directory = path.join(root, "existing-code");
   await mkdir(directory);
@@ -124,7 +188,7 @@ test("existing local directories receive project data while original files remai
   assert.deepEqual(runtime.config.filesystem.roots, [
     await realpath(directory),
   ]);
-  assert.deepEqual((await readdir(directory)).sort(), [".topolumia", "keep.py"]);
+  assert.deepEqual(await readdir(directory), ["keep.py"]);
   assert.equal(
     await readFile(path.join(directory, "keep.py"), "utf8"),
     "print('original')\n",

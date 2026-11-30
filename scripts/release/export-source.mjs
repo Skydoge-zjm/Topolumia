@@ -10,10 +10,10 @@ const rootFiles = new Set([
   "tsconfig.backend.check.json", "eslint.backend.config.js",
 ]);
 const sourceDirectories = new Set([
-  ".github", "bin", "config", "fixtures", "frontend", "managed-wrappers",
-  "requirements", "scripts", "src", "tests", "docs",
+  ".github", "bin", "config", "desktop", "fixtures", "frontend", "managed-wrappers",
+  "requirements", "scripts", "site", "src", "tests", "docs",
 ]);
-const documentationSections = new Set(["product", "technical", "playbooks"]);
+const documentationSections = new Set(["product", "technical", "playbooks", "assets"]);
 const privateDirectories = /^(?:\.git|node_modules|runtime|workspaces|dist|artifacts|coverage|test-results|playwright-report|__pycache__|credentials|secrets|\.codex|\.claude|\.opencode|\.idea|\.vscode|\.venv[^/]*|\.test-runtime|\.topolumia-transfer|\.topolumia-skills)$/i;
 const privateFiles = /^(?:\.env(?:\..*)?|\.npmrc|\.pypirc|\.netrc|.*\.(?:log|pem|key|p12|pfx|jks|sqlite(?:-.*)?|db(?:-.*)?|tsbuildinfo)|\.DS_Store|Thumbs\.db)$/i;
 
@@ -27,6 +27,7 @@ function included(relative, directory) {
     parts.length === 2 && parts[1] === "README.md" && !directory || documentationSections.has(parts[1]);
   if (directory) return true;
   if (parts[0] === "config") return parts.length === 2 && parts[1].endsWith(".example.json");
+  if (relative === "scripts/diagnostics/experiment-ecosystem/README.md") return true;
   // Public GitHub templates, synthetic inputs and bundled Agent guidance ship with source.
   if (/\.(?:md|mdx|rst)$/i.test(relative) && !relative.startsWith(".github/") && !relative.startsWith("fixtures/research/") && !relative.startsWith("src/agent/skills/topolumia-paper-reading/")) return false;
   return !["scripts/align_wordmark_colors.py", "scripts/clean_wordmark.py"].includes(relative);

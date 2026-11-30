@@ -29,7 +29,7 @@ export function LoadingSkeleton({ layout = "page", label, heading = false, compa
   let content: ReactNode;
   if (layout === "configuration") content = <><Panel /><div className={styles.row}><Skeleton width="24%" /><Skeleton width="48%" /></div></>;
   else if (layout === "conversation") content = <Conversation />;
-  else if (layout === "sessions") content = <div className={styles.sessions}>{[0, 1, 2, 3, 4].map(index => <div className={styles.session} key={index}><Skeleton width={24} height={24} /><Lines count={2} /></div>)}</div>;
+  else if (layout === "sessions") content = <div className={styles.sessions}>{[0, 1, 2, 3, 4].map(index => <div className={styles.session} key={index}><Skeleton width={14} height={14} /><Skeleton width="48%" height={12} /><Skeleton width={26} height={10} /></div>)}</div>;
   else if (layout === "session-icons") content = <div className={styles.sessionIcons}>{[0, 1, 2, 3, 4].map(index => <Skeleton key={index} width={24} height={24} />)}</div>;
   else if (layout === "agent") content = <div className={`${styles.agent} ${compactRail ? styles.compactRail : ""}`}><div className={styles.rail}>{compactRail ? <div className={styles.sessionIcons}>{[0, 1, 2].map(index => <Skeleton key={index} width={20} height={20} />)}</div> : <><Lines count={2} /><Panel /><Panel /></>}</div><div className={styles.chat}><Skeleton width="35%" height={20} /><Conversation /><Skeleton height={76} /></div></div>;
   else if (layout === "detail") content = <><div className={styles.facts}>{[0, 1, 2, 3].map(index => <Lines key={index} count={2} />)}</div><div className={styles.tabs}><Skeleton width={90} height={30} /><Skeleton width={100} height={30} /></div><Panel /><Panel /></>;

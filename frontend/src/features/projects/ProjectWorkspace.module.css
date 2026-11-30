@@ -174,13 +174,13 @@
 }
 .createActions > :global(.primary) {
   min-width: 142px;
-  background: var(--color-green);
-  border-color: var(--color-green);
+  background: var(--color-primary-action, var(--color-green));
+  border-color: var(--color-primary-action, var(--color-green));
   font-weight: 600;
 }
 .createActions > :global(.primary):hover:not(:disabled) {
-  background: var(--color-green2);
-  border-color: var(--color-green2);
+  background: var(--color-primary-hover, var(--color-green2));
+  border-color: var(--color-primary-hover, var(--color-green2));
 }
 .createActions > :global(.primary) svg {
   transition: transform 150ms ease;
@@ -335,6 +335,7 @@
 }
 .folderError {
   margin: 12px 0;
+  color: var(--color-alert);
 }
 .folderError > button {
   margin-top: 8px;
@@ -377,25 +378,6 @@
   padding: 24px 8px;
   color: var(--color-muted);
   font-size: 14px;
-}
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  padding-block: 12px;
-  border-block: 1px solid var(--color-line);
-  font-size: 14px;
-  min-width: 0;
-}
-.summary code {
-  flex: 1 1 240px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.summary strong {
-  font-size: 14px;
-  font-weight: 600;
 }
 .pageHeader {
   margin-bottom: 24px;

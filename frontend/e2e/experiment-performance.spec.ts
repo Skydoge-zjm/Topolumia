@@ -224,16 +224,7 @@ test("large archived records keep charts and raw-data rendering bounded", async 
       fullPage: true,
     });
   } finally {
-    for (const runtime of app.runtimes.values()) {
-      await runtime.agentSessionGateway.closeAll();
-      await runtime.researchCommands.assets.close();
-      await runtime.researchCommands.records.close();
-      await runtime.agentMedia.close();
-      await runtime.toolEnvironment.catalog.close();
-      await runtime.toolEnvironment.research.close();
-    }
-    app.server.closeAllConnections();
-    await new Promise<void>((resolve) => app.server.close(() => resolve()));
+    await app.close();
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });

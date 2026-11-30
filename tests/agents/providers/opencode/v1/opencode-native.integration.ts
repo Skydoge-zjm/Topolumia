@@ -18,7 +18,7 @@ test("installed OpenCode: real MCP/CLI execution, second turn, snapshot, resume 
   const workbench = await startMvpServer({ port: 0, testMode: false, collaborationFile: path.join(root, "db.sqlite"), userSettingsFile: path.join(root, "settings.json"), config: { project: { workspacesRoot: path.join(root, "workspaces") }, sourceRefresh: { enabled: false } } });
   const owner = workbench.collaboration.bootstrapAdmin({ username: "native-cli", displayName: "Native CLI", password: "Native-CLI-2026-Test!" });
   const credential = workbench.collaboration.issueAgentCredential(workbench.collaboration.actorForUser(owner.id, workbench.config.project.id), workbench.config.project.id, "native-cli-session");
-  const researchMcp = buildResearchMcpBinding({ baseUrl: workbench.url, projectId: workbench.config.project.id, sessionToken: credential, cwd: workbench.config.project.root });
+  const researchMcp = buildResearchMcpBinding({ baseUrl: workbench.url, projectId: workbench.config.project.id, sessionToken: credential, cwd: workbench.config.project.root, filesRoot: workbench.config.agentSessions.runnerRoot });
   const ownedAdapters = [];
   let provider;
   t.after(async () => {

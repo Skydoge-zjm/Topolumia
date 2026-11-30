@@ -84,9 +84,7 @@ test("imports real TeX and XLSX table files and renders both in a literature nod
     await expect(xlsxPreview.getByText("SR3 Table 2", { exact: true })).toBeVisible();
     await page.screenshot({ path: runtimeArtifact("research-node-tex-xlsx-preview.png"), fullPage: true });
   } finally {
-    for (const item of app.runtimes.values()) { await item.agentSessionGateway.closeAll(); await item.toolEnvironment.catalog.close(); await item.toolEnvironment.research.close(); }
-    await app.sshEnvironments.close(); await app.sshConnections.close(); app.server.closeAllConnections();
-    await new Promise<void>(resolve => app.server.close(resolve));
+    await app.close();
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });
@@ -159,9 +157,7 @@ test("merged and styled TeX/XLSX retain their real layout, bold text, colors and
     await xlsx.getByRole("tab", { name: "渲染预览", exact: true }).click();
     await page.screenshot({ path: runtimeArtifact("research-node-styled-tables.png"), fullPage: true });
   } finally {
-    for (const item of app.runtimes.values()) { await item.agentSessionGateway.closeAll(); await item.toolEnvironment.catalog.close(); await item.toolEnvironment.research.close(); }
-    await app.sshEnvironments.close(); await app.sshConnections.close(); app.server.closeAllConnections();
-    await new Promise<void>(resolve => app.server.close(resolve));
+    await app.close();
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });

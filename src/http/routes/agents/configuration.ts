@@ -25,7 +25,7 @@ export async function handleAgentsConfigurationRoutes(context: RouteContext) {
       200,
       await requestRuntime.agentConfiguration.check(await readJsonObject(request), {
         actor: requestActor,
-        baseUrl: `http://127.0.0.1:${request.socket.localPort}`,
+        baseUrl: context.researchApiUrl,
         collaboration,
       }),
     );

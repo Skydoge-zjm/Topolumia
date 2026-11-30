@@ -1,20 +1,23 @@
-import { FAMILY_ORDER, familyColor } from "@/features/topology/model/nodeVisuals";
+import { familyColor } from "@/features/topology/model/nodeVisuals";
 import styles from "./entry.module.css";
 
 /**
  * A fixed miniature of the research topology: two node-group plots, a free-standing
  * question and the relations between them. Purely illustrative; it carries no data.
  */
-const [inquiry, evidence, empirical, reasoning, direction] = FAMILY_ORDER.map(familyColor);
+const evidence = familyColor("evidence");
+const empirical = familyColor("empirical");
+const reasoning = familyColor("reasoning");
+const accent = "var(--color-mint)";
 
 const nodes = [
-  { x: 92, y: 70, color: inquiry, w: 120 },
+  { x: 92, y: 70, color: accent, w: 120 },
   { x: 300, y: 128, color: evidence, w: 104 },
   { x: 300, y: 184, color: evidence, w: 132 },
   { x: 300, y: 240, color: empirical, w: 112 },
   { x: 520, y: 150, color: reasoning, w: 116 },
   { x: 520, y: 206, color: empirical, w: 96 },
-  { x: 520, y: 300, color: direction, w: 124 },
+  { x: 520, y: 300, color: accent, w: 124 },
 ];
 const paths = [
   "M152 70 C 220 70, 200 128, 248 128",

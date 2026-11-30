@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { AppConfig } from "../../config.js";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { AppError } from "../../lib/errors.js";
 import { isPathInside } from "../../adapters/sources/filesystem-adapter.js";
 
@@ -465,22 +465,26 @@ export class UserSettingsStore {
   }
 
   async update(patch: unknown) {
-    const next = normalizeUserSettings(patch, this.config, this.settings ?? defaultUserSettings(this.config));
-    this.settings = next;
-    this.source = "workspace";
-    this.updatedAt = new Date().toISOString();
-    await this.#flush();
-    return this.snapshot({ schema: true });
-  }
-
-  async #flush() {
-    const payload = JSON.stringify({ schemaVersion: USER_SETTINGS_SCHEMA_VERSION, updatedAt: this.updatedAt, settings: this.settings }, null, 2);
-    this.writeChain = this.writeChain.then(async () => {
+    const write = this.writeChain.then(async () => {
+      const next = normalizeUserSettings(patch, this.config, this.settings);
+      const updatedAt = new Date().toISOString();
+      const payload = JSON.stringify({ schemaVersion: USER_SETTINGS_SCHEMA_VERSION, updatedAt, settings: next }, null, 2);
       await mkdir(path.dirname(this.filePath), { recursive: true });
       const temporary = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
-      await writeFile(temporary, `${payload}\n`, "utf8");
-      await rename(temporary, this.filePath);
+      try {
+        await writeFile(temporary, `${payload}\n`, "utf8");
+        await rename(temporary, this.filePath);
+      } catch (error) {
+        await unlink(temporary).catch(() => {});
+        throw error;
+      }
+      this.settings = next;
+      this.source = "workspace";
+      this.updatedAt = updatedAt;
+      this.lastError = null;
+      return this.snapshot({ schema: true });
     });
-    return this.writeChain;
+    this.writeChain = write.then(() => {}, () => {});
+    return write;
   }
 }

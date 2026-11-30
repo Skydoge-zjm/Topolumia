@@ -15,6 +15,12 @@ export function agentStatus(status: string, en: boolean) {
   };
   return labels[status]?.[en ? 1 : 0] ?? (en ? "Unknown" : "状态未知");
 }
+
+export function liveSessionStatus(session?: Pick<AgentSession, "status" | "pendingApprovals">) {
+  if (session?.status === "awaiting_permission" || session?.pendingApprovals?.length) return "awaiting_permission";
+  return session?.status === "running" ? "running" : undefined;
+}
+
 export function currentAgentActivity(
   session: AgentSession | undefined,
   events: AgentEvent[],

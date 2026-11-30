@@ -1,10 +1,13 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProjectWorkspace } from "@domain/projects/workspace";
 import { api, projectId } from "@/shared/lib/api";
 import type { CollaborationContext } from "@/shared/types/api";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
+import { SettingsGroup, SettingsRow } from "@/features/settings/SettingsPrimitives";
+import { CopySettingsPath, SettingsPath } from "@/features/settings/SettingsPath";
+import settingsStyles from "@/features/settings/SettingsPrimitives.module.css";
+import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import { ProjectWorkspaceFields } from "./ProjectWorkspaceFields";
 import {
   workspaceChoice,
@@ -13,25 +16,11 @@ import {
 } from "./projectWorkspace";
 import styles from "./ProjectWorkspace.module.css";
 
-export function ProjectWorkspacePanel({
-  en,
-  editable = false,
-  onSaved,
-  editing,
-  onEditingChange,
-}: {
-  en: boolean;
-  editable?: boolean;
-  onSaved?: (workspace: ProjectWorkspace) => void;
-  editing?: boolean;
-  onEditingChange?: (value: boolean) => void;
-}) {
+export function ProjectWorkspacePanel({ en }: { en: boolean }) {
   const currentProject = projectId(),
     client = useQueryClient(),
     [params] = useSearchParams();
-  const [ownOpen, setOwnOpen] = useState(params.get("workspace") === "edit");
-  const open = editing ?? ownOpen,
-    setOpen = onEditingChange ?? setOwnOpen;
+  const [open, setOpen] = useState(params.get("workspace") === "edit");
   const query = useQuery({
     queryKey: ["project-workspace", currentProject],
     queryFn: ({ signal }) =>
@@ -54,57 +43,49 @@ export function ProjectWorkspacePanel({
         </button>
       </p>
     );
-  if (!workspace) return null;
+  if (!query.data || !workspace) {
+    return <LoadingSkeleton layout="rows" label={en ? "Loading workspace…" : "正在读取工作区…"} />;
+  }
+  const { localHost, dataDirectory } = query.data;
+  const unassigned = workspace.kind === "unassigned";
+  const host = workspace.kind === "ssh" ? workspace.hostLabel : localHost;
+  const workspaceLabel = en ? "Working directory" : "工作目录";
+  const unlinkedLabel = en ? "Not linked" : "尚未关联";
+  const linkLabel = en ? "Link directory" : "关联工作目录";
   return (
     <>
-      <section
-        className={styles.summary}
-        aria-label={en ? "Project working directory" : "项目工作目录"}
-      >
-        <strong>{en ? "Working directory" : "工作目录"}</strong>
-        <span>
-          {workspace.kind === "unassigned"
-            ? en
-              ? "Not linked"
-              : "尚未关联"
-            : workspace.kind === "ssh"
-              ? workspace.hostLabel
-              : (query.data?.localHost ?? (en ? "Local computer" : "本机"))}
-        </span>
-        {workspace.directory && <code>{workspace.directory}</code>}
-        {admin &&
-          (editable ? (
-            <button className="button" onClick={() => setOpen(true)}>
-              {workspace.kind === "unassigned"
-                ? en
-                  ? "Link directory"
-                  : "关联工作目录"
-                : en
-                  ? "Change directory"
-                  : "更改目录"}
-            </button>
-          ) : (
-            <Link className="button" to="/tools?workspace=edit">
-              {workspace.kind === "unassigned"
-                ? en
-                  ? "Link directory"
-                  : "关联工作目录"
-                : en
-                  ? "Manage directory"
-                  : "管理工作目录"}
-            </Link>
-          ))}
-      </section>
-      {editable && open && admin && (
+      <SettingsGroup title={en ? "Storage and directories" : "存储与目录"}>
+        <SettingsRow
+          regionLabel={en ? "Project working directory" : "项目工作目录"}
+          title={<>{workspaceLabel}{!unassigned && host && <span className={settingsStyles.host} translate="no">{host}</span>}</>}
+          detail={<>
+            {en ? "Working directory for this project." : "项目用于读取和写入工作文件的目录。"}
+            {workspace.directory ? <SettingsPath path={workspace.directory} /> : <div>{unlinkedLabel}</div>}
+          </>}
+        >
+          {workspace.directory && <CopySettingsPath key={workspace.directory} path={workspace.directory} label={en ? "Copy working directory" : "复制工作目录"} en={en} />}
+          {admin && <button className="button" onClick={() => setOpen(true)}>{unassigned ? linkLabel : en ? "Change directory" : "更改目录"}</button>}
+        </SettingsRow>
+        <SettingsRow
+          regionLabel={en ? "Project data location" : "项目数据位置"}
+          title={<>{en ? "Project data" : "项目数据"} <span className={settingsStyles.host} translate="no">{localHost}</span></>}
+          detail={<>
+            {en ? "Research database, assets and session history managed by the service." : "服务托管的科研库、资产与会话历史。"}
+            {admin && <SettingsPath path={dataDirectory} />}
+          </>}
+        >
+          {admin && <CopySettingsPath path={dataDirectory} label={en ? "Copy project data directory" : "复制项目数据目录"} en={en} />}
+        </SettingsRow>
+      </SettingsGroup>
+      {open && admin && (
         <WorkspaceEditor
           key={workspace.revision}
-          view={query.data!}
+          view={query.data}
           actorId={context.data?.actor?.id ?? ""}
           en={en}
           onClose={() => setOpen(false)}
-          onSaved={(value) => {
+          onSaved={() => {
             setOpen(false);
-            onSaved?.(value);
             void client.invalidateQueries({
               predicate: (entry) => entry.queryKey.includes(currentProject),
             });
@@ -126,7 +107,7 @@ function WorkspaceEditor({
   actorId: string;
   en: boolean;
   onClose: () => void;
-  onSaved: (workspace: ProjectWorkspace) => void;
+  onSaved: () => void;
 }) {
   const [draft, setDraft] = useState(() => workspaceDraft(view.workspace)),
     [busy, setBusy] = useState(false),
@@ -147,16 +128,14 @@ function WorkspaceEditor({
           setBusy(true);
           setError("");
           try {
-            const result = await api<{
-              project: { workspace: ProjectWorkspace };
-            }>("/api/project-workspaces", {
+            await api("/api/project-workspaces", {
               method: "PATCH",
               body: JSON.stringify({
                 workspace: workspaceChoice(draft),
                 expectedRevision: view.workspace.revision,
               }),
             });
-            onSaved(result.project.workspace);
+            onSaved();
           } catch (cause) {
             setError((cause as Error).message);
           } finally {
@@ -172,6 +151,7 @@ function WorkspaceEditor({
           disabled={busy}
           defaultDirectory={view.defaultDirectory}
           defaultHost={view.localHost}
+          dataDirectory={view.dataDirectory}
         />
         {error && (
           <p role="alert" className={styles.error}>

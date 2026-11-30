@@ -97,7 +97,7 @@ it.each(["codex", "claude", "opencode"])(
     const f = fixture(provider);
     const editor = await openSource(f.user);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "保存配置" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "保存配置" })).not.toBeInTheDocument();
     const content =
       provider === "codex"
         ? '# preserved comment\nmodel = "gpt-6-luna"\n[future_config]\nvalue = "example"\n'
@@ -234,21 +234,21 @@ it("edits a schema field across modes and resets the shared draft", async () => 
   expect(parseConfig("codex", editor.value).features).toEqual({
     enabled: true,
   });
-  expect(screen.getByRole("button", { name: "保存配置" })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "保存配置" })).not.toBeInTheDocument();
 });
 
 it("can unset the native model or enter a new explicit model", async () => {
   const f = fixture();
   await openCommon(f.user);
-  await f.user.click(
-    screen.getByRole("radio", { name: "跟随本机运行时默认值" }),
-  );
+  await f.user.click(screen.getByRole("button", { name: "显示模型建议" }));
+  const options = screen.getAllByRole("option");
+  expect(options[0]).toHaveTextContent("跟随本机运行时默认值");
+  await f.user.click(options[0]);
   expect(
     parseConfig("codex", (await openSource(f.user)).value),
   ).not.toHaveProperty("model");
   await openCommon(f.user);
-  await f.user.click(screen.getByRole("radio", { name: "指定模型" }));
-  expect(screen.getByRole("button", { name: "保存配置" })).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "默认模型" })).toHaveAttribute("placeholder", "跟随本机运行时默认值");
   await f.user.type(
     screen.getByRole("combobox", { name: "默认模型" }),
     "explicit-model",

@@ -1,0 +1,126 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      commit: ${{ steps.verify.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Verify the release version and main CI
+        id: verify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node <<'NODE'
+          const { version } = require('./package.json');
+          const lock = require('./package-lock.json');
+          const supported = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-rc\.[1-9]\d*)?$/;
+          if (!supported.test(version) || `v${version}` !== process.env.RELEASE_TAG) {
+            throw new Error('Expected a vX.Y.Z or vX.Y.Z-rc.N tag matching package.json.');
+          }
+          if (lock.version !== version || lock.packages?.['']?.version !== version) {
+            throw new Error('package-lock.json must match the version in package.json.');
+          }
+          NODE
+          commit=$(git rev-parse HEAD)
+          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
+            echo 'The version tag must point to a commit on main.' >&2
+            exit 1
+          fi
+          conclusion=$(gh run list --workflow ci.yml --branch main --event push --commit "$commit" \
+            --limit 1 --json conclusion --jq '.[0].conclusion // ""')
+          if [[ "$conclusion" != success ]]; then
+            echo "Wait for the main CI run for $commit to succeed, then rerun this job." >&2
+            exit 1
+          fi
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+      - name: Verify the source archive
+        run: npm run test:release && npm run release:source && node artifacts/github/topolumia/scripts/documentation/check-docs.mjs
+
+  desktop:
+    needs: verify
+    uses: ./.github/workflows/desktop-package.yml
+
+  draft:
+    needs: [verify, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-x64-installer-${{ github.sha }}
+          path: release-assets
+      - name: Attach the tested installer to a Release draft
+        working-directory: release-assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ needs.verify.outputs.commit }}
+        run: |
+          tag_commit=$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$RELEASE_TAG" --jq .sha)
+          if [[ "$tag_commit" != "$RELEASE_COMMIT" ]]; then
+            echo 'The remote tag no longer points to the tested commit.' >&2
+            exit 1
+          fi
+          installer="Topolumia-${RELEASE_TAG#v}-windows-x64-setup.exe"
+          if [[ ! -s "$installer" ]] || ! cmp -s SHA256SUMS.txt <(sha256sum "$installer"); then
+            echo 'The checksum must refer to the installer for this tag.' >&2
+            exit 1
+          fi
+
+          release=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" \
+            | jq -c --arg tag "$RELEASE_TAG" '.[] | select(.tag_name == $tag)')
+          if [[ -z "$release" ]]; then
+            flags=(--draft --verify-tag --generate-notes --title "Topolumia $RELEASE_TAG")
+            if [[ "$RELEASE_TAG" == *-rc.* ]]; then
+              flags+=(--prerelease --latest=false)
+            fi
+            gh release create "$RELEASE_TAG" "${flags[@]}"
+          elif ! jq -es 'length == 1 and .[0].draft' <<< "$release" > /dev/null; then
+            echo 'This tag already has a published release or multiple drafts.' >&2
+            exit 1
+          fi
+
+          for asset in "$installer" SHA256SUMS.txt; do
+            uploaded=$(jq -r --arg name "$asset" '.assets[]? | select(.name == $name) | .digest // empty' <<< "$release")
+            if [[ -z "$uploaded" ]]; then
+              gh release upload "$RELEASE_TAG" "$asset"
+            else
+              hash=$(sha256sum "$asset")
+              if [[ "$uploaded" != "sha256:${hash%% *}" ]]; then
+                echo "The draft already has different bytes for $asset. Inspect the draft before retrying." >&2
+                exit 1
+              fi
+            fi
+          done

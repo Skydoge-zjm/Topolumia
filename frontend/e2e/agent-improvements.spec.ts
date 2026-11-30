@@ -18,7 +18,7 @@ test.beforeAll(async () => {
   await writeFile(path.join(app.config.project.root, "README.md"), "# Control protocol\n\nScientific evidence must retain its source version and exact character range.\n", "utf8");
   await fetch(`${app.url}/api/auth/bootstrap`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "workbench", displayName: "Workbench Tester", password }) });
 });
-test.afterAll(async () => { await app.agentSessionGateway.closeAll(); app.server.closeAllConnections(); await new Promise<void>(resolve => app.server.close(resolve)); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+test.afterAll(async () => { await app.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
 test.beforeEach(async ({ page }) => { await page.request.post(`${app.url}/api/auth/login`, { data: { username: "workbench", password } }); await page.request.post(`${app.url}/api/sync`, { data: {} }); });
 async function create(page, title: string) {
   const response = await page.request.post(`${app.url}/api/agent-sessions`, { data: { profileId: "workbench-claude", title } }); expect(response.ok()).toBe(true);
@@ -117,12 +117,20 @@ test("renaming, pinning, archiving and restoring preserve the same conversation"
   const session = await create(page, "Metadata original");
   await page.locator(".conversation-scroll").evaluate(node => node.setAttribute("data-kept", "true"));
   const row = () => page.locator(".session-row").filter({ has: page.locator(".session").filter({ hasText: /Metadata/ }) });
-  await row().getByRole("button", { name: "会话操作", exact: true }).click(); await page.getByRole("menuitem", { name: "重命名", exact: true }).click();
+  const menu = row().getByRole("button", { name: "会话操作", exact: true });
+  await row().locator(".session").focus();
+  await page.keyboard.press("Tab");
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "重命名", exact: true }).click();
   await page.getByRole("textbox", { name: "会话名称" }).fill("Metadata renamed"); await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Metadata renamed" })).toBeVisible(); await expect(page.locator(".conversation-scroll")).toHaveAttribute("data-kept", "true");
-  await row().getByRole("button", { name: "会话操作", exact: true }).click(); await page.getByRole("menuitem", { name: "置顶", exact: true }).click();
+  await row().hover();
+  await menu.click(); await page.getByRole("menuitem", { name: "置顶", exact: true }).click();
   await page.reload(); expect((await (await page.request.get(`${app.url}/api/agent-sessions/${session.id}`)).json()).pinned).toBe(true);
-  await row().getByRole("button", { name: "会话操作", exact: true }).click(); await page.getByRole("menuitem", { name: "归档会话", exact: true }).click();
+  await row().hover();
+  await menu.click(); await page.getByRole("menuitem", { name: "归档会话", exact: true }).click();
   await page.getByRole("button", { name: /^归档/ }).click(); await page.locator(".session").filter({ hasText: "Metadata renamed" }).click();
   await expect(page.locator(".archived-session-banner")).toBeVisible(); await page.getByRole("button", { name: "恢复会话", exact: true }).click();
   const detail = await (await page.request.get(`${app.url}/api/agent-sessions/${session.id}`)).json(); expect(detail.id).toBe(session.id); expect(detail.archived).toBe(false);

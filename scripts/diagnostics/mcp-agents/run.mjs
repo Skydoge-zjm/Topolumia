@@ -84,7 +84,7 @@ async function run(runtime, key) {
     actor = app.collaboration.actorForUser(user.id, projectId);
     const session = randomUUID();
     const credential = app.collaboration.issueAgentCredential(actor, projectId, session, { researchSessionId: session });
-    binding = buildResearchMcpBinding({ baseUrl: app.url, projectId, sessionToken: credential, cwd: workspace, runtimeInstanceId: session, dataRoot: path.join(workspace, ".topolumia") });
+    binding = buildResearchMcpBinding({ baseUrl: app.url, projectId, sessionToken: credential, cwd: workspace, runtimeInstanceId: session, filesRoot: app.config.agentSessions.runnerRoot });
     report.skill = { delivery: binding.skillDelivery, nativeReadObserved: false };
     binding.args = [fileURLToPath(new URL("trace-stdio.mjs", import.meta.url)), trace, ...binding.args];
     if (observatory) oracle = await seedObservatory(app, actor, workspace, variant);

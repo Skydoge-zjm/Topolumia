@@ -11,7 +11,7 @@ const roots = [];
 afterEach(async () => {
   while (apps.length) {
     const app = apps.pop();
-    if (app?.server) await new Promise((resolve) => app.server.close(resolve));
+    await app.close();
   }
   while (roots.length) await rm(roots.pop(), { recursive: true, force: true });
 });
@@ -101,6 +101,7 @@ test("server collaboration isolates projects and persists project state across r
   });
   assert.equal(event.response.status, 201);
 
+  await app.close();
   const restarted = await startMvpServer({
     port: 0,
     testMode: false,
@@ -208,13 +209,13 @@ test("collaboration context recovers from a stale project and supports member li
   assert.equal(afterRole.payload.permissions.includes("research.recordProgress"), false);
 });
 
-test("agent MCP credentials survive an abrupt backend restart until their session is closed", async () => {
+test("agent MCP credentials persist across a backend restart until revoked", async () => {
   const app = await makeApp();
   const cookie = await bootstrap(app);
   const actor = app.collaboration.actorForUser(app.collaboration.userByUsername("admin").id, "research-project");
   const token = app.collaboration.issueAgentCredential(actor, "research-project", "runtime-restart", { researchSessionId: "session-restart" });
   const databaseFile = app.config.collaboration.databaseFile;
-  app.collaboration.close();
+  await app.close();
   const restarted = await startMvpServer({
     port: 0,
     testMode: false,

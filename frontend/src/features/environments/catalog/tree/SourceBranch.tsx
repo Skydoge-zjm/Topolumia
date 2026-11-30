@@ -5,10 +5,10 @@ import {
   ChevronRight,
   LoaderCircle,
   RefreshCw,
-  Settings2,
 } from "lucide-react";
 import { api } from "@/shared/lib/api";
 import { environmentHeaders } from "@/features/environments/ssh/ssh";
+import { SettingsStatus } from "@/features/settings/SettingsPrimitives";
 import type { EnvironmentCatalog } from "@/features/environments/types/environmentCatalog";
 
 import styles from "./EnvironmentTree.module.css";
@@ -92,22 +92,11 @@ export function SourceBranch({
               <LoaderCircle size={12} className={styles.spinning} />
               {en ? "Discovering" : "发现中"}
             </span>
-          ) : selected.status === "ready" ? (
-            en ? (
-              `${selected.environments.length} environments`
-            ) : (
-              `${selected.environments.length} 个环境`
-            )
-          ) : selected.status === "error" ? (
-            en ? (
-              "Unavailable"
-            ) : (
-              "发现失败"
-            )
-          ) : en ? (
-            "Not discovered"
           ) : (
-            "待发现"
+            <SettingsStatus tone={selected.status === "ready" ? "ready" : selected.status === "error" ? "error" : "idle"}>
+              {selected.status === "ready" ? (en ? `${selected.environments.length} environments` : `${selected.environments.length} 个环境`)
+                : selected.status === "error" ? (en ? "Unavailable" : "发现失败") : (en ? "Not discovered" : "待发现")}
+            </SettingsStatus>
           )}
         </td>
         <td className={styles.actionCell}>
@@ -125,11 +114,11 @@ export function SourceBranch({
           )}
           {source.id === "conda" && canManage && (
             <button
-              className={styles.iconButton}
+              className={styles.textButton}
               onClick={(event) => onConfigure("conda", event.currentTarget)}
               aria-label={en ? "Configure Conda" : "配置 Conda"}
             >
-              <Settings2 size={14} />
+              {en ? "Configure path" : "配置路径"}
             </button>
           )}
         </td>

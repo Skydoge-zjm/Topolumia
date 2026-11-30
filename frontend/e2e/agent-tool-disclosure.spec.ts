@@ -70,7 +70,11 @@ test("tool summaries expose independent bounded command, input and output panes"
       page.locator(".message:not(.user) .message-actions"),
     ).toHaveCount(1);
     await page.locator(".activity-batch > summary").click();
-    const calls = page.locator(".activity-batch-body > .tool-group");
+    const batches = page.locator(".activity-batch-body > .tool-batch");
+    await expect(batches).toHaveCount(2);
+    for (const summary of await batches.locator(":scope > summary").all())
+      await summary.click();
+    const calls = page.locator(".activity-batch-body .tool-group:not(.tool-batch)");
     await expect(calls).toHaveCount(4);
     await expect(calls.locator(".tool-result-view")).toHaveCount(0);
     await expect(calls.filter({ hasText: "读取来源" })).toHaveCount(2);
@@ -140,9 +144,7 @@ test("tool summaries expose independent bounded command, input and output panes"
     });
     expect(errors).toEqual([]);
   } finally {
-    await app.agentSessionGateway.closeAll();
-    app.server.closeAllConnections();
-    await new Promise<void>((resolve) => app.server.close(resolve));
+    await app.close();
     await rm(root, {
       recursive: true,
       force: true,

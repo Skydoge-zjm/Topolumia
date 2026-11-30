@@ -3,9 +3,9 @@ import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import uPlot from "uplot";
 import "uplot/dist/uPlot.min.css";
 import {
-  AXIS_INK,
   CHART_COLORS,
-  GRID_INK,
+  readChartColors,
+  watchChartColors,
   assignRunColors,
   buildFacetedData,
   canvasUsable,
@@ -322,6 +322,8 @@ function MetricChart({
   useEffect(() => {
     if (!canvas || !inView || !container.current) return;
     const host = container.current;
+    let paint = readChartColors(host);
+    const grid = { stroke: () => paint.grid, width: 1 };
     const { visible, label } = currentSeries.current as { visible: RecordLine[]; label: (line: RecordLine) => string };
     const options: uPlot.Options = {
       mode: 2,
@@ -340,9 +342,9 @@ function MetricChart({
       scales: { x: { time: false }, y: canLog ? { distr: 3 } : {} },
       axes: [
         {
-          stroke: AXIS_INK,
-          grid: { stroke: GRID_INK, width: 1 },
-          ticks: { stroke: GRID_INK, width: 1 },
+          stroke: () => paint.axis,
+          grid,
+          ticks: grid,
           size: 30,
           values: (_self, splits) => splits.map((value) => tickFormat(value)),
           label: xAxisLabel,
@@ -350,9 +352,9 @@ function MetricChart({
           labelFont: "12px inherit",
         },
         {
-          stroke: AXIS_INK,
-          grid: { stroke: GRID_INK, width: 1 },
-          ticks: { stroke: GRID_INK, width: 1 },
+          stroke: () => paint.axis,
+          grid,
+          ticks: grid,
           size: 58,
           values: (_self, splits) => splits.map((value) => tickFormat(value)),
         },
@@ -363,7 +365,7 @@ function MetricChart({
           const style = currentColor.current(line);
           return {
             label: label(line),
-            stroke: CHART_COLORS[style],
+            stroke: () => paint.series[style],
             width: 1.8,
             facets: [
               { scale: "x", sorted: 0 },
@@ -373,7 +375,7 @@ function MetricChart({
             points: {
               show: line.points.length === 1,
               size: 6,
-              fill: CHART_COLORS[style],
+              fill: () => paint.series[style],
             },
           };
         }),
@@ -410,6 +412,10 @@ function MetricChart({
       host,
     );
     chart.current = instance;
+    const unwatchColors = watchChartColors(host, (colors) => {
+      paint = colors;
+      instance.redraw(false);
+    });
     const initialMin = instance.scales.x.min,
       initialMax = instance.scales.x.max;
     if (initialMin !== undefined && initialMax !== undefined)
@@ -424,6 +430,7 @@ function MetricChart({
           );
     observer?.observe(host);
     return () => {
+      unwatchColors();
       observer?.disconnect();
       const { min, max } = instance.scales.x;
       if (min !== undefined && max !== undefined)

@@ -1,13 +1,16 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as Tabs from "@radix-ui/react-tabs";
-import { Circle, CircleAlert, CircleCheck, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Plug, RefreshCw } from "lucide-react";
 import { api, projectId } from "@/shared/lib/api";
 import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import { AutocompleteInput } from "@/shared/ui/AutocompleteInput";
 import { useEditorActivity } from "./useEditorActivity";
+import { AgentExecutionLocation } from "../AgentExecutionLocation";
+import { AgentIcon } from "../icons/AgentIcon";
+import { CuratorModelSettings } from "./CuratorModelSettings";
+import { SettingsGroup, SettingsPage, SettingsRow, SettingsStatus } from "@/features/settings/SettingsPrimitives";
 import {
   FormActions,
   NativeAgentConfigEditor,
@@ -31,6 +34,9 @@ export interface ConfiguredAgent extends CheckState {
   version: string | null;
   authStatus: string;
   resolvedModel: string | null;
+  reasoningEffort?: string | null;
+  approvalPolicy?: string | null;
+  legacy?: boolean;
   nativeConfiguration?: {
     available: boolean;
     provider: string;
@@ -42,7 +48,7 @@ export interface AgentConfiguration {
   schemaVersion: string;
   project: { id: string; name: string };
   agents: ConfiguredAgent[];
-  integration: CheckState;
+  integration: CheckState & { toolCount?: number };
 }
 type CheckSelection = { profileId?: string; integration?: true };
 const idleEditor = { dirty: false, busy: false };
@@ -51,10 +57,121 @@ const localeText = (en: boolean, chinese: string, english: string) =>
 
 function engineOrder(agent: ConfiguredAgent) {
   const key = agent.nativeConfiguration?.configKey ?? agent.id;
-  if (agent.provider === "opencode") return key === "opencode-v2" ? 2 : 4;
+  if (agent.legacy) return 4;
+  if (agent.provider === "opencode" && key === "opencode-v2") return 2;
   if (agent.provider === "codex") return 0;
   if (agent.provider === "claude") return 1;
   return 3;
+}
+
+const reasoningLabels: Record<string, [string, string]> = {
+  minimal: ["最低推理", "Minimal reasoning"],
+  low: ["低推理", "Low reasoning"],
+  medium: ["中等推理", "Medium reasoning"],
+  high: ["高推理", "High reasoning"],
+  xhigh: ["很高推理", "Very high reasoning"],
+};
+
+function EngineList({
+  agents,
+  selectedId,
+  canManage,
+  busy,
+  selectingDefault,
+  en,
+  onSelect,
+  onSetDefault,
+}: {
+  agents: ConfiguredAgent[];
+  selectedId?: string;
+  canManage: boolean;
+  busy: boolean;
+  selectingDefault?: string;
+  en: boolean;
+  onSelect: (id: string) => void;
+  onSetDefault: (id: string) => void;
+}) {
+  const [showLegacy, setShowLegacy] = useState(false);
+  const listId = useId();
+  const canHide = (agent: ConfiguredAgent) => agent.legacy && !agent.isDefault && agent.id !== selectedId;
+  const legacyCount = agents.filter(canHide).length;
+  const action = legacyCount > 0 && (
+    <button
+      type="button"
+      className={styles.legacyToggle}
+      aria-expanded={showLegacy}
+      aria-controls={listId}
+      onClick={() => setShowLegacy(!showLegacy)}
+    >
+      {showLegacy ? (en ? "Hide legacy engines" : "隐藏旧版接入") : (en ? "Show legacy engines" : "显示旧版接入") + ` (${legacyCount})`}
+      <ChevronDown size={14} aria-hidden />
+    </button>
+  );
+  return (
+    <SettingsGroup title={en ? "Agent engines" : "可用引擎"} action={action}>
+      {agents.length ? (
+        <ul id={listId} className={styles.engineList}>
+          {agents.filter((item) => showLegacy || !canHide(item)).map((item) => {
+            const name = item.legacy ? item.label.replace(/\s*[（(][^）)]*[）)]$/, "") : item.label;
+            const details = [
+              item.model || (en ? "Follow runtime default" : "跟随本机默认"),
+              !item.model && item.resolvedModel,
+              item.reasoningEffort && reasoningLabels[item.reasoningEffort]?.[en ? 1 : 0],
+              item.approvalPolicy === "on-request" && (en ? "Ask when needed" : "按需询问"),
+              item.approvalPolicy === "never" && (en ? "Do not ask" : "不询问"),
+            ].filter(Boolean).join(" · ");
+            return (
+              <li key={item.id} className={styles.engineRow} data-selected={item.id === selectedId}>
+                <button
+                  type="button"
+                  className={styles.engineSelect}
+                  aria-label={name}
+                  aria-description={details}
+                  aria-pressed={item.id === selectedId}
+                  disabled={busy && item.id !== selectedId}
+                  onClick={() => onSelect(item.id)}
+                >
+                  <AgentIcon profile={item} size={16} />
+                  <span className={styles.engineName} translate="no">
+                    {name}
+                    {item.legacy && <small>{en ? "Legacy" : "旧版"}</small>}
+                  </span>
+                  <span className={styles.engineSummary} title={details}>{details}</span>
+                  <ChevronRight size={14} aria-hidden />
+                </button>
+                <div className={styles.engineActions}>
+                  <Status state={item.status}>{inventoryStatus(item, en)}</Status>
+                  <div className={styles.defaultAction}>
+                    {item.isDefault ? (
+                      <span className={styles.defaultLabel}>{en ? "Default" : "默认"}</span>
+                    ) : canManage && (
+                      <button
+                        type="button"
+                        className={`button ${styles.inlineButton}`}
+                        aria-label={en ? `Set ${name} as default Agent` : `将 ${name} 设为默认 Agent`}
+                        disabled={busy}
+                        onClick={() => onSetDefault(item.id)}
+                      >
+                        {selectingDefault === item.id ? (en ? "Saving…" : "保存中…") : (en ? "Set default" : "设为默认")}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className={styles.loading}>{en ? "No engines configured." : "当前项目暂无 Agent 引擎。"}</p>}
+    </SettingsGroup>
+  );
+}
+
+function inventoryStatus(agent: ConfiguredAgent, en: boolean) {
+  if (agent.status === "unchecked") return en ? "Not checked" : "待检查";
+  if (agent.installed === false) return en ? "Not installed" : "未安装";
+  if (agent.authStatus === "needs-auth") return en ? "Sign-in required" : "待登录";
+  if (agent.status === "ready") return en ? "Ready" : "已就绪";
+  return en ? "Needs attention" : "需处理";
 }
 
 function checkTime(value: string | null, en: boolean) {
@@ -71,18 +188,7 @@ function Status({
   children: React.ReactNode;
   state: CheckState["status"];
 }) {
-  const Icon =
-    state === "ready"
-      ? CircleCheck
-      : state === "unavailable"
-        ? CircleAlert
-        : Circle;
-  return (
-    <span className={styles[state]}>
-      <Icon size={14} aria-hidden="true" />
-      {children}
-    </span>
-  );
+  return <SettingsStatus tone={state === "unavailable" ? "warning" : state === "ready" ? "ready" : "idle"}>{children}</SettingsStatus>;
 }
 
 function RuntimeStatus({
@@ -103,9 +209,8 @@ function RuntimeStatus({
   const authenticated =
     agent.authStatus === "ready" || agent.authStatus === "not-required";
   return (
-    <div className={styles.statusSection}>
+    <section className={styles.runtimeStatus} aria-label={en ? "Runtime status" : "运行时状态"}>
       <div className={styles.statusRow}>
-        <strong>{en ? "Runtime status" : "运行时状态"}</strong>
         <div className={styles.statusItems}>
           <Status state={installation}>
             {agent.installed == null
@@ -133,9 +238,9 @@ function RuntimeStatus({
                   ? localeText(en, "需要登录", "Sign-in required")
                   : localeText(en, "认证待检", "Authentication pending")}
           </Status>
-          <time dateTime={agent.checkedAt ?? undefined}>
+          {agent.checkedAt && <time dateTime={agent.checkedAt}>
             {checkTime(agent.checkedAt, en)}
-          </time>
+          </time>}
         </div>
         {action}
       </div>
@@ -145,7 +250,7 @@ function RuntimeStatus({
           {agent.recovery && <p>{agent.recovery}</p>}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -238,30 +343,18 @@ export function AgentConfigurationPage() {
     configure.reset();
     setSelection(id);
   };
-  const defaultControl = agent && (
-    <div className={styles.settingRow}>
-      <span>{en ? "Default Agent" : "默认 Agent"}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={agent.isDefault}
-        aria-label={
-          en
-            ? `Set ${agent.label} as default Agent`
-            : `将 ${agent.label} 设为默认 Agent`
-        }
-        className={styles.defaultSwitch}
-        disabled={!canManage || allBusy || agent.isDefault}
-        onClick={() =>
-          configure.mutate({ id: agent.id, input: { makeDefault: true } })
-        }
-      >
-        <span className={styles.switchTrack} aria-hidden="true" />
-        {agent.isDefault
-          ? localeText(en, "当前默认引擎", "Current default engine")
-          : localeText(en, "设为默认 Agent", "Set as default Agent")}
-      </button>
-    </div>
+  const runtimeStatus = agent && (
+    <RuntimeStatus
+      agent={agent}
+      en={en}
+      action={canManage && (
+        <button type="button" className="button" disabled={allBusy} onClick={() => startCheck({ profileId: agent.id })}>
+          {check.isPending && check.variables?.profileId === agent.id
+            ? localeText(en, "检查中…", "Checking…")
+            : localeText(en, "检查", "Check")}
+        </button>
+      )}
+    />
   );
   const integration = inventory.data?.integration;
   const engines = agents
@@ -269,27 +362,22 @@ export function AgentConfigurationPage() {
     .map((item) => item.label);
 
   return (
-    <section
-      className={`agent-configuration-layout ${styles.page}`}
+    <SettingsPage
+      className={styles.page}
       data-testid="agent-configuration-page"
       translate="no"
-    >
-      <header className={styles.header}>
-        <h1>{en ? "Agent configuration" : "Agent 配置"}</h1>
-        <button
-          type="button"
-          className="button"
-          disabled={!canManage || allBusy || !inventory.data}
-          onClick={() => startCheck({})}
-        >
-          <RefreshCw size={15} aria-hidden="true" />
-          {check.isPending &&
-          !check.variables?.profileId &&
-          !check.variables?.integration
+      heading={en ? "Agent configuration" : "Agent 配置"}
+      description={en ? "Project defaults apply to new or restarted sessions." : "项目配置在新建或重启会话时生效。"}
+      action={inventory.data && (
+        <button type="button" className="button" disabled={!canManage || allBusy} onClick={() => startCheck({})}>
+          <RefreshCw size={15} aria-hidden />
+          {check.isPending && !check.variables?.profileId && !check.variables?.integration
             ? localeText(en, "正在检查…", "Checking…")
             : localeText(en, "检查全部 Agent", "Check all Agents")}
         </button>
-      </header>
+      )}
+    >
+      <AgentExecutionLocation en={en} settings />
       {inventory.isPending && (
         <LoadingSkeleton
           layout="configuration"
@@ -327,162 +415,125 @@ export function AgentConfigurationPage() {
           {notice}
         </p>
       )}
-      {agent && (
-        <Tabs.Root
-          className={styles.panel}
-          value={agent.id}
-          onValueChange={chooseAgent}
-          activationMode="manual"
-        >
-          <Tabs.List
-            className={styles.engines}
-            aria-label={en ? "Agent engine" : "Agent 引擎"}
-          >
-            {agents.map((item) => {
-              const legacy =
-                item.provider === "opencode" &&
-                engineOrder(item) === 4 &&
-                agents.some((engine) => engineOrder(engine) === 2);
-              return (
-                <Tabs.Trigger
-                  key={item.id}
-                  value={item.id}
-                  className={styles.engine}
-                  disabled={allBusy && item.id !== agent.id}
-                >
-                  <span className={styles.engineDot} aria-hidden="true" />
-                  {legacy
-                    ? item.label.replace(/s*[（(][^）)]*[）)]$/, "")
-                    : item.label}
-                  {legacy && <small>{en ? "Legacy" : "旧版"}</small>}
-                  {item.isDefault && (
-                    <small className={styles.defaultLabel}>
-                      {en ? "Default" : "默认"}
-                    </small>
-                  )}
-                </Tabs.Trigger>
-              );
-            })}
-          </Tabs.List>
-          <Tabs.Content
-            value={agent.id}
-            key={agent.id}
-            className={styles.enginePanel}
-          >
-            <RuntimeStatus
-              agent={agent}
-              en={en}
-              action={
-                canManage && (
-                  <button
-                    type="button"
-                    className="button"
-                    disabled={allBusy}
-                    onClick={() => startCheck({ profileId: agent.id })}
-                  >
-                    {check.isPending && check.variables?.profileId === agent.id
-                      ? localeText(en, "检查中…", "Checking…")
-                      : localeText(en, "检查", "Check")}
-                  </button>
-                )
-              }
-            />
-            {canManage && agent.nativeConfiguration?.available ? (
-              <NativeAgentConfigEditor
-                agent={agent}
-                en={en}
-                disabled={check.isPending || configure.isPending}
-                defaultControl={defaultControl}
-                onActivity={setEditor}
-                onSaved={() => {
-                  setNotice(
-                    localeText(
-                      en,
-                      "原生配置已保存，将用于新建和重启会话。",
-                      "Native configuration saved for new and restarted sessions.",
-                    ),
-                  );
-                  void client.invalidateQueries({ queryKey: key });
-                  void client.invalidateQueries({
-                    queryKey: ["agent-profiles", project],
-                  });
-                }}
-              />
-            ) : (
-              <ProfileForm
-                key={agent.id + ":" + agent.model}
-                agent={agent}
-                en={en}
-                editable={canManage}
-                disabled={allBusy}
-                defaultControl={defaultControl}
-                onActivity={setEditor}
-                onSave={(model) =>
-                  configure.mutate({ id: agent.id, input: { model } })
-                }
-              />
-            )}
-          </Tabs.Content>
-        </Tabs.Root>
+      {inventory.data && (
+        <EngineList
+          agents={agents}
+          selectedId={agent?.id}
+          canManage={canManage}
+          busy={allBusy}
+          selectingDefault={configure.isPending && configure.variables?.input.makeDefault ? configure.variables.id : undefined}
+          en={en}
+          onSelect={chooseAgent}
+          onSetDefault={(id) => {
+            if (agent) setSelection(agent.id);
+            setNotice("");
+            configure.mutate({ id, input: { makeDefault: true } });
+          }}
+        />
       )}
+      {agent && (canManage && agent.nativeConfiguration?.available ? (
+        <NativeAgentConfigEditor
+          key={agent.id}
+          agent={agent}
+          en={en}
+          disabled={check.isPending || configure.isPending}
+          runtimeStatus={runtimeStatus}
+          onActivity={setEditor}
+          onSaved={() => {
+            setNotice(localeText(
+              en,
+              "原生配置已保存，将用于新建和重启会话。",
+              "Native configuration saved for new and restarted sessions.",
+            ));
+            void client.invalidateQueries({ queryKey: key });
+            void client.invalidateQueries({ queryKey: ["agent-profiles", project] });
+          }}
+        />
+      ) : (
+        <SettingsGroup title={agent.label + (en ? " settings" : " 参数配置")}>
+          {runtimeStatus}
+          <ProfileForm
+            key={agent.id + ":" + agent.model}
+            agent={agent}
+            en={en}
+            editable={canManage}
+            disabled={allBusy}
+            onActivity={setEditor}
+            onSave={(model) => configure.mutate({ id: agent.id, input: { model } })}
+          />
+        </SettingsGroup>
+      ))}
       {integration && (
-        <section className={styles.mcp} aria-labelledby="agent-research-mcp">
-          <h2 id="agent-research-mcp">{en ? "Research MCP" : "科研 MCP"}</h2>
-          <div className={styles.panel}>
-            <div className={styles.statusSection}>
-              <div className={styles.statusRow}>
-                <strong>{en ? "Interface status" : "接口状态"}</strong>
-                <div className={styles.statusItems}>
-                  <Status state={integration.status}>
-                    {integration.status === "unchecked"
-                      ? localeText(en, "尚未检查", "Not checked yet")
-                      : integration.status === "ready"
-                        ? localeText(en, "可用", "Ready")
-                        : localeText(en, "需处理", "Needs attention")}
-                  </Status>
-                  {integration.checkedAt && (
-                    <time dateTime={integration.checkedAt}>
-                      {checkTime(integration.checkedAt, en)}
-                    </time>
-                  )}
-                </div>
-                {canManage && (
-                  <button
-                    type="button"
-                    className="button"
-                    disabled={allBusy}
-                    onClick={() => startCheck({ integration: true })}
-                  >
-                    {check.isPending && check.variables?.integration
-                      ? localeText(en, "检查中…", "Checking…")
-                      : localeText(en, "检查科研接口", "Check integration")}
-                  </button>
-                )}
-              </div>
-              {integration.status !== "unchecked" &&
-                (integration.detail || integration.recovery) && (
-                  <div className={styles.diagnostics}>
-                    {integration.detail && <p>{integration.detail}</p>}
-                    {integration.recovery && <p>{integration.recovery}</p>}
-                  </div>
-                )}
-            </div>
-            <div className={styles.settingRow}>
-              <span>{en ? "Connection" : "连接模式"}</span>
-              <span>
-                {en ? "Local MCP · project context" : "本地 MCP · 项目上下文"}
-              </span>
-            </div>
-            {engines.length > 0 && (
-              <div className={styles.settingRow}>
-                <span>{en ? "Agent integration" : "关联引擎"}</span>
-                <span>{engines.join(" / ")}</span>
-              </div>
+        <SettingsGroup title={en ? "Infrastructure" : "基础设施"}>
+          <ResearchMcpSettings
+            en={en}
+            integration={integration}
+            engines={engines}
+            action={canManage && (
+              <button type="button" className="button" aria-label={en ? "Check research interface" : "检查科研接口"} disabled={allBusy} onClick={() => startCheck({ integration: true })}>
+                {check.isPending && check.variables?.integration
+                  ? localeText(en, "检查中…", "Checking…")
+                  : localeText(en, "检查", "Check")}
+              </button>
             )}
-          </div>
-        </section>
+          />
+          <CuratorModelSettings en={en} canManage={canManage} />
+        </SettingsGroup>
       )}
-    </section>
+    </SettingsPage>
+  );
+}
+
+function ResearchMcpSettings({ integration, engines, en, action }: {
+  integration: AgentConfiguration["integration"];
+  engines: string[];
+  en: boolean;
+  action: React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
+  const title = en ? "Research MCP" : "科研 MCP";
+  const status = integration.status === "ready" ? (en ? "Ready" : "可用")
+    : integration.status === "unavailable" ? (en ? "Needs attention" : "需处理")
+    : checkTime(null, en);
+  const toolCount = integration.toolCount;
+  return (
+    <div>
+      <div className={styles.mcpHeader}>
+        <button
+          type="button"
+          className={styles.mcpToggle}
+          aria-label={title}
+          aria-expanded={expanded}
+          aria-controls={detailsId}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <Plug size={16} aria-hidden />
+          <strong>{title}</strong>
+          <Status state={integration.status}>{status}</Status>
+          {typeof toolCount === "number" && <span className={styles.toolCount}>{en ? toolCount + " tools" : toolCount + " 个工具"}</span>}
+          <ChevronDown size={15} aria-hidden className={styles.disclosureMark} />
+        </button>
+        {action}
+      </div>
+      <div id={detailsId} className={styles.mcpDetails} hidden={!expanded}>
+        {integration.checkedAt && (
+          <div className={styles.mcpDiagnostics}>
+            <div className={styles.diagnostics}>
+              <time dateTime={integration.checkedAt}>{checkTime(integration.checkedAt, en)}</time>
+              {integration.detail && <p>{integration.detail}</p>}
+              {integration.recovery && <p>{integration.recovery}</p>}
+            </div>
+          </div>
+        )}
+        <SettingsRow title={en ? "Connection" : "连接模式"}>
+          {en ? "Local MCP · project context" : "本地 MCP · 项目上下文"}
+        </SettingsRow>
+        {engines.length > 0 && (
+          <SettingsRow title={en ? "Agent integration" : "关联引擎"}>{engines.join(" / ")}</SettingsRow>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -491,7 +542,6 @@ function ProfileForm({
   en,
   editable,
   disabled,
-  defaultControl,
   onActivity,
   onSave,
 }: {
@@ -499,7 +549,6 @@ function ProfileForm({
   en: boolean;
   editable: boolean;
   disabled: boolean;
-  defaultControl: React.ReactNode;
   onActivity: (state: typeof idleEditor) => void;
   onSave: (model: string) => void;
 }) {
@@ -508,12 +557,12 @@ function ProfileForm({
   useEditorActivity(dirty, false, onActivity);
   return (
     <form
+      className={styles.panel}
       onSubmit={(event) => {
         event.preventDefault();
         if (dirty && !disabled && draft.trim()) onSave(draft.trim());
       }}
     >
-      {defaultControl}
       <div className={styles.settingRow}>
         <span>{en ? "Default model" : "默认模型"}</span>
         {editable ? (

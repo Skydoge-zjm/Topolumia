@@ -8,7 +8,6 @@
 
 .agent-page button { transition: transform 100ms var(--agent-motion-standard), background-color var(--agent-motion-fast), border-color var(--agent-motion-fast); }
 .agent-page button:active:not(:disabled) { transform: scale(.97); transition-duration: 80ms; }
-.agent-page .session { transition: background-color 120ms, box-shadow 120ms; }
 .agent-page .tool-group > summary::after,
 .agent-page .activity-batch > summary::after,
 .agent-page .subagent-group > summary::after { transition: transform var(--agent-motion-base) var(--agent-motion-standard); }
@@ -22,10 +21,9 @@
 .conversation-work-status[hidden], .conversation-body[data-motion-enabled="false"] .conversation-work-status { display: none; }
 .motion-complete-badge { display: none; align-items: center; flex: none; color: var(--color-mint); }
 [data-motion-completed="true"] > summary .motion-complete-badge { display: inline-flex; }
-.agent-page .tool-group[data-motion-role="approval"][data-state="pending"] > summary { border-radius: 4px; background: rgb(158 108 29 / 7%); color: #896017; }
+.agent-page .tool-group[data-motion-role="approval"][data-state="pending"] > summary { border-radius: 4px; background: var(--color-mint-pale); color: var(--color-warn); }
 .agent-page .tool-group[data-motion-role="approval"][data-state="pending"] > summary .streaming,
-.agent-page .tool-group[data-motion-role="approval"][data-state="pending"] .agent-event-icon { color: #896017; }
-.status-stopping i { background: var(--color-muted); }
+.agent-page .tool-group[data-motion-role="approval"][data-state="pending"] .agent-event-icon { color: var(--color-warn); }
 .research-drawer { bottom: var(--agent-composer-height, 0px); }
 .research-drawer[aria-hidden="true"] { pointer-events: none; }
 .agent-page .composer-send { position: relative; }
@@ -35,9 +33,6 @@
 .composer-send.is-stop .composer-control-arrow { opacity: 0; transform: scale(.85); }
 .composer-queue li[data-exiting] { pointer-events: none; }
 
-.conversation-nav-mark > span { width: 22px; transform: scaleX(.41); transition: transform var(--agent-motion-fast) var(--agent-motion-standard), background-color var(--agent-motion-fast); }
-.conversation-nav-mark:hover > span, .conversation-nav-mark:focus-visible > span { width: 22px; transform: scaleX(.77); }
-.conversation-nav-mark[aria-current] > span { transform: scaleX(1); }
 .conversation-nav-preview[data-state="delayed-open"] { animation: agent-preview-enter 140ms var(--agent-motion-enter); }
 .conversation-nav-preview[data-state="instant-open"] { animation: agent-preview-swap 80ms var(--agent-motion-enter); }
 .conversation-nav-preview[data-state="closed"] { animation: agent-preview-exit 90ms var(--agent-motion-exit); }

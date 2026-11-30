@@ -17,12 +17,9 @@ export const projectWorkspaceSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("local"), directory }),
   z.strictObject({ kind: z.literal("ssh"), connectionId: z.uuid(), directory }),
 ]);
+export const projectIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,100}$/);
 export const createProjectSchema = z.strictObject({
-  id: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,100}$/)
-    .optional(),
+  id: z.string().trim().pipe(projectIdSchema).optional(),
   name: z.string().trim().min(1).max(120),
   workspace: projectWorkspaceSchema.default({ kind: "managed" }),
 });

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { ProjectWorkspace } from "@domain/projects/workspace";
 import { api, projectId } from "@/shared/lib/api";
+import { selectWorkspaceDirectory } from "@/shared/platform/desktop";
 import { SelectMenu } from "@/shared/ui/SelectMenu";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
 import { ConnectionEditor } from "@/features/environments/ssh/ConnectionEditor";
@@ -36,8 +37,8 @@ export function ProjectWorkspaceFields({
   actorId,
   defaultDirectory,
   defaultHost,
+  dataDirectory,
   onReadinessChange,
-  onExistingProject,
 }: {
   value: WorkspaceDraft;
   onChange: (value: WorkspaceDraft) => void;
@@ -46,8 +47,8 @@ export function ProjectWorkspaceFields({
   actorId: string;
   defaultDirectory?: string;
   defaultHost?: string;
+  dataDirectory?: string;
   onReadinessChange?: (ready: boolean) => void;
-  onExistingProject?: (project: { id: string; name: string } | null) => void;
 }) {
   const validationId = useId();
   const [browser, setBrowser] = useState(false),
@@ -60,11 +61,13 @@ export function ProjectWorkspaceFields({
     status: "checking" | "valid" | "error";
     message?: string;
     directory?: string;
-    projectName?: string;
   }>();
   const request = useRef<AbortController | null>(null),
     generation = useRef(0);
-  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => () => {
+    request.current?.abort();
+    generation.current++;
+  }, []);
   useEffect(() => {
     if (disabled) {
       request.current?.abort();
@@ -99,7 +102,6 @@ export function ProjectWorkspaceFields({
     request.current?.abort();
     generation.current++;
     setValidation(undefined);
-    onExistingProject?.(null);
     setConnectionError("");
     setBrowser(false);
     onChange(next);
@@ -126,7 +128,6 @@ export function ProjectWorkspaceFields({
     try {
       const result = await api<{
         workspace: ProjectWorkspace;
-        project?: { id: string; name: string } | null;
       }>("/api/project-workspaces/validate", {
         method: "POST",
         body: JSON.stringify(choice),
@@ -137,9 +138,7 @@ export function ProjectWorkspaceFields({
           key: validationKey,
           status: "valid",
           directory: result.workspace.directory,
-          projectName: result.project?.name,
         });
-        onExistingProject?.(result.project ?? null);
       }
     } catch (cause) {
       if (!controller.signal.aborted && serial === generation.current)
@@ -167,6 +166,25 @@ export function ProjectWorkspaceFields({
       setConnectionBusy(false);
     }
   };
+  const selectDirectory = (directory: string) => {
+    const next = value.kind === "local" ? { ...value, localDirectory: directory } : { ...value, sshDirectory: directory };
+    change(next);
+    void check(next);
+  };
+  const browse = async () => {
+    if (value.kind === "managed") return;
+    const serial = generation.current;
+    try {
+      const selection = await selectWorkspaceDirectory(value.kind === "local" ? "service" : "ssh", directory);
+      if (serial !== generation.current) return;
+      if (selection.action === "selected") selectDirectory(selection.directory);
+      if (selection.action === "browse") setBrowser(true);
+    } catch {
+      if (serial === generation.current) {
+        setValidation({ key, status: "error", message: en ? "Could not open the folder picker." : "无法打开目录选择窗口。" });
+      }
+    }
+  };
   const cancelConnection = async () => {
     if (!login || connectionBusy) return;
     setConnectionBusy(true);
@@ -187,13 +205,6 @@ export function ProjectWorkspaceFields({
   const ready = value.kind === "local" || selected?.status === "connected";
   const canSubmit =
     value.kind === "managed" || (ready && Boolean(directory.trim()));
-  const localRoot =
-    value.kind === "local" ? directory.trim() : defaultDirectory;
-  const dataDirectory = localRoot
-    ? localRoot.replace(/[\\/]+$/, "") +
-      (localRoot.includes("\\") ? "\\" : "/") +
-      ".topolumia"
-    : "";
   useEffect(() => {
     onReadinessChange?.(canSubmit);
   }, [canSubmit, onReadinessChange]);
@@ -381,7 +392,7 @@ export function ProjectWorkspaceFields({
                 type="button"
                 className="button"
                 disabled={disabled || !ready}
-                onClick={() => setBrowser(true)}
+                onClick={() => void browse()}
               >
                 <FolderOpen size={16} aria-hidden />
                 {en ? "Browse" : "浏览"}
@@ -412,12 +423,8 @@ export function ProjectWorkspaceFields({
                     : "正在检查目录…"
                   : validState.status === "valid"
                     ? en
-                      ? validState.projectName
-                        ? "Project found: " + validState.projectName
-                        : "Directory is accessible"
-                      : validState.projectName
-                        ? "发现项目：" + validState.projectName
-                        : "目录可访问"
+                      ? "Directory is accessible"
+                      : "目录可访问"
                     : validState.message}
                 {validState.status === "valid" &&
                   validState.directory &&
@@ -439,14 +446,20 @@ export function ProjectWorkspaceFields({
           </>
         )}
       </div>
-      {dataDirectory && (
+      {(dataDirectory || (value.kind === "ssh" && defaultDirectory)) && (
         <dl className={styles.destination}>
-          <div>
-            <dt>{en ? "Project data" : "项目数据"}</dt>
-            <dd>
-              <code>{dataDirectory}</code>
-            </dd>
-          </div>
+          {value.kind === "ssh" && defaultDirectory && (
+            <div>
+              <dt>{en ? "Agent workspace" : "Agent 工作区"}</dt>
+              <dd><code>{defaultDirectory}</code></dd>
+            </div>
+          )}
+          {dataDirectory && (
+            <div>
+              <dt>{en ? "Project data" : "项目数据"}</dt>
+              <dd><code>{dataDirectory}</code></dd>
+            </div>
+          )}
         </dl>
       )}
       {browser && (value.kind === "local" || value.kind === "ssh") && (
@@ -457,16 +470,7 @@ export function ProjectWorkspaceFields({
           connectionId={value.connectionId}
           initialPath={directory}
           onClose={() => setBrowser(false)}
-          onSelect={(path) => {
-            const next = {
-              ...value,
-              ...(value.kind === "local"
-                ? { localDirectory: path }
-                : { sshDirectory: path }),
-            };
-            change(next);
-            void check(next);
-          }}
+          onSelect={selectDirectory}
         />
       )}
       {newHost && (

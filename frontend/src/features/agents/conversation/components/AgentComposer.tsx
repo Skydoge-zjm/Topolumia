@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import type { RefObject } from "react";
 import { ArrowUp, ImagePlus, X } from "lucide-react";
 import type { AgentSession, AgentImageAttachment } from "@/shared/types/api";
 import type { AgentCommand } from "@/shared/types/api";
@@ -19,6 +20,10 @@ export type AgentSubmission = {
 };
 export function AgentComposer({
   session,
+  inputRef: input,
+  newConversation,
+  canStart,
+  starting,
   loading = false,
   draft,
   setDraft,
@@ -47,6 +52,10 @@ export function AgentComposer({
   commands = [],
 }: {
   session?: AgentSession;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  newConversation: boolean;
+  canStart: boolean;
+  starting: boolean;
   loading?: boolean;
   draft: string;
   setDraft: (text: string) => void;
@@ -74,7 +83,6 @@ export function AgentComposer({
   imageError?: string;
   commands?: AgentCommand[];
 }) {
-  const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     const node = input.current;
@@ -82,17 +90,17 @@ export function AgentComposer({
       node.style.height = "0px";
       node.style.height = `${Math.min(144, Math.max(36, node.scrollHeight))}px`;
     }
-  }, [draft]);
+  }, [draft, input]);
   const executing = ["running", "awaiting_permission"].includes(
       session?.status ?? "",
     ),
     stop = executing && !draft.trim() && !images.length && !uploading;
-  const sendable =
-    session &&
+  const sessionCanSend =
+    Boolean(session &&
     !session.archived &&
     ["ready", "detached", "running", "awaiting_permission"].includes(
       session.status,
-    );
+    ));
   const commandMatch = draft.trim().match(/^\/([^\s]+)(?:\s+([\s\S]*))?$/);
   const command = !images.length && commandMatch
     ? commands.find(item => item.name === commandMatch[1].toLocaleLowerCase() || item.aliases?.includes(commandMatch[1].toLocaleLowerCase()))
@@ -101,12 +109,14 @@ export function AgentComposer({
     ? commands.filter(item => !draft.trim().slice(1).includes(" ") ? item.name.startsWith(draft.trim().slice(1).toLocaleLowerCase()) : item.name === command?.name)
     : [];
   const hasUnknownCommand = draft.trimStart().startsWith("/") && !images.length && !command;
+  const sendable = (sessionCanSend || canStart) && !hasUnknownCommand &&
+    !submitting && !starting && !uploading && Boolean(draft.trim() || images.length);
   return (
     <form
       className="composer"
       onSubmit={(event) => {
         event.preventDefault();
-        if (sendable && !hasUnknownCommand && !submitting && !uploading && (draft.trim() || images.length)) onSend();
+        if (sendable) onSend();
       }}
     >
       <AgentMessageQueue
@@ -173,7 +183,7 @@ export function AgentComposer({
           </div>
         )}
         <textarea
-          disabled={!session}
+          disabled={starting || (!session && !newConversation)}
           ref={input}
           aria-label={en ? "Research message" : "研究消息"}
           value={draft}
@@ -239,12 +249,16 @@ export function AgentComposer({
             className="composer-attach"
             aria-label={en ? "Attach images" : "添加图片"}
             title={en ? "Attach images" : "添加图片"}
-            disabled={!sendable}
+            disabled={!sessionCanSend}
             onClick={() => fileInput.current?.click()}
           >
             <ImagePlus size={17} />
           </button>
-          {submitting && <span className="composer-status" role="status">{en ? "Sending…" : "正在发送…"}</span>}
+          {(submitting || starting) && (
+            <span className="composer-status" role="status">
+              {starting ? (en ? "Starting conversation…" : "正在启动会话…") : (en ? "Sending…" : "正在发送…")}
+            </span>
+          )}
           <div className="composer-actions">
             <div
               className="composer-model-control"
@@ -252,43 +266,30 @@ export function AgentComposer({
                 en ? "Settings for the next message" : "下一条消息使用的设置"
               }
             >
-              {loading ? <><Skeleton width={110} height={30} /><Skeleton width={70} height={30} /></> : <>
-                <div className="composer-setting">
+              {loading ? <><Skeleton width={90} height={22} /><Skeleton width={58} height={22} /></> : <>
                   <SelectMenu
                     className="composer-setting-menu"
-                    value={session ? model : ""}
+                    value={model}
                     onChange={setModel}
                     ariaLabel={en ? "Model" : "模型"}
-                    options={session ? models : [{ value: "", label: "—" }]}
-                    disabled={!session}
+                    options={models}
+                    disabled={(!session && !canStart) || starting || models.length < 2}
                   />
-                </div>
-                <span className="composer-setting-divider" aria-hidden="true" />
-                <div className="composer-setting">
                   <SelectMenu
                     className="composer-setting-menu"
-                    value={session ? effort : ""}
+                    value={effort}
                     onChange={setEffort}
                     ariaLabel={en ? "Reasoning effort" : "推理强度"}
-                    options={session ? efforts : [{ value: "", label: "—" }]}
-                    disabled={!session}
+                    options={efforts}
+                    disabled={(!session && !canStart) || starting || efforts.length < 2}
                   />
-                </div>
               </>}
             </div>
             <button
               className={"composer-send " + (stop ? "is-stop" : "")}
               type={stop ? "button" : "submit"}
               onClick={stop ? onStop : undefined}
-              disabled={
-                stop
-                  ? stopping
-                  : !sendable ||
-                    (!draft.trim() && !images.length) ||
-                    hasUnknownCommand ||
-                    submitting ||
-                    uploading
-              }
+              disabled={stop ? stopping : !sendable}
               aria-label={
                 stop
                   ? stopping

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { uiPreferences } from "@/shared/platform/preferences";
 
 export type ChartPrefs = { smoothing: number; logScale: boolean; columns: number };
 const STORAGE_KEY = "topolumia-chart-view";
@@ -8,7 +9,7 @@ const DEFAULTS: ChartPrefs = { smoothing: 0, logScale: false, columns: 0 };
 export function useChartPrefs(): [ChartPrefs, (patch: Partial<ChartPrefs>) => void] {
   const [prefs, setPrefs] = useState<ChartPrefs>(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+      const saved = JSON.parse(uiPreferences.getItem(STORAGE_KEY) ?? "{}");
       return {
         smoothing: typeof saved.smoothing === "number" && saved.smoothing >= 0 && saved.smoothing < 1 ? saved.smoothing : 0,
         logScale: saved.logScale === true,
@@ -16,6 +17,6 @@ export function useChartPrefs(): [ChartPrefs, (patch: Partial<ChartPrefs>) => vo
       };
     } catch { return DEFAULTS; }
   });
-  useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch { /* Preferences stay for this visit only. */ } }, [prefs]);
+  useEffect(() => { try { uiPreferences.setItem(STORAGE_KEY, JSON.stringify(prefs)); } catch { /* Preferences stay for this visit only. */ } }, [prefs]);
   return [prefs, (patch) => setPrefs((current) => ({ ...current, ...patch }))];
 }

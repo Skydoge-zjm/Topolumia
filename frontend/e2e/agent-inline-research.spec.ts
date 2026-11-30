@@ -212,9 +212,7 @@ test("research proposals appear after their turn and can be previewed, accepted,
     expect(errors).toEqual([]);
   } finally {
     restoreSave?.();
-    await app.agentSessionGateway.closeAll();
-    app.server.closeAllConnections();
-    await new Promise<void>((resolve) => app.server.close(resolve));
+    await app.close();
     await rm(root, {
       recursive: true,
       force: true,

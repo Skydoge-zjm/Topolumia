@@ -47,6 +47,7 @@ function show(
       return Response.json({
         id: "generated-project",
         directory: "/home/user/.topolumia/workspaces/generated-project",
+        dataDirectory: "/home/user/.topolumia/projects/generated-project",
         hostLabel: "workstation",
       });
     if (path === "/api/projects")
@@ -325,30 +326,27 @@ it("does not reuse a successful directory check after the input changes", async 
   expect(field).toHaveValue("/new");
 });
 
-it("recognizes an existing project and opens its stable identity without overwriting its name", async () => {
+it("links an existing directory while keeping the service data location fixed", async () => {
   const fetch = show((path) => {
     if (path === "/api/project-workspaces/validate")
       return Response.json({
         workspace: { kind: "local", directory: "/research/moved" },
-        project: { id: "existing-project", name: "Existing research" },
       });
     if (path === "/api/projects")
-      return Response.json({ project: { id: "existing-project" } });
+      return Response.json({ project: { id: "generated-project" } });
   });
-  await screen.findByRole("textbox", { name: "Project name" });
+  const name = await screen.findByRole("textbox", { name: "Project name" });
+  fireEvent.change(name, { target: { value: "Existing research" } });
   fireEvent.click(
     screen.getByRole("radio", { name: "Existing local directory" }),
   );
   const field = screen.getByRole("textbox", { name: "Local directory" });
   fireEvent.change(field, { target: { value: "/research/moved" } });
   fireEvent.blur(field);
-  await screen.findByText("Project found: Existing research");
-  expect(screen.getByRole("textbox", { name: "Project name" })).toHaveValue(
-    "Existing research",
-  );
-  expect(screen.getByRole("textbox", { name: "Project name" })).toBeDisabled();
-  expect(screen.getByText("/research/moved/.topolumia")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Open project" }));
+  await screen.findByText("Directory is accessible");
+  expect(name).toHaveValue("Existing research");
+  expect(screen.getByText("/home/user/.topolumia/projects/generated-project")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Create project" }));
   await screen.findByRole("heading", { name: "Research overview" });
   const body = JSON.parse(
     String(
@@ -356,12 +354,12 @@ it("recognizes an existing project and opens its stable identity without overwri
     ),
   );
   expect(body).toEqual({
-    id: "existing-project",
+    id: "generated-project",
     name: "Existing research",
     workspace: { kind: "local", directory: "/research/moved" },
   });
   expect(localStorage.getItem("research-workbench-project")).toBe(
-    "existing-project",
+    "generated-project",
   );
 });
 

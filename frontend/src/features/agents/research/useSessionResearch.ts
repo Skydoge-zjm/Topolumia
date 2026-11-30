@@ -25,6 +25,10 @@ export type SessionResearch = {
   version?: string;
 };
 
+export function awaitingResearchReview(candidate: { status?: unknown }) {
+  return candidate.status === "pending" || candidate.status === "deferred";
+}
+
 export function useSessionResearch(
   session?: AgentSession,
   events: AgentEvent[] = [],
@@ -60,9 +64,7 @@ export function useSessionResearch(
     },
     refetchOnWindowFocus: true,
     refetchInterval: (query) =>
-      query.state.data?.candidates?.some((candidate) =>
-        ["pending", "deferred"].includes(candidate.status),
-      )
+      query.state.data?.candidates?.some(awaitingResearchReview)
         ? 30000
         : false,
   });

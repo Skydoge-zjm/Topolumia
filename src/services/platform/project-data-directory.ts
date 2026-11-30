@@ -9,21 +9,24 @@ import {
   readdir,
   access,
 } from "node:fs/promises";
-import { constants } from "node:fs";
+import { constants, createReadStream } from "node:fs";
 import { backup, DatabaseSync } from "node:sqlite";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import * as z from "zod/v4";
 import { AppError } from "../../lib/errors.js";
+import { projectIdSchema } from "../../domain/projects/workspace.js";
+import type { StoredAsset } from "../../domain/research/types.js";
+import { assetStorageFile } from "../research/assets/asset-storage.js";
 import { ProjectDataStore, projectDataPaths } from "./project-data-store.js";
 
 const manifestSchema = z.strictObject({
   schemaVersion: z.literal("topolumia-project.v1"),
-  id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{1,100}$/),
+  id: projectIdSchema,
   name: z.string().min(1).max(160),
 });
 export type ProjectManifest = z.infer<typeof manifestSchema>;
-type Project = { id: string; name: string; root: string };
+type Project = { id: string; name: string; dataDirectory: string };
 const missing = (error: unknown) =>
   error instanceof Error &&
   "code" in error &&
@@ -31,9 +34,9 @@ const missing = (error: unknown) =>
 const quote = (value: string) => '"' + value.replaceAll('"', '""') + '"';
 
 export async function readProjectManifest(
-  root: string,
+  dataDirectory: string,
 ): Promise<ProjectManifest | null> {
-  const paths = projectDataPaths(root);
+  const paths = projectDataPaths(dataDirectory);
   const directory = await lstat(paths.directory).catch((error) => {
     if (missing(error)) return null;
     throw new AppError(
@@ -62,16 +65,16 @@ export async function readProjectManifest(
   } catch (cause) {
     throw new AppError(
       "PROJECT_DATA_INVALID",
-      "该目录的 .topolumia 项目数据不完整或不可用，原内容不会被覆盖。",
+      "项目数据不完整或不可用，原内容不会被覆盖。",
       { status: 422, cause },
     );
   }
 }
 
 /** Copy database files through SQLite backup so committed WAL contents travel with the project. */
-async function copyData(source: string, destination: string) {
+async function copyData(source: string, destination: string, { optional = false } = {}) {
   const info = await lstat(source).catch((error) => {
-    if (missing(error)) return null;
+    if (optional && missing(error)) return null;
     throw error;
   });
   if (!info) return;
@@ -87,11 +90,18 @@ async function copyData(source: string, destination: string) {
       if (/(?:-wal|-shm)$/.test(entry)) continue;
       await copyData(path.join(source, entry), path.join(destination, entry));
     }
-  } else if (/\.(?:sqlite|db)$/.test(source)) {
+  } else if (info.isFile() && /\.(?:sqlite|db)$/.test(source)) {
     await mkdir(path.dirname(destination), { recursive: true });
     const database = new DatabaseSync(source, { readOnly: true });
     try {
       await backup(database, destination);
+      const copy = new DatabaseSync(destination, { readOnly: true });
+      try {
+        if (copy.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
+          throw new Error("Project database copy failed its integrity check");
+      } finally {
+        copy.close();
+      }
     } finally {
       database.close();
     }
@@ -105,13 +115,102 @@ async function copyData(source: string, destination: string) {
     );
 }
 
+async function verifyBoundAssets(db: DatabaseSync, projectId: string, root: string) {
+  const tables = new Set(db.prepare(`
+    SELECT name FROM sqlite_master WHERE type='table'
+  `).all().map(row => row.name));
+  const references = new Map<string, string>();
+  const rememberReference = (assetId: unknown, location: string) => {
+    if (typeof assetId === "string" && assetId && !references.has(assetId))
+      references.set(assetId, location);
+  };
+  if (tables.has("research_content_blocks")) {
+    const representations = db.prepare(`
+      SELECT block.id, json_extract(block.body,'$.title') AS title,
+        json_extract(ref.value,'$.assetId') AS assetId
+      FROM research_content_blocks AS block, json_each(block.body,'$.representations') AS ref
+      WHERE block.project_id=? AND json_extract(ref.value,'$.kind')='asset'
+    `);
+    for (const { assetId, id, title } of representations.iterate(projectId)) {
+      rememberReference(assetId, `内容块「${title || id}」`);
+    }
+  }
+  const sourceOwners = [
+    { table: "research_content_blocks", label: "内容块", titlePath: "$.title" },
+    { table: "research_nodes", label: "节点", titlePath: "$.core.nodeName" },
+    { table: "research_groups", label: "节点组", titlePath: "$.core.nodeName" },
+  ] as const;
+  for (const { table, label, titlePath } of sourceOwners) {
+    if (!tables.has(table)) continue;
+    const sources = db.prepare(`
+      SELECT owner.id, json_extract(owner.body,?) AS title,
+        json_extract(ref.value,'$.assetId') AS assetId
+      FROM ${quote(table)} AS owner, json_each(owner.body,'$.sourceRefs') AS ref
+      WHERE owner.project_id=? AND json_type(ref.value,'$.assetId')='text'
+    `);
+    for (const { assetId, id, title } of sources.iterate(titlePath, projectId)) {
+      rememberReference(assetId, `${label}「${title || id}」`);
+    }
+  }
+  if (tables.has("research_candidates")) {
+    const candidateReferences = db.prepare(`
+      SELECT candidate.id, ref.value AS assetId
+      FROM research_candidates AS candidate, json_each(candidate.body,'$.assetIds') AS ref
+      WHERE candidate.project_id=? AND ref.type='text'
+    `);
+    for (const { assetId, id } of candidateReferences.iterate(projectId)) {
+      rememberReference(assetId, `候选「${id}」`);
+    }
+  }
+
+  const hasAssets = tables.has("research_assets");
+  const findAsset = hasAssets && db.prepare("SELECT body FROM research_assets WHERE project_id=? AND id=?");
+  const checkFile = async (asset: StoredAsset) => {
+    try {
+      const file = assetStorageFile(root, asset.storageKey);
+      const info = await lstat(file);
+      if (!info.isFile() || info.size !== asset.sizeBytes) throw new Error("Incomplete asset");
+      const digest = createHash("sha256");
+      for await (const chunk of createReadStream(file)) digest.update(chunk);
+      if ("sha256:" + digest.digest("hex") !== asset.checksum) throw new Error("Asset checksum differs");
+    } catch (cause) {
+      const reason = missing(cause) ? "缺少附件" : "附件不可读取或内容不完整";
+      throw new AppError(
+        "PROJECT_DATA_ASSET_INVALID",
+        `旧项目副本${reason}：${asset.originalName}。请补齐原件后重试。`,
+        { status: 422, cause },
+      );
+    }
+  };
+  for (const [assetId, reference] of references) {
+    const row = findAsset && findAsset.get(projectId, assetId);
+    if (!row)
+      throw new AppError(
+        "PROJECT_DATA_ASSET_INVALID",
+        `旧项目副本缺少附件记录 ${assetId}，由${reference}引用。请使用完整副本重试。`,
+        { status: 422 },
+      );
+    await checkFile(JSON.parse(String(row.body)) as StoredAsset);
+  }
+  if (!hasAssets) return;
+  const boundAssets = db.prepare(`
+    SELECT id,body FROM research_assets WHERE project_id=?
+    AND json_extract(body,'$.bindingState') IN ('pinned','attached','retained')
+  `);
+  for (const { id, body } of boundAssets.iterate(projectId)) {
+    if (!references.has(String(id))) await checkFile(JSON.parse(String(body)) as StoredAsset);
+  }
+}
+
 async function publishDirectory(
   project: Project,
   populate: (directory: string) => Promise<void>,
 ) {
-  await access(project.root, constants.W_OK);
-  const target = projectDataPaths(project.root).directory;
-  const staging = path.join(project.root, ".topolumia-prepare-" + randomUUID());
+  const target = project.dataDirectory;
+  const parent = path.dirname(target);
+  await mkdir(parent, { recursive: true, mode: 0o700 });
+  await access(parent, constants.W_OK);
+  const staging = path.join(parent, ".prepare-" + randomUUID());
   await mkdir(staging, { mode: 0o700 });
   try {
     await writeFile(path.join(staging, ".gitignore"), "*\n", {
@@ -128,6 +227,7 @@ async function publishDirectory(
       const result = db.db.prepare("PRAGMA integrity_check").get();
       if (result?.integrity_check !== "ok")
         throw new Error("Project database integrity check failed");
+      await verifyBoundAssets(db.db, project.id, projectDataPaths(staging).assets);
     } finally {
       db.close();
     }
@@ -153,7 +253,7 @@ async function publishDirectory(
     )
       throw new AppError(
         "PROJECT_DATA_EXISTS",
-        "目标目录已有 .topolumia，不能覆盖现有项目数据。",
+        "目标目录已有项目数据，原内容不会被覆盖。",
         { status: 409 },
       );
     await rename(staging, target);
@@ -166,7 +266,7 @@ export async function initializeProjectData(
   project: Project,
   seed?: (directory: string) => Promise<void>,
 ) {
-  const existing = await readProjectManifest(project.root);
+  const existing = await readProjectManifest(project.dataDirectory);
   if (existing) {
     if (existing.id !== project.id)
       throw new AppError(
@@ -175,7 +275,7 @@ export async function initializeProjectData(
         { status: 409 },
       );
     const checked = new ProjectDataStore(
-      projectDataPaths(project.root).database,
+      projectDataPaths(project.dataDirectory).database,
       project.id,
     );
     checked.close();
@@ -186,7 +286,7 @@ export async function initializeProjectData(
 
 /** One complete preserved copy changes storage ownership; original application data stays intact. */
 export async function preserveProjectData(
-  project: Project,
+  project: { id: string; root: string },
   directory: string,
   accountDb: DatabaseSync,
   settingsFile: string,
@@ -256,60 +356,43 @@ export async function preserveProjectData(
     await copyData(
       path.join(path.dirname(settingsFile), name),
       path.join(directory, name),
+      { optional: true },
     );
-  await copyData(settingsFile, path.join(directory, "settings.json"));
-  await copyData(historyDirectory, path.join(directory, "agent-sessions"));
+  await copyData(settingsFile, path.join(directory, "settings.json"), { optional: true });
+  await copyData(historyDirectory, path.join(directory, "agent-sessions"), { optional: true });
   await copyData(
     path.join(project.root, ".topolumia-transfer"),
     path.join(directory, "transfers"),
+    { optional: true },
   );
 }
 
-export async function relocateProjectData(
+export async function adoptProjectData(
   project: Project,
-  destination: string,
+  source: string,
 ) {
-  if (path.resolve(project.root) === path.resolve(destination)) return;
-  const existing = await readProjectManifest(destination);
-  const original = await readProjectManifest(project.root);
-  if (existing) {
-    if (existing.id !== project.id)
-      throw new AppError(
-        "PROJECT_DATA_MISMATCH",
-        "目标目录属于另一个 Topolumia 项目。",
-        { status: 409 },
-      );
-    if (original)
-      throw new AppError(
-        "PROJECT_DATA_EXISTS",
-        "新旧位置都已有项目数据，请选择未包含 .topolumia 的目录，避免覆盖任一副本。",
-        { status: 409 },
-      );
-    return;
-  }
+  const original = await readProjectManifest(source);
   if (!original || original.id !== project.id)
     throw new AppError(
       "PROJECT_DATA_UNAVAILABLE",
-      "找不到原项目数据，请选择包含完整 .topolumia 的项目目录。",
+      "找不到与项目 ID 匹配的原始项目数据。",
       { status: 409 },
     );
-  await publishDirectory(
-    { ...project, root: destination },
-    async (directory) => {
-      for (const name of await readdir(
-        projectDataPaths(project.root).directory,
-      )) {
-        if (
-          name === "project.json" ||
-          name === ".gitignore" ||
-          /(?:-wal|-shm)$/.test(name)
-        )
-          continue;
-        await copyData(
-          path.join(projectDataPaths(project.root).directory, name),
-          path.join(directory, name),
-        );
-      }
-    },
-  );
+  await initializeProjectData(project, async (directory) => {
+    const databaseFile = path.join(directory, "research.sqlite");
+    await copyData(projectDataPaths(source).database, databaseFile);
+    const copied = new DatabaseSync(databaseFile, { readOnly: true });
+    try {
+      const identities = copied.prepare("SELECT id FROM project_identity").all();
+      if (identities.length !== 1 || identities[0].id !== project.id)
+        throw new AppError("PROJECT_DATA_MISMATCH", "原始科研库的身份与项目 ID 不一致。", { status: 409 });
+    } finally {
+      copied.close();
+    }
+    for (const name of await readdir(source)) {
+      if (["project.json", "research.sqlite", ".gitignore"].includes(name) || /(?:-wal|-shm)$/.test(name))
+        continue;
+      await copyData(path.join(source, name), path.join(directory, name));
+    }
+  });
 }

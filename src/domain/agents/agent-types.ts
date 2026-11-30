@@ -31,6 +31,12 @@ export interface ResearchMcpBinding {
   name: string; command: string; args: string[]; cwd: string; instructions?: string;
   env: Record<string, string>; skillDelivery?: { name: string; mode: string; version?: string; bundleHash?: string };
 }
+export interface AgentResearchAccess {
+  projectId: string;
+  baseUrl: string;
+  sessionToken: string;
+}
+export type AgentRuntimeIdentity = { runtimeInstanceId: string; researchSessionId: string };
 export interface DriverEvent { type: string; turnId?: string | null; payload: Record<string, unknown> }
 export interface AgentDriverOptions {
   cwd?: string; env?: Record<string, string>; requestTimeoutMs?: number;
@@ -66,6 +72,7 @@ export interface AgentAdapterContract {
   readSnapshot?(input?: { nativeSessionId?: string | null }): Promise<unknown>;
   close(): Promise<void>;
 }
+export type AgentProcess = Omit<AgentAdapterContract, "start" | "listCommands" | "profile">;
 export interface AgentPayload extends Record<string, unknown> {
   text?: string; delta?: string; messageId?: string | null; blockId?: string | null;
   nativeItemId?: string | null; nativeMessageId?: string | null; nativeParentId?: string | null;
@@ -111,7 +118,7 @@ export interface StoredAgentSession {
 }
 export interface AgentRuntimeSession extends Omit<StoredAgentSession, "pendingApprovals"> {
   permissionGrants: PermissionGrant[]; pendingApprovals: Map<string, RuntimeApproval>; subscribers: Set<(event: AgentEvent) => void>;
-  adapter: AgentAdapterContract | null; cursor: number; streamEvents: AgentEvent[];
+  adapter: AgentProcess | null; cursor: number; streamEvents: AgentEvent[];
   closing?: boolean; closePromise?: Promise<PublicAgentSessionSnapshot> | null; imageCaptures?: Set<Promise<void>>;
   drainScheduled?: boolean; reasoningSegment?: { turnId: string | null | undefined; id: string } | null;
 }
@@ -126,10 +133,11 @@ export type AgentSessionSummary = Pick<StoredAgentSession, "id" | "title" | "pro
   pendingApprovals: Pick<RuntimeApproval, "requestId" | "toolName" | "category">[];
 };
 export interface CreateAgentSessionInput {
+  clientSessionId?: string;
   profileId?: string; title?: string; ownerUserId?: string; researchSessionId?: string; model?: string | null;
   reasoningEffort?: string | null; parentSessionId?: string; resumedFrom?: string; context?: SessionContext; locale?: string;
   cwd?: string; developerInstructions?: string; resumeNativeThreadId?: string | null;
-  mcpBindingFactory?: (scope: { runtimeInstanceId: string; researchSessionId: string }) => ResearchMcpBinding | Promise<ResearchMcpBinding>;
+  researchAccess?: (identity: AgentRuntimeIdentity) => AgentResearchAccess | Promise<AgentResearchAccess>;
 }
 export interface RuntimeApproval extends AgentApproval {
   resolving?: boolean; nativeResolved?: boolean; resolution?: Partial<AgentApproval>;

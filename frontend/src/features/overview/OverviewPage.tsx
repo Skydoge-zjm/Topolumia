@@ -1,201 +1,344 @@
+import { ArrowRight, BookOpen, FlaskConical, GitBranch, MessageSquarePlus, NotebookPen, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, CircleAlert, GitPullRequest, BookOpen, ListTodo, Sparkles } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 
-import { activityKinds } from "@domain/research/node-fields";
-import { api, projectId } from "@/shared/lib/api";
-import { PageHeader as Header } from "@/shared/layout/PageHeader";
+import { historyKinds, historyOutcomes } from "@domain/research/research-history";
+import type { OverviewAttention, ResearchOverview } from "@domain/research/research-overview";
+import { nodeUrl, objectUrl, text } from "@/features/research/model";
+import { useResearchPermissions } from "@/features/research/useResearch";
+import { PageBar, PageSplitShell } from "@/shared/layout/PageSplitShell";
+import { projectId } from "@/shared/lib/api";
 import { useUiStore } from "@/shared/state/ui";
-import type { CollaborationContext, ResearchContext } from "@/shared/types/api";
-import { useAgentSessions } from "@/features/agents/sessions/agentQueries";
-import { HistoryEntry } from "@/features/research/history/ResearchHistoryPanel";
-import type { HistoryEvent } from "@/features/research/history/model";
-import { nodeUrl, text, type ResearchRecord } from "@/features/research/model";
-import { FAMILY_ORDER, familyColor, familyLabels } from "@/features/topology/model/nodeVisuals";
-import { researchConnections, openActions, ratio, researchStructure, upcoming, type Topology } from "./overviewModel";
+import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
+import { OverviewGoal, OverviewPlan } from "./OverviewEditors";
+import { useResearchOverview } from "./overviewQueries";
 import styles from "./OverviewPage.module.css";
-import { ProjectWorkspacePanel } from "@/features/projects/ProjectWorkspacePanel";
+
+const startSessionUrl = "/agents?new=1";
+const recordUrl = (id: string) => "/records/" + encodeURIComponent(id);
 
 export function OverviewPage() {
-  const en = useUiStore(state => state.locale) === "en";
   const project = projectId();
-  const topology = useQuery({ queryKey: ["topology", project], queryFn: () => api<Topology>("/api/topology") });
-  const history = useQuery({
-    queryKey: ["research-history", project, "overview"],
-    queryFn: () => api<{ items: HistoryEvent[]; total: number }>("/api/research-history?limit=8"),
-    refetchInterval: 10000,
-  });
-  const records = useQuery({
-    queryKey: ["research-records", project, "overview"],
-    queryFn: () => api<{ items: ResearchRecord[]; total: number }>("/api/research-records?limit=100"),
-  });
-  const context = useQuery({ queryKey: ["research-context", project], queryFn: () => api<ResearchContext>("/api/research/context") });
-  const sessions = useAgentSessions();
-  const collaboration = useQuery({ queryKey: ["collaboration-context", project], queryFn: () => api<CollaborationContext>("/api/collaboration/context") });
+  return <OverviewWorkspace key={project} project={project} />;
+}
 
-  const graph: Topology = { nodes: topology.data?.nodes ?? [], edges: topology.data?.edges ?? [], groups: topology.data?.groups ?? [] };
-  const structure = researchStructure(graph);
-  const health = researchConnections(graph);
-  const actions = openActions(records.data?.items ?? []);
-  const planned = upcoming(records.data?.items ?? []).slice(0, 4);
-  const loose = new Set(health.isolated);
-  const notes = [...graph.nodes.filter(node => node.kind === "note")]
-    .sort((a, b) => Number(loose.has(b.id)) - Number(loose.has(a.id)))
-    .slice(0, 5);
-  const pending = (context.data?.candidates ?? []).filter(item => ["pending", "deferred"].includes(String(item.status)));
-  const running = (sessions.data?.sessions ?? []).filter(session => session.status === "running" && !session.archived);
-  const overdue = actions.filter(action => action.overdue);
-  const name = (id: string) => text(graph.nodes.find(node => node.id === id)?.label, en);
-  const latest = history.data?.items[0]?.occurredAt;
-  const time = (value: string) => new Date(value).toLocaleString(en ? "en-GB" : "zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+function OverviewWorkspace({ project }: { project: string }) {
+  const en = useUiStore(state => state.locale) === "en";
+  const permissions = useResearchPermissions();
+  const query = useResearchOverview(project);
+  const overview = query.data;
+  const decisions = overview?.attention.filter(item => item.kind !== "running") ?? [];
+  const runningCount = (overview?.attention.length ?? 0) - decisions.length;
+  const outputs = overview?.artifacts ?? [];
+  const shownTitles = new Set([
+    ...decisions.map(item => text(item.title, en)),
+    ...outputs.map(item => text(item.title, en)),
+    ...(overview?.actions ?? []).map(item => item.text),
+    ...(overview?.upcoming ?? []).map(item => item.title),
+  ]);
 
   return (
-    <section className={styles.page}>
-      <Header
-        title="研究总览"
-        action={
-          <dl className={styles.meta}>
-            <div><dt>{en ? "Project" : "项目"}</dt><dd>{collaboration.data?.project?.name ?? "—"}</dd></div>
-            <div><dt>{en ? "Last change" : "最近变更"}</dt><dd>{latest ? time(latest) : "—"}</dd></div>
-          </dl>
-        }
-      />
-      <ProjectWorkspacePanel en={en} />
-      <nav className={styles.attention} aria-label={en ? "Needs attention" : "待处理"}>
-        <Signal icon={GitPullRequest} label={en ? "Changes to review" : "待审变更"} count={pending.length}
-          to={pending[0] ? `/agents?candidate=${encodeURIComponent(String(pending[0].id))}` : "/agents"} />
-        <Signal icon={Sparkles} label={en ? "Agents running" : "运行中的会话"} count={running.length} tone="live" to="/agents" />
-        <Signal icon={ListTodo} label={en ? "Overdue actions" : "逾期行动"} count={overdue.length}
-          to={overdue[0] ? `/records/${encodeURIComponent(overdue[0].recordId)}` : "/records"} />
-        <Signal icon={CircleAlert} label={en ? "Contested objects" : "存在反驳的对象"} count={health.contested.length}
-          to={health.contested[0] ? nodeUrl(health.contested[0]) : "/topology"} />
-      </nav>
-      <div className={styles.grid}>
-        <div className={styles.column}>
-          <section className={styles.panel} aria-labelledby="overview-structure">
-            <header>
-              <h2 id="overview-structure">{en ? "Research structure" : "研究结构"}</h2>
-              <Link className="text-link" to="/topology">{en ? "Open topology" : "打开拓扑"}</Link>
-            </header>
-            <dl className={styles.totals}>
-              <div><dt>{en ? "Objects" : "科研对象"}</dt><dd>{structure.nodes}</dd></div>
-              <div><dt>{en ? "Node groups" : "节点组"}</dt><dd>{structure.groups}</dd></div>
-              <div><dt>{en ? "Relations" : "科研关系"}</dt><dd>{structure.relations}</dd></div>
-            </dl>
-            {structure.nodes > 0 && (
-              <>
-                <div className={styles.composition} role="img"
-                  aria-label={FAMILY_ORDER.map(family => `${familyLabels[family][en ? 1 : 0]} ${structure.families[family]}`).join(", ")}>
-                  {FAMILY_ORDER.filter(family => structure.families[family]).map(family => (
-                    <i key={family} style={{ flexGrow: structure.families[family], background: familyColor(family) }}
-                      title={`${familyLabels[family][en ? 1 : 0]} · ${structure.families[family]}`} />
-                  ))}
-                </div>
-                <ul className={styles.legend}>
-                  {FAMILY_ORDER.map(family => (
-                    <li key={family} data-empty={structure.families[family] ? undefined : "true"}>
-                      <i style={{ background: familyColor(family) }} aria-hidden="true" />
-                      <span>{familyLabels[family][en ? 1 : 0]}</span>
-                      <b>{structure.families[family]}</b>
-                    </li>
-                  ))}
-                </ul>
-              </>
+    <PageSplitShell>
+      <section className="wb-page" translate="no">
+        <h1 className="visually-hidden">{en ? "Research overview" : "研究总览"}</h1>
+        <PageBar
+          left={overview && !query.isError && <OverviewStatus reviewCount={decisions.length} runningCount={runningCount} en={en} />}
+          right={<>
+            <Link className="button" to="/topology">
+              <GitBranch size={16} aria-hidden="true" />{en ? "Open topology" : "打开拓扑"}
+            </Link>
+            {permissions.startAgent && (
+              <Link className="button primary" to={startSessionUrl}>
+                <MessageSquarePlus size={16} aria-hidden="true" />{en ? "Start session" : "发起会话"}
+              </Link>
             )}
-            {!structure.nodes && !topology.isPending && <p className={styles.empty}>{en ? "No research objects yet." : "尚无科研对象。"}</p>}
-          </section>
-          <section className={styles.panel} aria-labelledby="overview-argument">
-            <header><h2 id="overview-argument">{en ? "Object connections" : "对象关联"}</h2></header>
-            <Meter label={en ? "Connected experiments" : "已关联的实验"} value={health.experiments} />
-            <Meter label={en ? "Connected notes" : "已关联的笔记"} value={health.notes} />
-            <Meter label={en ? "Objects in the graph" : "已接入关系或节点组的对象"} value={health.connected} />
-            {health.isolated.length > 0 && (
-              <p className={styles.isolated}>
-                <span>{en ? "Unconnected" : "未接入"}</span>
-                {health.isolated.slice(0, 4).map(id => <Link key={id} to={nodeUrl(id)}>{name(id)}</Link>)}
-                {health.isolated.length > 4 && <span>+{health.isolated.length - 4}</span>}
-              </p>
-            )}
-          </section>
-          <section className={styles.panel} aria-labelledby="overview-history">
-            <header>
-              <h2 id="overview-history">{en ? "Recent research activity" : "最近科研活动"}</h2>
-              <Link className="text-link" to="/records">{en ? "All history" : "全部历程"}</Link>
-            </header>
-            <div className={`research-history-list ${styles.history}`}>
-              {history.data?.items.map(event => <HistoryEntry key={event.id} event={event} en={en} />)}
+          </>}
+        />
+        <div className={styles.page}>
+          {query.isPending && <LoadingSkeleton label={en ? "Loading research overview…" : "正在读取研究总览…"} />}
+          {query.isError && (
+            <div className={styles.errorLine} role="alert">
+              <span>{en ? "Could not load the latest overview." : "未能读取最新的研究总览。"} {query.error.message}</span>
+              <button className="button" type="button" onClick={() => void query.refetch()}>{en ? "Retry" : "重试"}</button>
             </div>
-            {!history.isPending && !history.data?.items.length && <p className={styles.empty}>{en ? "No research events yet." : "尚无科研事件。"}</p>}
-          </section>
+          )}
+          {overview && (
+            <div className={styles.columns}>
+              <div className={styles.brief}>
+                <OverviewGoal project={project} goal={overview.goal} canEdit={permissions.nodes} en={en} />
+                {overview.empty ? (
+                  <Kickoff canCreate={permissions.nodes} canStart={permissions.startAgent} en={en} />
+                ) : (
+                  <>
+                    <DecisionInbox items={decisions} en={en} />
+                    <OverviewPlan project={project} actions={overview.actions} upcoming={overview.upcoming} canEdit={permissions.records} en={en} />
+                    <ResearchOutputs items={outputs} canCreate={permissions.nodes} en={en} />
+                  </>
+                )}
+              </div>
+              <aside className={styles.context} aria-label={en ? "Project context" : "项目概况与动态"}>
+                <OverviewCounts counts={overview.counts} en={en} />
+                {!overview.empty && (
+                  <RecentSessions items={overview.sessions} attention={overview.attention} canStart={permissions.startAgent} en={en} />
+                )}
+                <RecentProgress items={overview.activity} shownTitles={shownTitles} en={en} />
+              </aside>
+            </div>
+          )}
         </div>
-        <aside className={styles.column}>
-          <section className={styles.panel} aria-labelledby="overview-notes">
-            <header><h2 id="overview-notes">{en ? "Research notes" : "研究笔记"}</h2></header>
-            <ul className={styles.list}>
-              {notes.map(node => (
-                <li key={node.id}>
-                  <BookOpen size={15} aria-hidden="true" />
-                  <Link to={nodeUrl(node.id)}>{text(node.label, en)}</Link>
-                </li>
-              ))}
-            </ul>
-            {!notes.length && !topology.isPending && <p className={styles.empty}>{en ? "No notes recorded." : "尚未记录研究笔记。"}</p>}
-          </section>
-          <section className={styles.panel} aria-labelledby="overview-actions">
-            <header>
-              <h2 id="overview-actions">{en ? "Open actions" : "待办行动"}</h2>
-              {actions.length > 0 && <span className={styles.count}>{actions.length}</span>}
-            </header>
-            <ul className={styles.list}>
-              {actions.slice(0, 6).map((action, index) => (
-                <li key={`${action.recordId}-${index}`} data-overdue={action.overdue || undefined}>
-                  <ListTodo size={15} aria-hidden="true" />
-                  <Link to={`/records/${encodeURIComponent(action.recordId)}`} title={action.recordTitle}>{action.text}</Link>
-                  <small>{[action.assignee, action.dueDate].filter(Boolean).join(" · ")}</small>
-                </li>
-              ))}
-            </ul>
-            {!actions.length && !records.isPending && <p className={styles.empty}>{en ? "No open actions." : "没有待办行动。"}</p>}
-          </section>
-          <section className={styles.panel} aria-labelledby="overview-upcoming">
-            <header><h2 id="overview-upcoming">{en ? "Upcoming" : "即将进行"}</h2></header>
-            <ul className={styles.list}>
-              {planned.map(record => (
-                <li key={record.id}>
-                  <CalendarClock size={15} aria-hidden="true" />
-                  <Link to={`/records/${encodeURIComponent(record.id)}`}>{record.title}</Link>
-                  <small>{activityKinds[record.type]?.[en ? 1 : 0]} · {time(record.scheduledAt!)}</small>
-                </li>
-              ))}
-            </ul>
-            {!planned.length && !records.isPending && <p className={styles.empty}>{en ? "Nothing scheduled." : "暂无安排。"}</p>}
-          </section>
-        </aside>
+      </section>
+    </PageSplitShell>
+  );
+}
+
+function OverviewStatus({ reviewCount, runningCount, en }: { reviewCount: number; runningCount: number; en: boolean }) {
+  const label = reviewCount ? (en ? reviewCount + " awaiting review" : reviewCount + " 项待你拍板")
+    : runningCount ? (en ? runningCount + " running" : runningCount + " 个会话运行中")
+    : (en ? "Nothing awaiting review" : "无待审事项");
+  return (
+    <p className={styles.headerStatus}>
+      <span className={styles.dot} data-status={reviewCount ? "review" : "running"} aria-hidden="true" />
+      <span className={styles.statusText} title={label}>{label}</span>
+    </p>
+  );
+}
+
+function Kickoff({ canCreate, canStart, en }: { canCreate: boolean; canStart: boolean; en: boolean }) {
+  if (!canCreate && !canStart) return null;
+  return (
+    <section className={styles.section} aria-labelledby="overview-kickoff">
+      <h2 id="overview-kickoff" className={styles.sectionTitle}>{en ? "Start your research" : "开始研究"}</h2>
+      <div className={styles.kickoff}>
+        {canCreate && <>
+          <Link to="/topology/new?kind=paper"><BookOpen size={16} aria-hidden="true" />{en ? "Add a paper" : "导入文献"}<ArrowRight size={14} aria-hidden="true" /></Link>
+          <Link to="/topology/new?kind=experiment"><FlaskConical size={16} aria-hidden="true" />{en ? "Create an experiment" : "新建实验"}<ArrowRight size={14} aria-hidden="true" /></Link>
+        </>}
+        {canStart && (
+          <Link to={startSessionUrl}><MessageSquarePlus size={16} aria-hidden="true" />{en ? "Start an Agent session" : "发起 Agent 会话"}<ArrowRight size={14} aria-hidden="true" /></Link>
+        )}
       </div>
     </section>
   );
 }
 
-function Meter({ label, value }: { label: string; value: { done: number; total: number } }) {
-  const percent = ratio(value);
+function OverviewCounts({ counts, en }: { counts: ResearchOverview["counts"]; en: boolean }) {
+  const items = [
+    { label: en ? "Papers" : "文献", count: counts.paper, to: "/topology?kind=paper" },
+    { label: en ? "Experiments" : "实验", count: counts.experiment, to: "/topology?kind=experiment" },
+    { label: en ? "Research notes" : "研究笔记", count: counts.note, to: "/topology?kind=note" },
+    { label: en ? "Research relations" : "科研关系", count: counts.relations, to: "/topology?connections=relations" },
+  ];
   return (
-    <div className={styles.meter}>
-      <span>{label}</span>
-      <b>{value.total ? `${value.done} / ${value.total}` : "—"}</b>
-      <i role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={value.total} aria-valuenow={value.done}>
-        <em style={{ width: `${percent ?? 0}%` }} />
-      </i>
-    </div>
+    <section className={styles.section} aria-labelledby="overview-structure">
+      <h2 id="overview-structure" className={styles.contextTitle}>{en ? "Research structure" : "研究结构"}</h2>
+      <nav className={styles.counts} aria-label={en ? "Research objects and relations" : "科研对象与关系"}>
+        {items.map(({ label, count, to }) => <Link key={to} to={to}><span>{label}</span><strong>{count}</strong></Link>)}
+      </nav>
+    </section>
   );
 }
 
-function Signal({ icon: Icon, label, count, to, tone = "alert" }: { icon: LucideIcon; label: string; count: number; to: string; tone?: "alert" | "live" }) {
+function attentionDetails(item: OverviewAttention, en: boolean) {
+  if (item.kind === "candidate") return {
+    title: item.title || (en ? "Research proposal" : "科研提议"),
+    label: item.deferred ? (en ? "Deferred" : "已暂缓") : (en ? "Change to review" : "待审变更"),
+    detail: (en ? "Proposal" : "提议") + " v" + item.revision,
+    to: "/agents?candidate=" + encodeURIComponent(item.id),
+    action: en ? "Review change" : "审阅变更",
+  };
+  if ("object" in item) return {
+    title: text(item.title, en),
+    label: item.kind === "premise" ? (en ? "Premise challenged" : "实验前提受质疑") : (en ? "Contradicted" : "存在反驳"),
+    detail: item.kind === "premise"
+      ? (en ? "Depends on " : "依赖 ") + text(item.related, en)
+      : (en ? "Challenged by " : "反驳来自 ") + text(item.related, en),
+    to: objectUrl(item.object),
+    action: en ? "View object" : "查看对象",
+  };
+  return {
+    title: item.title,
+    label: en ? "Approval required" : "等待审批",
+    detail: item.detail,
+    to: "/agents?session=" + encodeURIComponent(item.id) + "&approval=1",
+    action: en ? "Open session" : "打开会话",
+  };
+}
+
+function DecisionInbox({ items, en }: { items: OverviewAttention[]; en: boolean }) {
+  if (!items.length) return null;
   return (
-    <Link className={styles.signal} to={to} data-active={count > 0 ? tone : undefined}>
-      <Icon size={16} aria-hidden="true" />
-      <span>{label}</span>
-      <strong>{count}</strong>
-    </Link>
+    <section className={styles.inbox} aria-labelledby="overview-inbox">
+      <header className={styles.inboxHead}>
+        <span className={styles.dot} data-status="review" aria-hidden="true" />
+        <h2 id="overview-inbox" className={styles.sectionTitle}>{en ? "Needs your decision" : "待你拍板"}</h2>
+        <span className={styles.inboxCount} aria-hidden="true">{items.length}</span>
+      </header>
+      <ul className={styles.list}>
+        {items.map(item => {
+          const row = attentionDetails(item, en);
+          return (
+            <li className={styles.inboxRow} key={item.kind + ":" + item.id}>
+              <div className={styles.itemText}>
+                <div className={styles.inboxItemTitle}>
+                  <span className={styles.statusLabel} data-status="review">{row.label}</span>
+                  <strong>{row.title}</strong>
+                </div>
+                {row.detail && <small className={styles.meta} title={row.detail}>{row.detail}</small>}
+              </div>
+              <Link className={styles.textAction} to={row.to} aria-label={row.action + " · " + row.title}>
+                {row.action}<ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
+}
+
+function ResearchOutputs({ items, canCreate, en }: { items: ResearchOverview["artifacts"]; canCreate: boolean; en: boolean }) {
+  if (!items.length && !canCreate) return null;
+  return (
+    <section className={`${styles.section} ${styles.outputs}`} aria-labelledby="overview-outputs">
+      <header className={styles.sectionHead}>
+        <h2 id="overview-outputs" className={styles.sectionTitle}>{en ? "Key notes and experiments" : "关键笔记与实验"}</h2>
+        {canCreate && (
+          <div className={styles.headActions}>
+            <Link className={styles.textAction} to="/topology/new?kind=note" aria-label={en ? "Create research note" : "新建研究笔记"}>
+              <Plus size={14} aria-hidden="true" />{en ? "Note" : "笔记"}
+            </Link>
+            <Link className={styles.textAction} to="/topology/new?kind=experiment" aria-label={en ? "Create experiment" : "新建实验"}>
+              <Plus size={14} aria-hidden="true" />{en ? "Experiment" : "实验"}
+            </Link>
+          </div>
+        )}
+      </header>
+      {items.length > 0 && (
+        <ul className={styles.list}>
+          {items.map(item => {
+            const Icon = item.kind === "note" ? NotebookPen : FlaskConical;
+            const summary = text(item.summary, en);
+            const label = item.source === "record" ? (en ? "Experiment review" : "实验复盘")
+              : item.kind === "note" ? (en ? "Note" : "笔记") : (en ? "Experiment" : "实验");
+            return (
+              <li key={item.source + ":" + item.id}>
+                <Link className={styles.itemLink} to={item.source === "node" ? nodeUrl(item.id) : recordUrl(item.id)}>
+                  <Icon size={15} aria-hidden="true" />
+                  <span className={styles.itemText}>
+                    <strong>{text(item.title, en)}</strong>
+                    <small className={styles.meta} title={summary}>{label}{summary && " · " + summary}</small>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function RecentSessions({ items, attention, canStart, en }: {
+  items: ResearchOverview["sessions"];
+  attention: OverviewAttention[];
+  canStart: boolean;
+  en: boolean;
+}) {
+  const awaitingApproval = new Set(attention.filter(item => item.kind === "approval").map(item => item.id));
+  const recent = items.filter(item => !awaitingApproval.has(item.id));
+  const olderRunning = attention.filter(item => item.kind === "running" && !items.some(session => session.id === item.id));
+  const hasSessions = recent.length > 0 || olderRunning.length > 0;
+  if (!hasSessions && awaitingApproval.size > 0) return null;
+  return (
+    <section className={styles.section} aria-labelledby="overview-sessions">
+      <h2 id="overview-sessions" className={styles.contextTitle}>{en ? "Recent sessions" : "最近会话"}</h2>
+      {hasSessions ? (
+        <ul className={styles.list}>
+          {recent.map(session => {
+            const params = new URLSearchParams({ session: session.id });
+            if (session.eventId) params.set("message", session.eventId);
+            const running = session.status === "running";
+            return (
+              <li key={session.id}>
+                <Link className={styles.itemLink} to={"/agents?" + params.toString()}>
+                  <span className={styles.dot} data-status={running ? "running" : undefined} aria-hidden="true" />
+                  <span className={styles.itemText}>
+                    <strong title={session.title}>{session.title}</strong>
+                    {session.snippet && <small className={styles.meta} title={session.snippet}>{session.snippet}</small>}
+                    <span className={`${styles.meta} ${styles.contextMeta}`}>
+                      <span title={session.engine}>{session.engine}</span>
+                      {running && <span className={styles.statusLabel} data-status="running">{en ? "Running" : "运行中"}</span>}
+                      <OverviewTime value={session.updatedAt} en={en} />
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+          {olderRunning.map(session => (
+            <li key={session.id}>
+              <Link className={styles.itemLink} to={"/agents?session=" + encodeURIComponent(session.id)}>
+                <span className={styles.dot} data-status="running" aria-hidden="true" />
+                <span className={styles.itemText}>
+                  <strong>{text(session.title, en)}</strong>
+                  <small className={styles.statusLabel} data-status="running">{en ? "Running" : "运行中"}</small>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={styles.emptyContext}>
+          {en ? "No sessions yet." : "暂无会话记录"}
+          {canStart && <Link className={styles.textAction} to={startSessionUrl}>{en ? "Start a session" : "发起 Agent 会话"}<ArrowRight size={14} aria-hidden="true" /></Link>}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function RecentProgress({ items, shownTitles, en }: { items: ResearchOverview["activity"]; shownTitles: Set<string>; en: boolean }) {
+  if (!items.length) return null;
+  return (
+    <section className={styles.section} aria-labelledby="overview-progress">
+      <header className={styles.sectionHead}>
+        <h2 id="overview-progress" className={styles.contextTitle}>{en ? "Recent activity" : "近期动态"}</h2>
+        <Link className={styles.textAction} to="/records">{en ? "Full history" : "全部历程"}<ArrowRight size={14} aria-hidden="true" /></Link>
+      </header>
+      <ul className={styles.list}>
+        {items.map(item => {
+          const verb = historyKinds[item.kind]?.[en ? "en" : "zh"] ?? (en ? "Research update" : "科研更新");
+          const title = text(item.title, en);
+          const showTitle = title && !shownTitles.has(title);
+          const status = ["pending", "deferred", "rejected"].includes(item.outcome) ? historyOutcomes[item.outcome]?.[en ? 1 : 0] : undefined;
+          return (
+            <li key={item.id}>
+              <Link className={styles.itemLink} to={"/records/history/" + encodeURIComponent(item.id)} title={title || undefined}>
+                <span className={styles.itemText}>
+                  <strong>{showTitle ? title : verb}</strong>
+                  {!showTitle && title && <span className="visually-hidden">{title}</span>}
+                  <span className={`${styles.meta} ${styles.contextMeta}`}>
+                    {showTitle && <span>{verb}</span>}
+                    {status && <span className={styles.statusLabel} data-status={item.outcome === "rejected" ? undefined : "review"}>{status}</span>}
+                    <OverviewTime value={item.occurredAt} en={en} />
+                  </span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function OverviewTime({ value, en }: { value: string; en: boolean }) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  const locale = en ? "en-GB" : "zh-CN";
+  const elapsed = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
+  const time = { hour: "2-digit", minute: "2-digit" } as const;
+  const label = elapsed === 0 ? (en ? "Just now" : "刚刚")
+    : elapsed < 60 ? new Intl.RelativeTimeFormat(locale, { style: "short" }).format(-elapsed, "minute")
+    : date.toLocaleString(locale, { month: "short", day: "numeric", ...time });
+  return <time className={styles.meta} dateTime={value} title={date.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" })}>{label}</time>;
 }

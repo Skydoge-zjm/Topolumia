@@ -48,6 +48,10 @@ npm run docs:check
 
 [Playwright 配置](../../frontend/playwright.config.ts) 不会自动启动统一 webServer；浏览器用例应在自身准备阶段启动隔离服务并使用返回的 URL。不要依赖某个残留的本机端口或把外部运行中的服务当作当前源码的测试对象。
 
+程序化回归使用临时状态目录。服务从测试夹具定位账号库、项目存储和 Runner 文件。重启实例或清理目录前等待 `app.close()` 完成，使用 `startSmokeApp()` 的用例可通过 `stopSmokeApp()` 同时关闭服务并清理根目录。 [服务进程回归](../../tests/platform/service-process.test.ts)
+
+Windows x64 在完成构建后运行 `npm run test:e2e -- desktop-lifecycle.spec.ts`。用例覆盖取消退出后继续编辑、重启并换端口后恢复 Agent 草稿和桌面偏好，以及首次注册到从界面导入 CSV、预览并下载 XLSX。设置 `TOPOLUMIA_E2E_DESKTOP_EXE` 为打包后 `Topolumia.exe` 的绝对路径即可测试打包版。 [桌面回归](../../frontend/e2e/desktop-lifecycle.spec.ts)
+
 真实模型、SSH、TeX 编译、Python 与实验 provider 测试有外部条件，按需运行并记录跳过或不可用。真实模型任务的质量要检查候选正文、图表证据和失败重试，不能仅看 HTTP 200 或候选数量。
 
 MLflow 真实服务集成使用 package.json 中 setup:experiment-test-env 与 test:experiment-integration；测试启动隔离的本机 MLflow 服务，验证读取、持久化导入及服务断开后的记录再读。其 Python 依赖不是普通回归测试前提。
@@ -83,9 +87,9 @@ node scripts/diagnostics/benchmark-experiment-performance.mjs runtime/experiment
 
 ## GitHub Actions
 
-[CI](../../.github/workflows/ci.yml) 在 main 推送和拉取请求时只运行一套 Ubuntu / Node.js 22 检查：安装、文档链接、类型、lint、前端测试、构建与后端回归。同一分支、同一环境的新提交会取消旧任务，避免重复消耗 runner。
+[CI](../../.github/workflows/ci.yml) 在 main 推送和拉取请求时使用 Ubuntu 和[版本文件](../../.node-version)指定的 Node.js 26，检查安装、文档链接、类型、lint、前端测试、构建与后端回归，并在 Chromium 验证项目接管、会话重试、总览和原生配置。[Windows 打包任务](../../.github/workflows/desktop-package.yml) 静默安装 NSIS 包，针对装好的程序验证退出、草稿恢复和 XLSX 下载。验收通过后可从任务产物下载安装包和校验值。同一分支、同一环境的新提交会取消旧任务。
 
-开发阶段不自动展开操作系统与 Node.js 版本矩阵。需要兼容性验证时，在 Actions 的 Run workflow 中选择 Windows 或 Node.js 24，仍然每次只运行所选的一套环境。发布前勾选 source release and dependency audit，额外检查文档检查器、源码导出边界、导出目录文档及高危依赖公告。
+需要在 Windows 上重复通用检查时，在 Actions 的 Run workflow 中选择 Windows。勾选 `Verify the source archive and audit dependencies` 可额外检查源码导出和依赖公告。安装包的发布步骤见[版本发布](releasing.md)。
 
 后端回归里的 SSH 使用本机临时服务和合成密钥，原生 Agent 使用协议 fixture；这些测试不需要真实模型账号或远程科研服务器。测试路径应按实际文件系统解析，关闭拥有的数据库与异步资源后才能删除临时目录。
 

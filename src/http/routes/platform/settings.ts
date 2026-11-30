@@ -33,6 +33,11 @@ export async function handlePlatformSettingsRoutes(context: RouteContext) {
         "请通过科研环境选择接口验证并切换环境。",
         { status: 422 },
       );
+    const agent = "agent" in patch ? patch.agent : null;
+    const models = agent && typeof agent === "object" && "profileModels" in agent ? agent.profileModels : null;
+    if (models && typeof models === "object") {
+      for (const id of Object.keys(models)) requestRuntime.agentConfiguration.requireProjectModelSetting(id);
+    }
     const updated = await userSettings.update(patch);
     applyRuntimeSettings(updated.settings, requestRuntime);
     sendJson(response, 200, {

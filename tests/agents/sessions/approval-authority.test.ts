@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { startMvpServer } from "../../../src/server.js";
 import { approvalRisk } from "../../../src/services/agents/approval-policy.js";
+import { LocalAgentRunner } from "../../../src/services/agents/agent-runner.js";
 
 test("native permission escalation checks current role permissions before reaching any driver", async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), "topolumia-approval-authority-"));
@@ -23,7 +24,7 @@ test("native permission escalation checks current role permissions before reachi
   const token = app.collaboration.login("member", "Approval-Member-Only-2026!").token;
   const gateway = app.agentSessionGateway, calls = [];
   let emit;
-  gateway.profileRegistry = { createAdapter: async (_id, options) => { emit = options.onEvent; return { profile: { provider: "fixture" }, start: async () => ({ nativeSessionId: "fixture", capabilities: {} }), prompt: () => new Promise(() => {}), close: async () => {}, resolvePermission: async (...args) => { calls.push(args); } }; } };
+  gateway.runner = new LocalAgentRunner({ createAdapter: async (_id, options) => { emit = options.onEvent; return { profile: { provider: "fixture" }, start: async () => ({ nativeSessionId: "fixture", capabilities: {} }), prompt: () => new Promise(() => {}), close: async () => {}, resolvePermission: async (...args) => { calls.push(args); } }; } });
   const session = await gateway.create({ profileId: "fixture", ownerUserId: member.id });
   const turn = gateway.startTurn(session.id, { text: "Permission fixture" });
   await new Promise(resolve => setImmediate(resolve));

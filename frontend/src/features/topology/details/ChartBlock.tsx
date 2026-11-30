@@ -5,7 +5,7 @@ import "uplot/dist/uPlot.min.css";
 import { api, projectId } from "@/shared/lib/api";
 import { objectBase } from "@/features/research/model";
 import type { ResearchObjectRef } from "@/features/research/model";
-import { AXIS_INK, CHART_COLORS, GRID_INK, canvasUsable, format, niceTicks, tickFormat } from "@/features/experiments/chartModel";
+import { AXIS_INK, CHART_COLORS, GRID_INK, canvasUsable, format, niceTicks, readChartColors, tickFormat, watchChartColors } from "@/features/experiments/chartModel";
 
 type Column = { key: string; label: string };
 type Row = Record<string, string | number | boolean | null>;
@@ -63,7 +63,9 @@ function LineChart({ x, ys, rows, type, en }: { x: Column; ys: Column[]; rows: R
     const element = host.current;
     if (!canvas || !element) return;
     const width = () => Math.max(220, element.clientWidth || 320);
-    const axis = { stroke: AXIS_INK, grid: { stroke: GRID_INK, width: 1 }, ticks: { stroke: GRID_INK, width: 1 }, values: (_self: uPlot, splits: number[]) => splits.map(tickFormat) };
+    let paint = readChartColors(element);
+    const grid = { stroke: () => paint.grid, width: 1 };
+    const axis = { stroke: () => paint.axis, grid, ticks: grid, values: (_self: uPlot, splits: number[]) => splits.map(tickFormat) };
     const plot = new uPlot({
       width: width(), height: 280,
       scales: { x: { time: false } },
@@ -71,15 +73,23 @@ function LineChart({ x, ys, rows, type, en }: { x: Column; ys: Column[]; rows: R
       cursor: { drag: { x: true, y: false, setScale: true } },
       axes: [{ ...axis, size: 30, label: x.label, labelSize: 20, labelFont: "12px inherit" }, { ...axis, size: 58 }],
       series: [{}, ...ys.map((column, index) => ({
-        label: column.label, stroke: CHART_COLORS[index], width: type === "scatter" ? 0 : 1.8,
-        fill: type === "area" ? CHART_COLORS[index] + "22" : undefined,
+        label: column.label, stroke: () => paint.series[index], width: type === "scatter" ? 0 : 1.8,
+        fill: type === "area" ? () => paint.series[index] + "22" : undefined,
         paths: type === "scatter" ? () => null : undefined,
-        points: { show: type === "scatter" || data[0].length <= 40, size: type === "scatter" ? 6 : 5, fill: CHART_COLORS[index] },
+        points: { show: type === "scatter" || data[0].length <= 40, size: type === "scatter" ? 6 : 5, fill: () => paint.series[index] },
       }))],
     }, data, element);
+    const unwatchColors = watchChartColors(element, (colors) => {
+      paint = colors;
+      plot.redraw(false);
+    });
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => plot.setSize({ width: width(), height: 280 }));
     observer?.observe(element);
-    return () => { observer?.disconnect(); plot.destroy(); };
+    return () => {
+      unwatchColors();
+      observer?.disconnect();
+      plot.destroy();
+    };
   }, [canvas, data, type, x, ys]);
   return <div ref={host} className="chart-block-surface" role="img" aria-label={ys.map(column => column.label).join(en ? ", " : "、")}>
     {!canvas && <p className="research-hint">{en ? "Open the source table to read the values." : "请在来源表格中查看数值。"}</p>}

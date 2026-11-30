@@ -46,7 +46,6 @@ test("editing research material preserves provenance and new relations share nod
     expect(errors).toEqual([]);
     await page.screenshot({ path: runtimeArtifact("self-review/research-edit-integrity.png"), fullPage: true });
   } finally {
-    for (const r of app.runtimes.values()) { await r.agentSessionGateway.closeAll(); await r.researchCommands.assets.close(); await r.agentMedia.close(); await r.toolEnvironment.catalog.close(); await r.toolEnvironment.research.close(); }
-    app.server.closeAllConnections(); await new Promise<void>(resolve => app.server.close(() => resolve())); await rm(root, { recursive: true, force: true });
+    await app.close(); await rm(root, { recursive: true, force: true });
   }
 });

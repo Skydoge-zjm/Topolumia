@@ -20,11 +20,7 @@ const start = (port = 0) => startMvpServer({ port, testMode: false,
     launcherArgs: [path.resolve("fixtures/trace-audit/native-wire.mjs")], env: { TOPOLUMIA_TRACE_AUDIT_CASE: "claude-subagent" },
   }] } },
 });
-const stop = async () => {
-  await app.agentSessionGateway.closeAll();
-  app.server.closeAllConnections();
-  await new Promise<void>(resolve => app.server.close(resolve));
-};
+const stop = () => app.close();
 
 test.beforeAll(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "topolumia-claude-history-"));
@@ -62,9 +58,14 @@ test("long Claude conversations retain their top, user input and tools across re
   await page.reload();
   await expect(page.locator(".message.user")).toHaveCount(2);
   await expect(page.locator(".message").filter({ hasText: "先检查研究材料。" })).toHaveCount(2);
-  for (const summary of await page.locator(".activity-batch > summary").all()) if (!await summary.evaluate(node => (node.parentElement as HTMLDetailsElement).open)) await summary.click();
+  for (const selector of [".activity-batch > summary", ".tool-batch > summary"]) {
+    for (const summary of await page.locator(selector).all()) {
+      if (!await summary.evaluate(node => (node.parentElement as HTMLDetailsElement).open)) await summary.click();
+    }
+  }
   // Each of the two turns reads 0.md and 1.md independently.
-  await expect(page.locator(".tool-group > summary").filter({ hasText: /^Read/ })).toHaveCount(4);
+  const readCalls = page.locator(".tool-group:not(.tool-batch) > summary").filter({ hasText: /^Read/ });
+  await expect(readCalls).toHaveCount(4);
   await expect(page.locator(".tool-group").filter({ hasText: "已取消" })).toHaveCount(0);
   const scroll = page.locator(".conversation-scroll");
   await scroll.evaluate(node => { node.scrollTop = 0; });
@@ -126,11 +127,12 @@ test("message navigation previews and jumps to repeated questions without follow
   await page.goto(`${app.url}/#/agents`);
   await expect(page.getByRole("heading", { name: "Message navigation audit" })).toBeVisible();
   const input = page.getByRole("textbox", { name: "研究消息" });
+  const rail = page.getByRole("navigation", { name: "消息导航" });
   for (let count = 1; count <= 2; count++) {
     await input.fill("long-stream repeated navigation question"); await input.press("Enter");
     await expect.poll(async () => (await (await page.request.get(`${app.url}/api/agent-sessions/${session.id}`)).json()).turns.filter(turn => turn.status === "completed").length).toBe(count);
+    if (count === 1) await expect(rail).toHaveCount(0);
   }
-  const rail = page.getByRole("navigation", { name: "消息导航" });
   await expect(rail.getByRole("button")).toHaveCount(2);
   const first = rail.getByRole("button", { name: /^定位到第 1 条用户消息/ });
   const second = rail.getByRole("button", { name: /^定位到第 2 条用户消息/ });
@@ -141,6 +143,7 @@ test("message navigation previews and jumps to repeated questions without follow
   await expect(preview).toContainText("科研结果与证据均已核对。");
   const previewBounds = await preview.boundingBox();
   const railBounds = await rail.boundingBox();
+  await expect(preview).toHaveAttribute("data-side", "right");
   expect(previewBounds!.x).toBeGreaterThan(railBounds!.x + railBounds!.width);
   await first.press("Escape");
   await expect(preview).toHaveCount(0);
