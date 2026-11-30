@@ -66,6 +66,8 @@ async function enableDesktopShell(page: Page) {
         selectServiceDirectory: async () => ({ action: "browse" }),
         getAppearance: async () => appearance,
         getPreferences: async () => ({ ...preferences }),
+        getRememberedLogin: async () => ({ available: false }),
+        setRememberedLogin: async () => {},
         setPreference: async (key: string, value: string | null) => {
           if (value === null) delete preferences[key];
           else preferences[key] = value;

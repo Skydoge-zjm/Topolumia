@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchLocalService } from "./local-service.mjs";
 import { openPreferences } from "./preferences.mjs";
+import { openRememberedLogin } from "./remembered-login.mjs";
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.dirname(directory);
@@ -30,6 +31,7 @@ let window;
 let tray;
 let service;
 let preferences;
+let rememberedLogin;
 let origin;
 let quitting = false;
 let allowQuit = false;
@@ -59,6 +61,12 @@ function isFromWorkbench(event) {
   const frame = event.senderFrame;
   return event.sender === window?.webContents && frame === window.webContents.mainFrame &&
     URL.parse(frame?.url ?? "")?.origin === origin;
+}
+
+function isFromLocalLogin(event) {
+  if (!localServiceOrigin || origin !== localServiceOrigin || quitting || !isFromWorkbench(event)) return false;
+  const url = new URL(event.senderFrame.url);
+  return url.pathname === "/" && /^#\/login\/?(?:\?|$)/.test(url.hash);
 }
 
 function isBootPage(url) {
@@ -334,7 +342,7 @@ else {
     event.preventDefault();
     void (async () => {
       try {
-        const results = await Promise.allSettled([service?.stop(), preferences?.flush()]);
+        const results = await Promise.allSettled([service?.stop(), preferences?.flush(), rememberedLogin?.flush()]);
         const errors = results.flatMap((result) => result.status === "rejected" ? [result.reason.message] : []);
         if (errors.length) dialog.showErrorBox("Topolumia", errors.join("\n"));
       } finally {
@@ -346,6 +354,7 @@ else {
   });
   void app.whenReady().then(() => {
     preferences = openPreferences(path.join(app.getPath("userData"), "ui-preferences.json"));
+    rememberedLogin = openRememberedLogin(path.join(app.getPath("userData"), "login-credentials.bin"));
     try {
       const theme = readFileSync(themeFile, "utf8").trim();
       if (themes.some(([value]) => value === theme)) nativeTheme.themeSource = theme;
@@ -372,6 +381,14 @@ else {
     ipcMain.handle("desktop:set-preference", (event, key, value) => {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
       return preferences.set(key, value);
+    });
+    ipcMain.handle("desktop:get-remembered-login", (event) => {
+      if (!isFromLocalLogin(event)) throw new Error("Invalid desktop request.");
+      return rememberedLogin.read();
+    });
+    ipcMain.handle("desktop:set-remembered-login", (event, credentials) => {
+      if (!isFromLocalLogin(event)) throw new Error("Invalid desktop request.");
+      return rememberedLogin.set(credentials);
     });
     ipcMain.handle("desktop:retry-boot", (event) => {
       if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame ||

@@ -29,6 +29,7 @@ describe("React application shell", () => {
     expect(screen.getByRole("heading", { name: "登录研究工作台" })).toBeTruthy();
     expect(screen.getByLabelText("用户名")).toBeTruthy();
     expect(screen.getByLabelText("密码")).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "记住账号密码" })).toBeNull();
   });
 
   it("toggles password visibility without losing the value", () => {

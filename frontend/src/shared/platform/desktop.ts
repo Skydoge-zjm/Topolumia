@@ -5,6 +5,8 @@ type DirectorySelection =
 
 export type Appearance = "system" | "light" | "dark";
 
+type LoginCredentials = { username: string; password: string };
+
 declare global {
   interface Window {
     topolumiaDesktop?: {
@@ -13,6 +15,8 @@ declare global {
       setAppearance(theme: Appearance): Promise<void>;
       getPreferences(): Promise<Record<string, string>>;
       setPreference(key: string, value: string | null): Promise<void>;
+      getRememberedLogin(): Promise<{ available: boolean; credentials?: LoginCredentials }>;
+      setRememberedLogin(credentials: LoginCredentials | null): Promise<void>;
       onAppearanceChanged(listener: (theme: Appearance) => void): () => void;
     };
   }

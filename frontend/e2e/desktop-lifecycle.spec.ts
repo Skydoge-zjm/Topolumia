@@ -84,6 +84,67 @@ async function cancelFirstQuit(desktop: ElectronApplication) {
   });
 }
 
+desktopTest("desktop remembers a successful sign-in across ports and forgets it on request", async ({ localDesktop, request }) => {
+  test.setTimeout(60_000);
+  const previousPort = createServer();
+  const rememberName = "记住账号密码";
+  try {
+    let desktop = await localDesktop.launch();
+    let page = await desktop.firstWindow();
+    await expect(page.getByRole("heading", { name: "创建本机账号" })).toBeVisible();
+    const origin = new URL(page.url()).origin;
+    const credentialsFile = path.join(await desktop.evaluate(({ app }) => app.getPath("userData")), "login-credentials.bin");
+    expect((await request.post(origin + "/api/auth/bootstrap", { data: credentials })).status()).toBe(201);
+    await page.reload();
+
+    const remember = page.getByRole("checkbox", { name: rememberName });
+    const password = page.getByLabel("密码", { exact: true });
+    const signIn = page.getByRole("button", { name: "登录", exact: true });
+    await expect(remember).toBeVisible();
+    await expect(remember).not.toBeChecked();
+    await page.getByLabel("用户名").fill(credentials.username);
+    await password.fill("Incorrect-Fixture-Password!");
+    await remember.check();
+    await signIn.click();
+    await expect(page.getByRole("alert")).toHaveText("用户名或密码不正确。");
+    await expect(access(credentialsFile)).rejects.toMatchObject({ code: "ENOENT" });
+
+    await password.fill(credentials.password);
+    await signIn.click();
+    await expect(page.getByRole("heading", { name: "项目列表" })).toBeVisible();
+    const encrypted = await readFile(credentialsFile);
+    expect(encrypted.includes(Buffer.from(credentials.username))).toBe(false);
+    expect(encrypted.includes(Buffer.from(credentials.password))).toBe(false);
+    expect(await page.evaluate(async () => {
+      return window.topolumiaDesktop!.getRememberedLogin().then(() => false, () => true);
+    })).toBe(true);
+
+    expect((await page.request.post(origin + "/api/auth/logout")).ok()).toBe(true);
+    await localDesktop.quit(desktop);
+
+    previousPort.listen(Number(new URL(origin).port), "127.0.0.1");
+    await once(previousPort, "listening");
+    desktop = await localDesktop.launch();
+    page = await desktop.firstWindow();
+    const remembered = page.getByRole("checkbox", { name: rememberName });
+    await expect(remembered).toBeChecked();
+    expect(new URL(page.url()).origin).not.toBe(origin);
+    await expect(page.getByLabel("用户名")).toHaveValue(credentials.username);
+    await expect(page.getByLabel("密码", { exact: true })).toHaveValue(credentials.password);
+    await remembered.uncheck();
+    await expect(remembered).toBeEnabled();
+    await expect(access(credentialsFile)).rejects.toMatchObject({ code: "ENOENT" });
+    await page.reload();
+    await expect(remembered).toBeVisible();
+    await expect(remembered).not.toBeChecked();
+    await expect(page.getByLabel("用户名")).toBeEmpty();
+    await expect(page.getByLabel("密码", { exact: true })).toBeEmpty();
+    await localDesktop.quit(desktop);
+  } finally {
+    if (previousPort.listening) await new Promise<void>((resolve) => previousPort.close(() => resolve()));
+  }
+});
+
 desktopTest("desktop quit protects drafts and preferences survive a new loopback port", async ({ localDesktop }) => {
   test.setTimeout(60_000);
   const previousPort = createServer();

@@ -12,6 +12,8 @@ if (process.isMainFrame && location.protocol === "file:") {
     setAppearance: (theme) => ipcRenderer.invoke("desktop:set-appearance", theme),
     getPreferences: () => ipcRenderer.invoke("desktop:get-preferences"),
     setPreference: (key, value) => ipcRenderer.invoke("desktop:set-preference", key, value),
+    getRememberedLogin: () => ipcRenderer.invoke("desktop:get-remembered-login"),
+    setRememberedLogin: (credentials) => ipcRenderer.invoke("desktop:set-remembered-login", credentials),
     onAppearanceChanged: (listener) => {
       const subscribe = (_event, theme) => listener(theme);
       ipcRenderer.on("desktop:appearance-changed", subscribe);
