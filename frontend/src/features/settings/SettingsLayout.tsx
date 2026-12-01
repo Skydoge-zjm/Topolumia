@@ -1,7 +1,9 @@
-import { Bot, Database, FlaskConical, Folder, Palette } from "lucide-react";
+import { Bot, Database, FlaskConical, Folder, Info, Palette } from "lucide-react";
 import { Fragment } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { PageSplitShell } from "@/shared/layout/PageSplitShell";
+import { desktop } from "@/shared/platform/desktop";
+import { useDesktopUpdates } from "@/shared/platform/desktopUpdates";
 import { useUiStore } from "@/shared/state/ui";
 import { settingsPaths } from "./settingsPaths";
 import styles from "./SettingsLayout.module.css";
@@ -9,6 +11,8 @@ import styles from "./SettingsLayout.module.css";
 export function SettingsLayout({ projectName }: { projectName?: string }) {
   const en = useUiStore((state) => state.locale === "en");
   const { pathname, search } = useLocation();
+  const update = useDesktopUpdates();
+  const updateAvailable = update?.status === "available" || update?.status === "ready";
   return (
     <PageSplitShell sidebar={
       <nav className={`wb-sub-sidebar ${styles.sections}`} aria-label={en ? "Settings" : "设置"}>
@@ -18,6 +22,11 @@ export function SettingsLayout({ projectName }: { projectName?: string }) {
             <Palette size={16} aria-hidden />
             {en ? "Appearance & language" : "外观与语言"}
           </NavLink>
+          {desktop?.updates && <NavLink to={{ pathname: settingsPaths.updates, search: projectName ? "" : search }} end>
+            <Info size={16} aria-hidden />
+            {en ? "About & updates" : "关于与更新"}
+            {updateAvailable && <span className={styles.updateDot} role="img" aria-label={en ? "Update available" : "有可用更新"} />}
+          </NavLink>}
         </div>
         {projectName && (
           <div className={styles.group}>

@@ -135,7 +135,8 @@ export function ProjectFrame({ context, onSignOut, children }: FrameProps) {
 }
 
 export function ProjectAreaFrame({ header, children }: PropsWithChildren<{ header: ReactNode }>) {
-  const settings = useLocation().pathname === settingsPaths.appearance;
+  const { pathname } = useLocation();
+  const settings = pathname === settingsPaths.appearance || pathname === settingsPaths.updates;
   return (
     <div className="app project-shell" data-settings={settings ? "" : undefined}>
       {header}

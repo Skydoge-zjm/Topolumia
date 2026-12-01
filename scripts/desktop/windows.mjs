@@ -1,8 +1,12 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { load } from "js-yaml";
 import sharp from "sharp";
+import { readUpdateInstaller, updateInstallerName, updateRepository } from "../../desktop/update-release.mjs";
 import { buildBootstrapper, buildUninstallUi, writeUninstallFileList } from "./bootstrapper.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -49,7 +53,7 @@ function run(executable, argv, options) {
 
 async function packageWindows() {
   const { Arch, Platform, build } = await import("electron-builder");
-  const { name, version, description, license } = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
+  const { name, version, description, license, dependencies } = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
   const stagingParent = await realpath(output);
   const stage = await mkdtemp(path.join(stagingParent, ".staging-"));
   const app = path.join(stage, "app");
@@ -60,7 +64,7 @@ async function packageWindows() {
   const product = "Topolumia";
   // electron-builder derived this ID from org.topolumia.desktop for the RC1 installer.
   const guid = "68c968f2-8ac2-55cb-90b1-6770632aa38b";
-  const core = path.join(coreOutput, "Topolumia-" + version + "-windows-x64-core-setup.exe");
+  const core = path.join(coreOutput, updateInstallerName(version));
   const setupName = "Topolumia-" + version + "-windows-x64-setup.exe";
   const stagedSetup = path.join(stage, setupName);
   const buildResources = path.join(stage, "nsis");
@@ -74,9 +78,11 @@ async function packageWindows() {
       ...runtimeFiles.map(file => cp(path.join(root, file), path.join(backend, file), { recursive: true })),
       cp(path.join(root, "desktop"), path.join(app, "desktop"), { recursive: true }),
       cp(path.join(root, "LICENSE"), path.join(app, "LICENSE")),
+      cp(path.join(root, "package-lock.json"), path.join(app, "package-lock.json")),
       cp(process.execPath, path.join(node, "node.exe")),
       writeFile(path.join(app, "package.json"), JSON.stringify({
         name, version, description, license, main: "desktop/main.mjs", type: "module",
+        dependencies: Object.fromEntries(["electron-updater", "js-yaml", "semver"].map(key => [key, dependencies[key]])),
       })),
     ]);
     const licenseFile = path.join(output, `node-${nodeVersion}-LICENSE`);
@@ -93,7 +99,11 @@ async function packageWindows() {
     }
 
     // Production dependencies, including native modules, run under the bundled Node.js.
-    await run(process.execPath, [process.env.npm_execpath, "ci", "--omit=dev", "--no-audit", "--no-fund"], { cwd: backend });
+    const npmCi = [process.env.npm_execpath, "ci", "--omit=dev", "--no-audit", "--no-fund"];
+    await Promise.all([
+      run(process.execPath, npmCi, { cwd: backend }),
+      run(process.execPath, [...npmCi, "--ignore-scripts"], { cwd: app }),
+    ]);
 
     await buildUninstallUi({
       resources: path.join(stage, "uninstall-resources"), target: cargoTarget,
@@ -110,7 +120,9 @@ async function packageWindows() {
         productName: product,
         directories: { app, output: coreOutput, buildResources },
         electronDist: path.dirname(electron),
-        beforeBuild: () => false,
+        npmRebuild: false,
+        publish: { provider: "github", ...updateRepository, channel: "latest" },
+        detectUpdateChannel: false,
         extraResources: [
           { from: icon, to: "icon.png" },
           { from: node, to: "node" },
@@ -145,6 +157,11 @@ async function packageWindows() {
         },
       },
     });
+    const manifest = load(await readFile(path.join(coreOutput, "latest.yml"), "utf8"));
+    const expectedFile = readUpdateInstaller(manifest, version);
+    const digest = createHash("sha512");
+    for await (const chunk of createReadStream(core)) digest.update(chunk);
+    if (expectedFile.sha512 !== digest.digest("base64")) throw new Error("Update metadata does not match the built NSIS installer.");
     await rename(stagedSetup, path.join(release, setupName));
     await rm(`${core}.blockmap`, { force: true });
   } finally {

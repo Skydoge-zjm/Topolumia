@@ -13,11 +13,25 @@
       Return
     ${EndIf}
   !endif
-  ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $0
-  ${If} $0 == 0
-    SetErrorLevel 10
-    Quit
-  ${EndIf}
+  StrCpy $1 0
+  !ifndef BUILD_UNINSTALLER
+    ; The desktop hands off an update as it exits after saving its state.
+    ${If} ${isUpdated}
+      StrCpy $1 100
+    ${EndIf}
+  !endif
+  ${Do}
+    ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $0
+    ${If} $0 != 0
+      ${ExitDo}
+    ${EndIf}
+    ${If} $1 == 0
+      SetErrorLevel 10
+      Quit
+    ${EndIf}
+    Sleep 200
+    IntOp $1 $1 - 1
+  ${Loop}
   !ifndef BUILD_UNINSTALLER
     Call TopolumiaCheckDestination
   !endif
@@ -180,6 +194,11 @@
       ${EndIf}
 
       ReadRegStr $registeredDirectory HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+      ${If} ${isUpdated}
+      ${AndIf} $registeredDirectory == ""
+        SetErrorLevel 14
+        Quit
+      ${EndIf}
       ${If} $registeredDirectory != ""
       ${AndIf} $INSTDIR != $registeredDirectory
         SetErrorLevel 14

@@ -247,6 +247,17 @@ desktopTest("desktop onboarding and node group export download an XLSX with the 
   await expect(page.locator(".desktop-window-title")).toHaveText("Topolumia · Research Project");
   await page.getByRole("link", { name: "设置", exact: true }).click();
   await expect(page.getByRole("radio", { name: "深色", exact: true })).toBeChecked();
+  await page.getByRole("link", { name: "关于与更新", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "关于与更新", exact: true })).toBeAttached();
+  await expect(page.getByRole("status")).toContainText("当前版本不提供应用内更新");
+  const installedVersion = await desktop.evaluate(({ app }) => {
+    if (app.isPackaged) {
+      const { createRequire } = process.getBuiltinModule("node:module");
+      createRequire(app.getAppPath() + "/package.json").resolve("electron-updater");
+    }
+    return app.getVersion();
+  });
+  await expect(page.getByText(installedVersion, { exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "科研拓扑", exact: true }).click();
   await page.getByRole("button", { name: "新建节点组", exact: true }).click();

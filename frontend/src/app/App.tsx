@@ -75,6 +75,9 @@ const ExperimentsPage = lazy(() =>
 const AppearancePage = lazy(() =>
   import("@/features/settings/AppearancePage").then((module) => ({ default: module.AppearancePage })),
 );
+const DesktopUpdatesPage = lazy(() =>
+  import("@/features/settings/DesktopUpdatesPage").then((module) => ({ default: module.DesktopUpdatesPage })),
+);
 const WorkspacePage = lazy(() =>
   import("@/features/settings/WorkspacePage").then((module) => ({ default: module.WorkspacePage })),
 );
@@ -235,8 +238,8 @@ function Workbench({ actorId, checklist, onChecklistChange }: {
   const navigate = useNavigate();
   const en = useUiStore((state) => state.locale) === "en";
   const project = context.data?.project;
-  const appearance = pathname === settingsPaths.appearance;
-  const applicationSettings = appearance &&
+  const clientSettings = pathname === settingsPaths.appearance || pathname === settingsPaths.updates;
+  const applicationSettings = clientSettings &&
     (new URLSearchParams(search).get("scope") === "app" || !projectId() || (!context.isPending && !project));
   const area = applicationSettings || projectManagementPaths.includes(pathname) ? "projects" : "workspace";
 
@@ -259,9 +262,9 @@ function Workbench({ actorId, checklist, onChecklistChange }: {
 
   return (
     <Shell area={area} context={context.data} connection={connection} onSignOut={() => void signOut()}>
-      {context.isPending && !appearance ? (
+      {context.isPending && !clientSettings ? (
         <RouteLoading en={en} />
-      ) : context.error && !context.data && !appearance ? (
+      ) : context.error && !context.data && !clientSettings ? (
         <ContextError error={context.error} retry={() => void context.refetch()} en={en} />
       ) : (
         <Routes>
@@ -287,6 +290,7 @@ function Workbench({ actorId, checklist, onChecklistChange }: {
           <Route path={settingsPaths.appearance} element={<SettingsLayout projectName={applicationSettings ? undefined : project?.name} />}>
             <Route element={<WorkbenchPage en={en} />}>
               <Route index element={<AppearancePage />} />
+              {desktop?.updates && <Route path={settingsPaths.updates} element={<DesktopUpdatesPage />} />}
               <Route path={settingsPaths.workspace} element={<WorkspacePage />} />
               <Route path={settingsPaths.agents} element={<AgentConfigurationPage />} />
               <Route path={settingsPaths.environment} element={<ToolsEnvironmentPage scope="environment" />} />
