@@ -18,6 +18,7 @@ const privateDirectories = /^(?:\.git|node_modules|runtime|workspaces|dist|artif
 const privateFiles = /^(?:\.env(?:\..*)?|\.npmrc|\.pypirc|\.netrc|.*\.(?:log|pem|key|p12|pfx|jks|sqlite(?:-.*)?|db(?:-.*)?|tsbuildinfo)|\.DS_Store|Thumbs\.db)$/i;
 
 function included(relative, directory) {
+  if (relative === "scripts/desktop/installer/target") return false;
   const parts = relative.split("/");
   if (parts.some((part, index) => privateFiles.test(part) ||
     privateDirectories.test(part) && !(index === 1 && parts[0] === "scripts" && part === "runtime"))) return false;

@@ -39,6 +39,7 @@
 
 # Generated output and local tooling
 /artifacts/
+/scripts/desktop/installer/target/
 *.log
 node_modules/
 __pycache__/
