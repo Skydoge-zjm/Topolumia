@@ -5,7 +5,6 @@ const keys = new Set([
   "topolumia-locale",
   "topolumia-sidebar-collapsed",
   "topolumia-session-collapsed",
-  "topolumia-agent-focus",
   "topolumia-chart-view",
 ]);
 const projectPrefixes = [

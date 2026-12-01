@@ -7,6 +7,7 @@ import {
 } from "@domain/agents/agent-conversation";
 import type { AgentCompletion } from "@domain/agents/agent-conversation";
 import type { AgentApproval } from "@domain/agents/agent-approval";
+import type { AgentQuestionAnswers, AgentQuestionRequest } from "@domain/agents/agent-question";
 import { isImageView } from "@domain/agents/agent-images";
 import type { AgentImageAttachment } from "@domain/agents/agent-attachments";
 
@@ -19,6 +20,7 @@ export type ConversationItem = {
     | "plan"
     | "reasoning"
     | "approval"
+    | "question"
     | "status"
     | "activity"
     | "subagent"
@@ -48,6 +50,8 @@ export type ConversationItem = {
   finalReply?: boolean;
   children?: ConversationItem[];
   approval?: AgentApproval;
+  question?: AgentQuestionRequest;
+  answers?: AgentQuestionAnswers;
   sourceEventIds?: string[];
 };
 const stringValue = (value: unknown) =>
@@ -317,6 +321,22 @@ export function normalizeConversation(
         item.status = "resolved";
         item.approval.status = "resolved";
         item.approval.decision = "expired";
+      }
+      continue;
+    }
+    if (event.type === "question.requested") {
+      const question = payload.question as AgentQuestionRequest | undefined;
+      if (question?.requestId && question.questions?.length) add({
+        ...meta, kind: "question", key: "question:" + question.requestId, question,
+        status: "pending", sourceEventIds: [event.id],
+      });
+      continue;
+    }
+    if (event.type === "question.resolved") {
+      const item = byKey.get("question:" + payload.requestId);
+      if (item) {
+        item.status = String(payload.status ?? "expired");
+        item.answers = payload.answers as AgentQuestionAnswers | undefined;
       }
       continue;
     }

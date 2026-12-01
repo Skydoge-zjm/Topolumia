@@ -4,15 +4,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
-  Maximize2,
-  Minimize2,
   MoreHorizontal,
   PanelLeftOpen,
   PanelRight,
   Plus,
   Search,
   ShieldCheck,
-  FileCheck2,
   ChevronDown,
 } from "lucide-react";
 import { api, ApiClientError, projectId } from "@/shared/lib/api";
@@ -106,8 +103,6 @@ function AgentConversationPage() {
     ?.candidates?.filter(awaitingResearchReview).length ?? 0;
   const {
     locale,
-    agentFocus,
-    toggleAgentFocus,
     sessionRailCollapsed,
     toggleSessionRail,
   } = useUiStore();
@@ -182,17 +177,14 @@ function AgentConversationPage() {
   const [narrow, setNarrow] = useState(() => window.innerWidth <= 900),
     [railOverlay, setRailOverlay] = useState(false);
   const [searchSession, setSearchSession] = useState<string>();
-  const railHidden = narrow ? !railOverlay : agentFocus || sessionRailCollapsed;
+  const railHidden = narrow ? !railOverlay : sessionRailCollapsed;
   const searching = Boolean(activeId) && searchSession === activeId;
   const searchTrigger = useRef<HTMLButtonElement>(null);
   const composerInput = useRef<HTMLTextAreaElement>(null);
-  const changesTrigger = useRef<HTMLButtonElement>(null);
+  const researchTrigger = useRef<HTMLButtonElement>(null);
   const expandRail = () => {
     if (narrow) setRailOverlay(true);
-    else {
-      if (agentFocus) toggleAgentFocus();
-      if (sessionRailCollapsed) toggleSessionRail();
-    }
+    else if (sessionRailCollapsed) toggleSessionRail();
   };
   const openCreate = () => {
     if (creating || actionLock.current) return;
@@ -218,8 +210,7 @@ function AgentConversationPage() {
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
   }, [railOverlay]);
-  const contextTrigger = useRef<HTMLButtonElement>(null),
-    activeRef = useRef(activeId);
+  const activeRef = useRef(activeId);
   activeRef.current = activeId;
   const key = agentStorageKey("draft", activeId, storageScope);
   const [draftState, setDraftState] = useState(() => ({
@@ -474,9 +465,9 @@ function AgentConversationPage() {
     setTab("context");
     setContextOpen(true);
   }, []);
-  const toggleDrawer = (next: "changes" | "context") => {
-    setContextOpen(!contextOpen || tab !== next);
-    setTab(next);
+  const toggleResearchPanel = () => {
+    if (!contextOpen) setTab(reviewCount > 0 || !session ? "changes" : "context");
+    setContextOpen(!contextOpen);
   };
   const onReview = useCallback(
     async (id: string, decision: string, revision: unknown) => {
@@ -564,13 +555,9 @@ function AgentConversationPage() {
       label: en ? `${effortLabels[value]?.[1] ?? value} reasoning` : `${effortLabels[value]?.[0] ?? value}推理`,
     })),
   ];
-  const changesLabel = en ? "Research changes" : "研究变更";
-  const changesActive = contextOpen && tab === "changes";
-  const contextActive = contextOpen && tab === "context";
+  const researchLabel = en ? "Research panel" : "研究面板";
   return (
-    <section
-      className={`agent-page agent-workbench ${agentFocus ? "is-focused" : ""}`}
-    >
+    <section className="agent-page agent-workbench">
       <h1 className="agent-page-title">
         {en ? "Agent conversations" : "Agent 会话"}
       </h1>
@@ -591,7 +578,7 @@ function AgentConversationPage() {
         </div>
       )}
       <div
-        className={`agent-grid ${agentFocus || sessionRailCollapsed || narrow ? "rail-collapsed" : ""}`}
+        className={`agent-grid ${sessionRailCollapsed || narrow ? "rail-collapsed" : ""}`}
       >
         {narrow && railOverlay && (
           <button
@@ -723,45 +710,17 @@ function AgentConversationPage() {
                   </button>
                 )}
               <button
-                ref={changesTrigger}
-                className={`button conversation-context-button ${changesActive ? "is-active" : ""}`}
-                aria-label={changesLabel}
+                type="button"
+                ref={researchTrigger}
+                className="icon-button conversation-research-button"
+                aria-label={researchLabel}
                 aria-description={reviewCount ? (en ? `${reviewCount} awaiting review` : `${reviewCount} 项待审阅`) : undefined}
-                title={changesLabel}
-                aria-expanded={changesActive}
-                onClick={() => toggleDrawer("changes")}
+                title={researchLabel}
+                aria-expanded={contextOpen}
+                onClick={toggleResearchPanel}
               >
-                <FileCheck2 size={15} />
-                <span className="conversation-action-label">{changesLabel}</span>
+                <PanelRight size={15} aria-hidden />
                 {reviewCount > 0 && <span className="conversation-review-count" aria-hidden="true">{reviewCount}</span>}
-              </button>
-              <button
-                ref={contextTrigger}
-                className={`button conversation-context-button ${contextActive ? "is-active" : ""}`}
-                aria-label={en ? "Context" : "上下文"}
-                title={en ? "Context" : "上下文"}
-                aria-expanded={contextActive}
-                disabled={!session}
-                onClick={() => toggleDrawer("context")}
-              >
-                <PanelRight size={15} />
-                <span className="conversation-action-label">{en ? "Context" : "上下文"}</span>
-              </button>
-              <button
-                className="icon-button"
-                onClick={toggleAgentFocus}
-                aria-label={
-                  agentFocus
-                    ? en
-                      ? "Exit focus mode"
-                      : "退出专注模式"
-                    : en
-                      ? "Focus conversation"
-                      : "专注会话"
-                }
-                title={en ? "Focus conversation" : "专注会话"}
-              >
-                {agentFocus ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
               </button>
               {session && (
                 <DropdownMenu.Root>
@@ -941,7 +900,7 @@ function AgentConversationPage() {
           setSource={setSource}
           onClose={() => {
             setContextOpen(false);
-            (tab === "changes" ? changesTrigger : contextTrigger).current?.focus();
+            researchTrigger.current?.focus();
           }}
           onReview={onReview}
           busy={busy}

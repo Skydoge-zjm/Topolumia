@@ -240,9 +240,9 @@ test("the decision inbox opens the actual candidate and pending approval", async
   await openOverview(page);
   const candidateLink = page.getByRole("link", { name: "审阅变更 · 补充对照实验检查清单" });
   await candidateLink.click();
-  const drawer = page.getByRole("complementary", { name: "研究上下文" });
+  const drawer = page.getByRole("complementary", { name: "研究面板" });
   await expect(drawer.getByText("补充对照实验检查清单", { exact: true })).toBeVisible();
-  await drawer.getByRole("button", { name: "关闭研究上下文" }).click();
+  await drawer.getByRole("button", { name: "关闭研究面板" }).click();
   const composer = page.getByRole("textbox", { name: "研究消息" });
   await composer.fill("审批 command");
   await composer.press("Enter");

@@ -137,9 +137,52 @@ test("Codex app-server driver speaks app-server JSONL and maps tool events", asy
   assert.ok(events.some((event) => event.type === "tool.completed"));
   assert.ok(events.some((event) => event.type === "reasoning.summary.delta"));
   assert.ok(events.some((event) => event.type === "plan.updated"));
-  assert.ok(events.some((event) => event.type === "usage.updated"));
+  const usage = events.find(event => event.type === "usage.updated").payload;
+  assert.deepEqual(usage.contextWindow, { usedTokens: 414_000, limitTokens: 950_000 });
+  assert.equal(usage.tokenUsage.total.totalTokens, 1_414_000);
   assert.ok(events.some((event) => event.type === "tool.updated" && /PSNR=31\.4/.test(event.payload.delta)));
   await driver.close();
+});
+
+test("Codex returns blocking question answers over JSON-RPC", async t => {
+  const { driver, events } = await commandDriver(t);
+  const result = driver.prompt({ turnId: "question", content: [{ type: "text", text: "fixture-question-blocking" }] });
+  let question;
+  for (let count = 0; count < 200 && !question; count++) {
+    question = events.find(event => event.type === "question.requested")?.payload.question;
+    if (!question) await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(question);
+  assert.equal(question.blocking, true);
+  const send = t.mock.method(driver.process, "send");
+  await driver.resolveQuestion(question, { scope: ["快速回归"] });
+  assert.equal((await result).stopReason, "end_turn");
+  assert.deepEqual(send.mock.calls.map(call => call.arguments[0]), [
+    { id: 91, result: { answers: { scope: { answers: ["快速回归"] } } } },
+  ]);
+  assert.equal(events.findLast(event => event.type === "assistant.message.completed").payload.text, "收到回答：快速回归");
+});
+
+test("Codex steers a running turn with the original async question item and index", async t => {
+  const { driver, events } = await commandDriver(t);
+  const result = driver.prompt({ turnId: "question", content: [{ type: "text", text: "fixture-question-async-active" }] });
+  let question;
+  for (let count = 0; count < 200 && !question; count++) {
+    question = events.find(event => event.type === "question.requested")?.payload.question;
+    if (!question) await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(question);
+  assert.equal(question.blocking, false);
+  const request = t.mock.method(driver.process, "request");
+  await driver.resolveQuestion(question, { "0": ["完整回归"] });
+  assert.equal((await result).stopReason, "end_turn");
+  const [method, params] = request.mock.calls[0].arguments;
+  assert.equal(method, "turn/steer");
+  assert.equal(params.expectedTurnId, "fixture-codex-turn-1");
+  const row = JSON.parse(params.input[0].text.split("\n")[1])[0];
+  assert.equal(row.answer, "完整回归");
+  assert.deepEqual(JSON.parse(row.questionItemId), ["request_user_input_async", "call_fixture_async", 0]);
+  assert.equal(events.findLast(event => event.type === "assistant.message.completed").payload.text, "收到回答：完整回归");
 });
 
 test("Codex app-server reader loads a persisted thread checkpoint without a live session", async () => {

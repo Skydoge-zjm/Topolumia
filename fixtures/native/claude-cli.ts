@@ -43,6 +43,18 @@ async function run(input: string) {
     send({ type: "assistant", message: { id: "settings", content: [{ type: "text", text: JSON.stringify({ settings: settingsArg ? JSON.parse(settingsArg.startsWith("{") ? settingsArg : readFileSync(settingsArg, "utf8")) : null, settingsFile: settingsArg?.startsWith("{") ? null : settingsArg, settingsCount: args.filter(arg => arg === "--settings").length, permissionMode: args[indexOf("--permission-mode") + 1], toolSearch: process.env.ENABLE_TOOL_SEARCH ?? null }) }] } });
     send({ type: "result", subtype: "success", stop_reason: "end_turn" }); return;
   }
+  if (input.includes("fixture-question")) {
+    pending.add("native-question");
+    send({ type: "control_request", request_id: "native-question", request: {
+      subtype: "can_use_tool", tool_name: "AskUserQuestion", tool_use_id: "question-tool",
+      requires_user_interaction: true,
+      input: { questions: [{
+        header: "验证", question: "要比较哪些指标？", multiSelect: true,
+        options: [{ label: "PSNR", description: "像素误差" }, { label: "SSIM", description: "结构相似度" }],
+      }] },
+    } });
+    return;
+  }
   if (input.includes("approval-check") || input.includes("approval-parallel") || input.includes("approval-withdraw") || input.includes("approval-edits")) {
     for (let index = 0; index < (input.includes("approval-parallel") ? 2 : 1); index++) {
       const id = `native-permission-${index}`; pending.add(id);
@@ -145,8 +157,11 @@ async function run(input: string) {
   if (omitMessageId) {
     process.stdout.write(`${JSON.stringify({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "thinking_delta", thinking: "tools needed" } } })}\n`);
   }
-  process.stdout.write(`${JSON.stringify({ type: "assistant", message: { id: "fixture-message", content: [{ type: "tool_use", id: "fixture-tool", name: "Read", input: { file_path: "README.md" } }] } })}\n`);
+  send({ type: "assistant", message: { id: "fixture-message", model: "fixture-claude",
+    usage: { input_tokens: 6, cache_read_input_tokens: 4, cache_creation_input_tokens: 2, output_tokens: 10 },
+    content: [{ type: "tool_use", id: "fixture-tool", name: "Read", input: { file_path: "README.md" } }] } });
   process.stdout.write(`${JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "fixture-tool", content: "ok" }] } })}\n`);
-  process.stdout.write(`${JSON.stringify({ type: "result", subtype: "success", session_id: sessionId, result: "已检查当前实验。", stop_reason: "end_turn", is_error: false, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 2 } })}\n`);
+  send({ type: "result", subtype: "success", session_id: sessionId, result: "已检查当前实验。", stop_reason: "end_turn", is_error: false,
+    total_cost_usd: 0, usage: { input_tokens: 26, output_tokens: 30 }, modelUsage: { "fixture-claude": { contextWindow: 200_000 } } });
 }
 

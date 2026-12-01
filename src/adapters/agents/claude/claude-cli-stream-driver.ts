@@ -3,11 +3,12 @@ import { claudePacketSchema } from "../shared/native-protocol.js";
 import type { ProcessCloseDetail } from "../shared/jsonl-process.js";
 import crypto from "node:crypto";
 import { AppError } from "../../../lib/errors.js";
-import { claudeTokenCounts, tokenCountDelta } from "../../../domain/agents/agent-usage.js";
+import { claudeTokenCounts, contextWindowUsage, tokenCountDelta } from "../../../domain/agents/agent-usage.js";
 import { ClaudeTrace } from "./claude-trace.js";
 import { AgentDriver, errorFromMessage, normalizeStopReason } from "../shared/agent-driver.js";
 import { JsonlProcess } from "../shared/jsonl-process.js";
 import { ClaudePermissionHost } from "./claude-permission-host.js";
+import type { AgentQuestionAnswers } from "../../../domain/agents/agent-question.js";
 import { claudeSettingsFile } from "../shared/native-config.js";
 import { promptImages } from "../shared/prompt-images.js";
 import { commandArguments, compactAgentCommand, commandText, normalizeAgentCommandName, type AgentCommand, type AgentCommandInput, type AgentCommandResult } from "../../../domain/agents/agent-commands.js";
@@ -22,6 +23,7 @@ export class ClaudeCliStreamDriver extends AgentDriver {
   availableCommands = new Map<string, AgentCommand>();
   private promptTask?: Promise<AgentTurnResult>;
   private closeTask?: Promise<void>;
+  private latestInput?: { model?: string; tokens: number };
   constructor(profile: AgentProfile, options: AgentDriverOptions = {}) {
     super(profile, options);
     this.child = null;
@@ -78,6 +80,7 @@ export class ClaudeCliStreamDriver extends AgentDriver {
   async #prompt({ turnId, content, model, reasoningEffort }: AgentPromptInput): Promise<AgentTurnResult> {
     this.activeTurnId = turnId;
     this.cancelRequested = false;
+    this.latestInput = undefined;
     this.trace = new ClaudeTrace((type, payload) => this.emit(type, payload, turnId), turnId);
     const completion = new Promise<AgentTurnResult>((resolve, reject) => {
       this.turnWait = { turnId, resolve, reject };
@@ -193,6 +196,11 @@ export class ClaudeCliStreamDriver extends AgentDriver {
     this.permissionHost?.resolve(requestId, optionId, cancelled);
   }
 
+  resolveQuestion(requestId: string, answers: AgentQuestionAnswers | null) {
+    if (!this.permissionHost) throw new AppError("AGENT_QUESTION_NOT_FOUND", "Claude Code 问题已失效。", { status: 404 });
+    this.permissionHost.resolveQuestion(requestId, answers);
+  }
+
   close(): Promise<void> {
     if (this.closeTask) return this.closeTask;
     this.closed = true;
@@ -216,6 +224,11 @@ export class ClaudeCliStreamDriver extends AgentDriver {
     const message = parsed.data;
     if (this.permissionHost?.consume(message)) return;
     const type = message?.type;
+    const assistantUsage = message.message?.usage;
+    if (type === "assistant" && !message.parent_tool_use_id && !message.agent_id &&
+      typeof assistantUsage?.input_tokens === "number") {
+      this.latestInput = { model: message.message?.model, tokens: claudeTokenCounts(assistantUsage).inputTokens };
+    }
     if (this.trace?.consume(message)) return;
     if (type === "system") {
       if (message.subtype === "init") {
@@ -243,10 +256,14 @@ export class ClaudeCliStreamDriver extends AgentDriver {
       if (message.usage) {
         const total = claudeTokenCounts(message.usage);
         const last = tokenCountDelta(total, this.previousUsage);
+        const models = message.modelUsage as Record<string, { contextWindow?: number }> | undefined;
+        const current = this.latestInput;
+        const limit = current?.model && models && Object.hasOwn(models, current.model) ? models[current.model]?.contextWindow : undefined;
+        const contextWindow = contextWindowUsage(current?.tokens, limit);
         this.emit("usage.updated", { provider: "claude", scope: "session", lastScope: last ? "turn" : null,
           tokenUsage: { total, ...(last ? { last } : {}) }, cost: message.total_cost_usd ?? null, costScope: "session",
           turnCost: this.previousCost === undefined || message.total_cost_usd === undefined || message.total_cost_usd < this.previousCost ? null : message.total_cost_usd - this.previousCost,
-          nativeUsage: message.usage, nativeModelUsage: message.modelUsage });
+          nativeUsage: message.usage, nativeModelUsage: message.modelUsage, ...(contextWindow ? { contextWindow } : {}) });
         this.previousUsage = total;
         this.previousCost = message.total_cost_usd;
       }

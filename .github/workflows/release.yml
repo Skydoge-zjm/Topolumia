@@ -67,6 +67,9 @@ jobs:
   desktop:
     needs: verify
     uses: ./.github/workflows/desktop-package.yml
+    secrets:
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
 
   draft:
     needs: [verify, desktop]
@@ -94,8 +97,11 @@ jobs:
             exit 1
           fi
           installer="Topolumia-${RELEASE_TAG#v}-windows-x64-setup.exe"
-          if [[ ! -s "$installer" ]] || ! cmp -s SHA256SUMS.txt <(sha256sum "$installer"); then
-            echo 'The checksum must refer to the installer for this tag.' >&2
+          core="Topolumia-${RELEASE_TAG#v}-windows-x64-core-setup.exe"
+          mv -- "core/$core" core/latest.yml .
+          if [[ ! -s "$installer" || ! -s "$core" || ! -s latest.yml ]] ||
+            ! cmp -s SHA256SUMS.txt <(sha256sum "$installer" "$core" latest.yml); then
+            echo 'The checksums must match the tested installer and update files for this tag.' >&2
             exit 1
           fi
 
@@ -112,7 +118,7 @@ jobs:
             exit 1
           fi
 
-          for asset in "$installer" SHA256SUMS.txt; do
+          for asset in "$installer" "$core" latest.yml SHA256SUMS.txt; do
             uploaded=$(jq -r --arg name "$asset" '.assets[]? | select(.name == $name) | .digest // empty' <<< "$release")
             if [[ -z "$uploaded" ]]; then
               gh release upload "$RELEASE_TAG" "$asset"

@@ -88,7 +88,12 @@ test("new workbench mutation routes keep session ownership checks", async t => {
   // permissions and identity checks, without starting a model runtime.
   const actor = (await (await fetch(`${app.url}/api/auth/me`)).json()).user;
   const id = "agent_session_route_fixture";
-  app.agentSessionGateway.sessions.set(id, { id, ownerUserId: actor.id, title: "Route fixture", profileId: "fixture", status: "detached", createdAt: "", updatedAt: "", turns: [], queuedMessages: [], events: [], conversationEvents: [], pendingApprovals: new Map(), subscribers: new Set(), cursor: 0 });
+  app.agentSessionGateway.sessions.set(id, {
+    id, ownerUserId: actor.id, title: "Route fixture", profileId: "fixture",
+    status: "detached", createdAt: "", updatedAt: "", turns: [],
+    queuedMessages: [], events: [], conversationEvents: [],
+    pendingApprovals: new Map(), pendingQuestions: new Map(), subscribers: new Set(), cursor: 0,
+  });
   const request = (suffix, method, body = {}) => fetch(`${app.url}/api/agent-sessions/${id}${suffix}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   assert.equal((await request("", "PATCH", { title: "Renamed" })).status, 200);
   app.agentSessionGateway.sessions.get(id).ownerUserId = "another-owner";

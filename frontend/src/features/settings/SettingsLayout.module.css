@@ -79,3 +79,10 @@
   .groupLabel { display: none; }
   .group + .group { margin-top: 0; }
 }
+.updateDot {
+  width: 6px;
+  height: 6px;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: var(--color-green2);
+}

@@ -2,6 +2,7 @@ import type { AgentProfile, AgentDriverOptions, AgentStartInput, AgentPromptInpu
 import { AgentAdapter } from "../shared/agent-adapter.js";
 import { CodexAppServerDriver, CodexAppServerReader } from "./codex-app-server-driver.js";
 import type { AgentCommand, AgentCommandInput, AgentCommandResult } from "../../../domain/agents/agent-commands.js";
+import type { AgentQuestionAnswers, AgentQuestionRequest } from "../../../domain/agents/agent-question.js";
 
 export class CodexAgentAdapter extends AgentAdapter {
   driver: CodexAppServerDriver;
@@ -35,6 +36,10 @@ export class CodexAgentAdapter extends AgentAdapter {
 
   async resolvePermission(requestId: string, optionId: string | null, cancelled = false, selection: { permissionKeys?: string[] } = {}) {
     return this.driver.resolvePermission(requestId, optionId, cancelled, selection);
+  }
+
+  resolveQuestion(request: AgentQuestionRequest, answers: AgentQuestionAnswers | null) {
+    return this.driver.resolveQuestion(request, answers);
   }
 
   async readSnapshot({ nativeSessionId = this.nativeSessionId }: { nativeSessionId?: string | null } = {}) {

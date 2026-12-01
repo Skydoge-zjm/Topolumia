@@ -272,6 +272,20 @@
   background: var(--color-mint-soft);
   color: var(--color-green2);
 }
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-ink-soft);
+  font-size: 13px;
+  cursor: pointer;
+}
+.remember input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--wb-brand-action);
+}
 .hint {
   margin-top: -10px;
   color: var(--color-muted);

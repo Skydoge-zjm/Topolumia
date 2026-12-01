@@ -52,6 +52,8 @@ npm run docs:check
 
 Windows x64 在完成构建后运行 `npm run test:e2e -- desktop-lifecycle.spec.ts`。用例覆盖取消退出后继续编辑、重启并换端口后恢复 Agent 草稿和桌面偏好，以及首次注册到从界面导入 CSV、预览并下载 XLSX。设置 `TOPOLUMIA_E2E_DESKTOP_EXE` 为打包后 `Topolumia.exe` 的绝对路径即可测试打包版。 [桌面回归](../../frontend/e2e/desktop-lifecycle.spec.ts)
 
+Windows 更新状态与渠道可用 `node --test scripts/desktop/updates.test.mjs` 验证。发布验收用两个已签名版本测试实际下载、重启及覆盖安装。 [发布与更新](releasing.md#windows-应用内更新)
+
 真实模型、SSH、TeX 编译、Python 与实验 provider 测试有外部条件，按需运行并记录跳过或不可用。真实模型任务的质量要检查候选正文、图表证据和失败重试，不能仅看 HTTP 200 或候选数量。
 
 MLflow 真实服务集成使用 package.json 中 setup:experiment-test-env 与 test:experiment-integration；测试启动隔离的本机 MLflow 服务，验证读取、持久化导入及服务断开后的记录再读。其 Python 依赖不是普通回归测试前提。

@@ -1,6 +1,7 @@
 import type { OpenCodeV2Event } from "./opencode-event-stream.js";
-import type { SessionMessageInfo, SessionMessageAssistant, SessionInfo, TokenUsageInfo, ToolContent } from "@opencode/client";
+import type { ModelRef, SessionMessageInfo, SessionMessageAssistant, SessionInfo, TokenUsageInfo, ToolContent } from "@opencode/client";
 import type { DriverEvent } from "../../../../domain/agents/agent-types.js";
+import { contextWindowUsage } from "../../../../domain/agents/agent-usage.js";
 
 type ToolState = { name: string; input: Record<string, unknown>; started: boolean; final?: string };
 type TextState = { text: string; completed: boolean; kind: "text" | "reasoning" };
@@ -9,11 +10,12 @@ export class OpenCodeV2Trace {
   private text = new Map<string, TextState>();
   private tools = new Map<string, ToolState>();
   private usage = new Map<string, string>();
+  private stepModels = new Map<string, ModelRef>();
   private turnId: string | null = null;
   private parentID?: string;
   private eventID?: string;
 
-  constructor(private emit: (event: DriverEvent) => void) {}
+  constructor(private emit: (event: DriverEvent) => void, private contextLimit?: (model: ModelRef) => number | undefined) {}
 
   private send(type: string, messageID: string, itemID: string, payload: Record<string, unknown>): void {
     this.emit({ type, turnId: this.turnId, payload: { nativeMessageId: messageID, nativeItemId: itemID,
@@ -53,14 +55,17 @@ export class OpenCodeV2Trace {
     this.tools.set(key, state);
   }
 
-  private tokens(messageID: string, tokens: TokenUsageInfo, cost = 0): void {
-    const fingerprint = JSON.stringify([tokens, cost]);
+  private tokens(messageID: string, tokens: TokenUsageInfo, cost = 0, model?: ModelRef): void {
+    const input = tokens.input + tokens.cache.read + tokens.cache.write;
+    const totalTokens = input + tokens.output + tokens.reasoning;
+    const contextWindow = this.contextLimit ? contextWindowUsage(totalTokens, model && this.contextLimit(model)) : undefined;
+    const fingerprint = JSON.stringify([tokens, cost, contextWindow]);
     if (this.usage.get(messageID) === fingerprint) return;
     this.usage.set(messageID, fingerprint);
-    const input = tokens.input + tokens.cache.read + tokens.cache.write;
     this.send("usage.updated", messageID, messageID, { scope: "step", lastScope: "step", costScope: "step", cost, nativeUsage: tokens,
+      ...(contextWindow ? { contextWindow } : {}),
       tokenUsage: { last: { inputTokens: input, uncachedInputTokens: tokens.input, cachedInputTokens: tokens.cache.read, cacheWriteInputTokens: tokens.cache.write,
-        outputTokens: tokens.output, reasoningTokens: tokens.reasoning, totalTokens: input + tokens.output + tokens.reasoning } } });
+        outputTokens: tokens.output, reasoningTokens: tokens.reasoning, totalTokens } } });
   }
 
   event(event: OpenCodeV2Event, turnId: string | null, parentID?: string): void {
@@ -81,7 +86,14 @@ export class OpenCodeV2Trace {
       case "session.tool.called": this.tool(event.data.assistantMessageID, event.data.id, undefined, event.data.input); break;
       case "session.tool.success": this.tool(event.data.assistantMessageID, event.data.id, undefined, undefined, { content: event.data.content, metadata: event.data.metadata }); break;
       case "session.tool.failed": this.tool(event.data.assistantMessageID, event.data.id, undefined, undefined, { content: event.data.content, metadata: event.data.metadata, error: event.data.error }); break;
-      case "session.step.ended": this.tokens(event.data.assistantMessageID, event.data.tokens, event.data.cost); break;
+      case "session.step.started": this.stepModels.set(event.data.assistantMessageID, event.data.model); break;
+      case "session.step.ended": {
+        const { assistantMessageID, tokens, cost } = event.data;
+        this.tokens(assistantMessageID, tokens, cost, this.stepModels.get(assistantMessageID));
+        this.stepModels.delete(assistantMessageID);
+        break;
+      }
+      case "session.step.failed": this.stepModels.delete(event.data.assistantMessageID); break;
       case "session.retry.scheduled": this.emit({ type: "turn.retrying", turnId, payload: { attempt: event.data.attempt, next: event.data.at, message: event.data.error.message } }); break;
       case "session.message.content.updated": {
         const message = { id: event.data.messageID, content: event.data.content };
@@ -92,7 +104,8 @@ export class OpenCodeV2Trace {
     this.eventID = undefined;
   }
 
-  private assistant(message: Pick<SessionMessageAssistant, "id" | "content" | "finish" | "tokens" | "cost">, completed: boolean): void {
+  private assistant(message: Pick<SessionMessageAssistant, "id" | "content" | "finish" | "tokens" | "cost"> &
+    Partial<Pick<SessionMessageAssistant, "model">>, completed: boolean): void {
     // Native ordinals refer to positions in the assistant's content array, including tools.
     const current = new Set<string>();
     message.content.forEach((part, ordinal) => {
@@ -109,7 +122,7 @@ export class OpenCodeV2Trace {
       this.text.delete(key);
       this.send("content.removed", message.id, key, { targetId: key });
     }
-    if (completed && message.tokens) this.tokens(message.id, message.tokens, message.cost);
+    if (completed && message.tokens) this.tokens(message.id, message.tokens, message.cost, message.model);
   }
 
   message(message: SessionMessageInfo, turnId: string | null, parentID?: string): void {

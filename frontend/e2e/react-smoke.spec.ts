@@ -66,6 +66,8 @@ async function enableDesktopShell(page: Page) {
         selectServiceDirectory: async () => ({ action: "browse" }),
         getAppearance: async () => appearance,
         getPreferences: async () => ({ ...preferences }),
+        getRememberedLogin: async () => ({ available: false }),
+        setRememberedLogin: async () => {},
         setPreference: async (key: string, value: string | null) => {
           if (value === null) delete preferences[key];
           else preferences[key] = value;
@@ -306,6 +308,31 @@ test("the first message creates one conversation even when the create response i
   expect(creationIds).toEqual([expect.any(String), creationIds[0]]);
   expect(finalSessions[0].turns).toMatchObject([{ input: [{ text: "Check the current experiment." }], clientMessageId: creationIds[0] }]);
   await page.request.post(`${app.app.url}/api/agent-sessions/${encodeURIComponent(session.id)}/close`);
+});
+
+test("an async Agent question survives reload and the answer continues the same session", async ({ page }) => {
+  const loginResponse = await page.request.post(app.app.url + "/api/auth/login", { data: smokeCredentials });
+  expect(loginResponse.ok()).toBe(true);
+  const created = await page.request.post(app.app.url + "/api/projects", { data: { name: "Interactive questions" } });
+  expect(created.ok(), await created.text()).toBe(true);
+  const { project } = await created.json();
+  await page.addInitScript(id => localStorage.setItem("research-workbench-project", id), project.id);
+  await page.goto(app.app.url + "/#/agents");
+  const composer = page.getByRole("textbox", { name: "研究消息" });
+  await composer.fill("fixture-question-async");
+  await page.getByRole("button", { name: "发送消息", exact: true }).click();
+  const card = page.getByRole("region", { name: "Agent 提问" });
+  await expect(card.getByText("这轮做哪种验证？")).toBeVisible();
+  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(card.getByRole("button", { name: "提交回答" })).toBeDisabled();
+  await card.getByRole("radio", { name: "快速回归" }).check();
+  await card.getByRole("button", { name: "提交回答" }).click();
+  await expect(page.getByText("收到回答：快速回归", { exact: true })).toBeVisible();
+  await expect(card.getByText("已回答", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(card.getByText("快速回归", { exact: true })).toBeVisible();
+  await expect(card.getByRole("radio")).toHaveCount(0);
 });
 
 for (const action of ["retry", "cancel"] as const) {

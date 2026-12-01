@@ -4,9 +4,11 @@ import { ArrowUp, ImagePlus, X } from "lucide-react";
 import type { AgentSession, AgentImageAttachment } from "@/shared/types/api";
 import type { AgentCommand } from "@/shared/types/api";
 import type { AgentCommandInput } from "@domain/agents/agent-commands";
+import { agentContextWindow } from "@domain/agents/agent-usage";
 import { attachmentImageUrl } from "../../tools/agentAttachments";
 import { SelectMenu } from "../../../../shared/ui/SelectMenu";
 import { AgentMessageQueue } from "./AgentMessageQueue";
+import { AgentContextUsage } from "./AgentContextUsage";
 import { Skeleton } from "@/shared/ui/LoadingSkeleton";
 
 export type AgentSubmission = {
@@ -111,6 +113,7 @@ export function AgentComposer({
   const hasUnknownCommand = draft.trimStart().startsWith("/") && !images.length && !command;
   const sendable = (sessionCanSend || canStart) && !hasUnknownCommand &&
     !submitting && !starting && !uploading && Boolean(draft.trim() || images.length);
+  const contextWindow = agentContextWindow(session?.usage);
   return (
     <form
       className="composer"
@@ -260,6 +263,7 @@ export function AgentComposer({
             </span>
           )}
           <div className="composer-actions">
+            {contextWindow && <AgentContextUsage context={contextWindow} en={en} />}
             <div
               className="composer-model-control"
               title={

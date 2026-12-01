@@ -3,6 +3,16 @@ import type { AgentApprovalOption } from "../../../domain/agents/agent-approval.
 import { compactId } from "../../../lib/hash.js";
 import { AppError } from "../../../lib/errors.js";
 import { approvalToolDetails } from "../../../domain/agents/agent-approval.js";
+import type { AgentQuestionAnswers, AgentQuestionRequest } from "../../../domain/agents/agent-question.js";
+import * as z from "zod/v4";
+
+const claudeQuestionInput = z.object({
+  questions: z.array(z.object({
+    question: z.string().min(1), header: z.string().optional(),
+    multiSelect: z.boolean().optional(),
+    options: z.array(z.object({ label: z.string().min(1), description: z.string().optional() })),
+  })).min(1),
+});
 
 export class ClaudePermissionHost {
   process: { send: (message: unknown) => void };
@@ -12,6 +22,7 @@ export class ClaudePermissionHost {
   native = new Map<string, string>();
   controls = new Map<string, { resolve: (value: Record<string, unknown>) => void; reject: (error: unknown) => void; timer: ReturnType<typeof setTimeout> }>();
   answers = new Map<string, { fingerprint: string; message: unknown }>();
+  questions = new Map<string, { nativeId: string; request: ClaudeRequest; fingerprint: string; question: AgentQuestionRequest }>();
   constructor(processRef: { send: (message: unknown) => void }, emit: (type: string, payload: Record<string, unknown>) => void, remember: (updates: PermissionUpdate[]) => void) {
     this.process = processRef; this.emit = emit; this.remember = remember;
 
@@ -45,7 +56,10 @@ export class ClaudePermissionHost {
     }
     if (message.type === "control_cancel_request") {
       const id = message.request_id && this.native.get(message.request_id);
-      if (id) this.expire(id, "expired");
+      if (id) {
+        if (this.questions.has(id)) this.expireQuestion(id);
+        else this.expire(id, "expired");
+      }
       return true;
     }
     if (message.type !== "control_request") return false;
@@ -60,6 +74,27 @@ export class ClaudePermissionHost {
     const fingerprint = JSON.stringify(request);
     const answer = this.answers.get(message.request_id);
     if (answer?.fingerprint === fingerprint) { this.process.send(answer.message); return true; }
+    if (request.tool_name === "AskUserQuestion") {
+      const input = claudeQuestionInput.safeParse(request.input);
+      if (!input.success || new Set(input.data.questions.map(item => item.question)).size !== input.data.questions.length) {
+        this.process.send({ type: "control_response", response: {
+          subtype: "error", request_id: message.request_id, error: "Invalid AskUserQuestion input",
+        } });
+        return true;
+      }
+      const requestId = compactId("claude_question");
+      const question = {
+        requestId, blocking: true,
+        questions: input.data.questions.map((item, index) => ({
+          id: String(index), text: item.question, multiple: item.multiSelect, allowCustom: true,
+          options: item.options.map(option => ({ ...option, value: option.label })),
+        })),
+      };
+      this.questions.set(requestId, { nativeId: message.request_id, request, fingerprint, question });
+      this.native.set(message.request_id, requestId);
+      this.emit("question.requested", { question, toolCallId: request.tool_use_id });
+      return true;
+    }
     const requestId = compactId("claude_approval");
     const nativeSuggestions = Array.isArray(request.permission_suggestions) ? request.permission_suggestions : [];
     const suggestions = nativeSuggestions.filter(update =>
@@ -96,11 +131,31 @@ export class ClaudePermissionHost {
     const response = allow ? { behavior: "allow", updatedInput: pending.request.input, toolUseID: pending.request.tool_use_id, ...(updates.length ? { updatedPermissions: updates } : {}) }
       : { behavior: "deny", message: cancelled || optionId === "cancel" ? "用户停止了本回合。" : "用户拒绝了本次操作。", toolUseID: pending.request.tool_use_id, interrupt: cancelled || optionId === "cancel" };
     const message = { type: "control_response", response: { subtype: "success", request_id: pending.nativeId, response } };
-    this.process.send(message);
+    this.sendAnswer(pending, message);
     if (allow && ["allow_session", "allow_session_edits"].includes(optionId ?? "")) this.remember(updates);
+    this.pending.delete(requestId);
+  }
+
+  resolveQuestion(requestId: string, answers: AgentQuestionAnswers | null) {
+    const pending = this.questions.get(requestId);
+    if (!pending) throw new AppError("AGENT_QUESTION_NOT_FOUND", "Claude Code 问题已失效。", { status: 404 });
+    const response = answers === null
+      ? { behavior: "deny", message: "用户跳过了这组问题。", toolUseID: pending.request.tool_use_id }
+      : { behavior: "allow", toolUseID: pending.request.tool_use_id, updatedInput: {
+        ...pending.request.input,
+        answers: Object.fromEntries(pending.question.questions.map(question => [question.text, (answers[question.id] ?? []).join(", ")])),
+      } };
+    this.sendAnswer(pending, {
+      type: "control_response", response: { subtype: "success", request_id: pending.nativeId, response },
+    });
+    this.questions.delete(requestId);
+  }
+
+  private sendAnswer(pending: { nativeId: string; fingerprint: string }, message: unknown) {
+    this.process.send(message);
     this.answers.set(pending.nativeId, { fingerprint: pending.fingerprint, message });
     if (this.answers.size > 256) this.answers.delete(this.answers.keys().next().value!);
-    this.pending.delete(requestId); this.native.delete(pending.nativeId);
+    this.native.delete(pending.nativeId);
   }
 
   expire(requestId: string, decision: string) {
@@ -109,7 +164,18 @@ export class ClaudePermissionHost {
     this.emit("approval.resolved", { requestId, decision, status: decision });
   }
 
-  finish(decision = "expired") { for (const id of [...this.pending.keys()]) this.expire(id, decision); }
+  private expireQuestion(requestId: string) {
+    const pending = this.questions.get(requestId);
+    if (!pending) return;
+    this.questions.delete(requestId);
+    this.native.delete(pending.nativeId);
+    this.emit("question.resolved", { requestId, status: "expired" });
+  }
+
+  finish(decision = "expired") {
+    for (const id of this.pending.keys()) this.expire(id, decision);
+    for (const id of this.questions.keys()) this.expireQuestion(id);
+  }
   close() {
     this.finish();
     for (const pending of this.controls.values()) { clearTimeout(pending.timer); pending.reject(new AppError("AGENT_PROCESS_CLOSED", "Claude 运行实例已结束。", { status: 409 })); }

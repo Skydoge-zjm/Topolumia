@@ -1,7 +1,8 @@
-import type { OpenCodeClient, SessionMessageInfo, SessionMessageAssistant, SessionInfo } from "@opencode/client";
+import type { FormInfo, FormInfo1, ModelRef, OpenCodeClient, SessionMessageInfo, SessionMessageAssistant, SessionInfo } from "@opencode/client";
 import { randomBytes } from "node:crypto";
 import type { AgentProfile, AgentDriverOptions, AgentStartInput, AgentPromptInput, AgentTurnResult, DriverEvent } from "../../../../domain/agents/agent-types.js";
 import type { AgentModelCatalog } from "../../../../domain/agents/agent-model-catalog.js";
+import type { AgentQuestionAnswers, AgentQuestionRequest } from "../../../../domain/agents/agent-question.js";
 import { AgentAdapter } from "../../shared/agent-adapter.js";
 import { contentToText } from "../../shared/agent-driver.js";
 import { promptImages } from "../../shared/prompt-images.js";
@@ -31,6 +32,7 @@ export class OpenCodeV2AgentAdapter extends AgentAdapter {
   private trace: OpenCodeV2Trace;
   private stream?: OpenCodeV2EventStream;
   private permissions?: OpenCodeV2Permissions;
+  private forms = new Map<string, AgentQuestionRequest>();
   private turn?: Turn;
   private userTurns = new Map<string, string>();
   private parents = new Map<string, string>();
@@ -46,11 +48,15 @@ export class OpenCodeV2AgentAdapter extends AgentAdapter {
     super(profile, options);
     this.server = options.serverFactory?.() ?? new OpenCodeV2Server();
     this.cwd = options.cwd ?? process.cwd();
-    this.trace = new OpenCodeV2Trace(event => this.emit(event));
+    this.trace = new OpenCodeV2Trace(event => this.emit(event), model => this.contextLimit(model));
   }
 
   private emit(event: DriverEvent): void {
     this.onEvent({ ...event, payload: { ...event.payload, nativeSessionId: this.nativeSessionId } });
+  }
+
+  private contextLimit(model: ModelRef): number | undefined {
+    return this.catalog?.models.find(choice => choice.id === model.providerID + "/" + model.id)?.contextWindow;
   }
 
   async start(input: AgentStartInput = {}) {
@@ -72,7 +78,7 @@ export class OpenCodeV2AgentAdapter extends AgentAdapter {
       this.permissions = new OpenCodeV2Permissions(this.client, session.id, event => this.emit(event));
       if (input.resumeThreadId) this.indexHistory(await readOpenCodeV2Messages(this.client, session.id));
       this.stream = new OpenCodeV2EventStream(this.client, session.id, event => this.handle(event),
-        async () => { await this.reconcile(); await this.permissions?.sync(this.turn?.id ?? null); },
+        async () => { await this.reconcile(); await this.permissions?.sync(this.turn?.id ?? null); await this.syncForms(); },
         error => this.retire(error), () => this.emit({ type: "connection.status", payload: { status: "reconnecting" } }));
       await this.stream.start();
       return { nativeSessionId: session.id, model: this.catalog.model,
@@ -213,7 +219,7 @@ export class OpenCodeV2AgentAdapter extends AgentAdapter {
       const current = () => !this.closed && this.nativeSessionId === forked.id;
       let streamError: unknown;
       nextStream = new OpenCodeV2EventStream(client, forked.id, event => { if (current()) this.handle(event); },
-        async () => { if (current()) { await this.reconcile(); await permissions.sync(this.turn?.id ?? null); } },
+        async () => { if (current()) { await this.reconcile(); await permissions.sync(this.turn?.id ?? null); await this.syncForms(); } },
         error => { streamError = error; if (current()) this.retire(error); },
         () => { if (current()) this.emit({ type: "connection.status", payload: { status: "reconnecting" } }); });
       await nextStream.start();
@@ -242,8 +248,13 @@ export class OpenCodeV2AgentAdapter extends AgentAdapter {
     if (event.type === "permission.asked") { this.permissions?.asked(event.data, this.turn?.id ?? null); return; }
     if (event.type === "permission.replied") { this.permissions?.replied(event.data.requestID, event.data.reply); return; }
     if (event.type === "form.created") {
-      void this.client!.session.form.cancel({ sessionID: this.nativeSessionId!, formID: event.data.form.id, message: "Topolumia 当前未提供交互问答。" }).catch(error => this.retire(error));
-      this.emit({ type: "agent.question.unsupported", turnId: this.turn?.id, payload: { questions: event.data.form.fields } });
+      this.showForm(event.data.form);
+      return;
+    }
+    if (event.type === "form.replied" || event.type === "form.cancelled") {
+      this.finishForm(event.data.id, event.type === "form.replied"
+        ? { status: "answered", answers: this.formAnswers(event.data.answer) }
+        : { status: "skipped" });
       return;
     }
     if (event.type === "session.inbox.delivered" || event.type === "session.inbox.enqueued") {
@@ -327,6 +338,89 @@ export class OpenCodeV2AgentAdapter extends AgentAdapter {
     await this.permissions.reply(requestId, optionId, cancelled);
   }
 
+  private showForm(form: FormInfo | FormInfo1) {
+    const turn = this.turn;
+    if (this.forms.has(form.id)) return;
+    if (!turn || turn.cancelled) {
+      void this.client!.session.form.cancel({
+        sessionID: this.nativeSessionId!, formID: form.id, message: "当前回合已结束。",
+      }).catch(() => {});
+      return;
+    }
+    const fields = form.fields.filter(field => !("hidden" in field && field.hidden));
+    const supported = fields.filter(field => field.type === "string" || field.type === "multiselect");
+    if (!supported.length || supported.length !== fields.length || supported.some(field => field.when?.length)) {
+      void this.client!.session.form.cancel({
+        sessionID: this.nativeSessionId!, formID: form.id, message: "Topolumia 暂不支持此表单类型。",
+      }).catch(error => this.retire(error));
+      this.emit({ type: "agent.question.unsupported", turnId: turn.id, payload: {} });
+      return;
+    }
+    const questions = supported.map(field => ({
+      id: field.key,
+      text: field.description || field.title || field.key,
+      options: (field.options ?? []).map(({ value, label, description }) => ({ value, label, description })),
+      multiple: field.type === "multiselect", allowCustom: field.custom,
+      required: field.required,
+      ...(field.type === "multiselect" ? { minChoices: field.minItems, maxChoices: field.maxItems } : {}),
+    }));
+    const question = { requestId: form.id, title: form.title, questions, blocking: true, turnId: turn.id };
+    this.forms.set(form.id, question);
+    this.emit({ type: "question.requested", turnId: turn.id, payload: { question } });
+  }
+
+  private formAnswers(answer: Record<string, unknown>): AgentQuestionAnswers {
+    return Object.fromEntries(Object.entries(answer).flatMap(([key, value]) =>
+      typeof value === "string" ? [[key, [value]]] :
+        Array.isArray(value) && value.every(item => typeof item === "string") ? [[key, value]] : []));
+  }
+
+  private finishForm(requestId: string, payload: { status: "answered" | "skipped" | "expired"; answers?: AgentQuestionAnswers }) {
+    const question = this.forms.get(requestId);
+    if (!question) return;
+    this.forms.delete(requestId);
+    this.emit({ type: "question.resolved", turnId: question.turnId, payload: { requestId, ...payload } });
+  }
+
+  private async syncForms() {
+    const turn = this.turn;
+    if (!turn || turn.cancelled || !this.client || !this.nativeSessionId) return;
+    const formApi = this.client.session.form;
+    const sessionID = this.nativeSessionId;
+    const pending = await formApi.list({ sessionID });
+    if (this.turn !== turn) return;
+    for (const form of pending) this.showForm(form);
+    const pendingIds = new Set(pending.map(form => form.id));
+    for (const id of this.forms.keys()) {
+      if (pendingIds.has(id)) continue;
+      const detail = await formApi.get({ sessionID, formID: id }).catch(() => null);
+      if (this.turn !== turn) return;
+      const state = detail?.state;
+      this.finishForm(id, state?.status === "answered" ? { status: "answered", answers: this.formAnswers(state.answer) }
+        : { status: "expired" });
+    }
+  }
+
+  async resolveQuestion(request: AgentQuestionRequest, answers: AgentQuestionAnswers | null) {
+    if (!this.forms.has(request.requestId) || !this.client || !this.nativeSessionId)
+      throw new AppError("AGENT_QUESTION_NOT_FOUND", "OpenCode 2 问题已失效。", { status: 404 });
+    const formApi = this.client.session.form;
+    const form = { sessionID: this.nativeSessionId, formID: request.requestId };
+    try {
+      if (answers === null) {
+        await formApi.cancel({ ...form, message: "用户跳过了这组问题。" });
+        this.finishForm(request.requestId, { status: "skipped" });
+      } else {
+        const answer = Object.fromEntries(request.questions.flatMap(question => {
+          const values = answers[question.id];
+          return values?.length ? [[question.id, question.multiple ? values : values[0]]] : [];
+        }));
+        await formApi.reply({ ...form, answer });
+        this.finishForm(request.requestId, { status: "answered", answers });
+      }
+    } catch (error) { throw openCodeV2Error(error); }
+  }
+
   cancel(): void {
     const turn = this.turn;
     if (!turn || !this.client || !this.nativeSessionId) return;
@@ -365,6 +459,7 @@ export class OpenCodeV2AgentAdapter extends AgentAdapter {
     const turn = this.turn; if (!turn) return;
     this.turn = undefined; clearTimeout(turn.cancelTimer); turn.abort.abort();
     this.permissions?.clear(result?.stopReason === "cancelled");
+    this.forms.clear();
     if (error) turn.reject(error); else turn.resolve(result ?? { stopReason: "cancelled" });
   }
 

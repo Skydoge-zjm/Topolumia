@@ -164,14 +164,16 @@ test("usage keeps its scope and cache counts after raw trace rollover and a back
   const historyFile = path.join(root, "history.json");
   const f = await fixture(t, {}, { historyFile, maxEventsPerSession: 5 });
   const usage = { scope: "session", tokenUsage: { total: { inputTokens: 130, outputTokens: 2, totalTokens: 132, cachedInputTokens: 100, cacheWriteInputTokens: 20 } } };
+  const contextWindow = { usedTokens: 76, limitTokens: 100 };
+  f.emit({ type: "usage.updated", turnId: f.turn.id, payload: { scope: "step", contextWindow } });
   f.emit({ type: "usage.updated", turnId: f.turn.id, payload: usage });
   for (let i = 0; i < 20; i++) f.emit({ type: "assistant.message.completed", turnId: f.turn.id, payload: { messageId: `step-${i}`, text: `Step ${i}` } });
   f.finish({ stopReason: "end_turn" }); await delay(0);
   assert.ok(!f.gateway.snapshot(f.session.id).events.some(event => event.type === "usage.updated"));
-  assert.deepEqual(f.gateway.snapshot(f.session.id).usage, usage);
+  assert.deepEqual(f.gateway.snapshot(f.session.id).usage, { ...usage, contextWindow });
   await f.gateway.closeAll();
   const restored = new AgentSessionGateway({ historyFile }); await restored.initialize();
-  assert.deepEqual(restored.snapshot(f.session.id).usage, usage);
+  assert.deepEqual(restored.snapshot(f.session.id).usage, { ...usage, contextWindow });
   await restored.closeAll();
 });
 

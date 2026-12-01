@@ -2,6 +2,11 @@ name: Windows Desktop Package
 
 on:
   workflow_call:
+    secrets:
+      WIN_CSC_LINK:
+        required: false
+      WIN_CSC_KEY_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -18,31 +23,53 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
+      - name: Prepare the Windows Rust target
+        run: rustup target add x86_64-pc-windows-msvc
       - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/desktop/updates.test.mjs
       - run: npm run package:desktop
-      - name: Install the NSIS package and test the installed app
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      - name: Install from the offline Setup and test the installed app
         id: installer
         shell: pwsh
         run: |
           $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
           $filename = "Topolumia-$version-windows-x64-setup.exe"
           $installer = Get-Item -LiteralPath (Join-Path 'artifacts/desktop/release' $filename)
-          $destination = Join-Path $env:RUNNER_TEMP 'topolumia-installed'
-          $process = Start-Process -FilePath $installer.FullName -ArgumentList "/S /D=$destination" -Wait -PassThru -WindowStyle Hidden
-          if ($process.ExitCode -ne 0) { throw "NSIS failed with exit code $($process.ExitCode)." }
+          $core = Get-Item -LiteralPath (Join-Path $installer.DirectoryName "core/Topolumia-$version-windows-x64-core-setup.exe")
+          $metadata = Get-Item -LiteralPath (Join-Path $core.DirectoryName 'latest.yml')
+          $destination = Join-Path $env:RUNNER_TEMP 'Topolumia 安装验收'
+          $occupied = Join-Path $env:RUNNER_TEMP 'Topolumia 非空目录'
+          New-Item -ItemType Directory -Path $occupied | Out-Null
+          $marker = Join-Path $occupied 'keep.txt'
+          [IO.File]::WriteAllText($marker, 'keep')
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList "/S --install-dir `"$occupied`"" -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 11 -or [IO.File]::ReadAllText($marker) -ne 'keep') { throw "Setup did not reject an occupied folder." }
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList "/S --no-desktop-shortcut --install-dir `"$destination`"" -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw "Setup failed with exit code $($process.ExitCode)." }
+          $desktopShortcut = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Topolumia.lnk'
+          if (Test-Path -LiteralPath $desktopShortcut) { throw "Setup created an unchecked desktop shortcut." }
           $env:TOPOLUMIA_E2E_DESKTOP_EXE = (Resolve-Path -LiteralPath (Join-Path $destination 'Topolumia.exe')).Path
           npm run test:e2e -- --output=artifacts/desktop/e2e desktop-lifecycle.spec.ts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $hash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           $checksum = Join-Path $installer.DirectoryName 'SHA256SUMS.txt'
-          [IO.File]::WriteAllText($checksum, "$hash  $filename" + [char]10)
+          $sums = foreach ($asset in @($installer, $core, $metadata)) {
+            $hash = (Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($asset.Name)"
+          }
+          [IO.File]::WriteAllText($checksum, ($sums -join [char]10) + [char]10)
           "filename=$filename" >> $env:GITHUB_OUTPUT
+          "core=$($core.Name)" >> $env:GITHUB_OUTPUT
       - name: Upload the tested installer
         uses: actions/upload-artifact@v7
         with:
           name: windows-x64-installer-${{ github.sha }}
           path: |
             artifacts/desktop/release/${{ steps.installer.outputs.filename }}
+            artifacts/desktop/release/core/${{ steps.installer.outputs.core }}
+            artifacts/desktop/release/core/latest.yml
             artifacts/desktop/release/SHA256SUMS.txt
           compression-level: 0
           if-no-files-found: error

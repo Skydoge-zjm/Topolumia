@@ -173,6 +173,16 @@ export async function handleAgentsSessionsRoutes(context: RouteContext) {
   const sessionApprovalMatch = pathname.match(
     /^\/api\/agent-sessions\/([^/]+)\/approvals\/([^/]+)$/,
   );
+  const sessionQuestionMatch = pathname.match(/^\/api\/agent-sessions\/([^/]+)\/questions\/([^/]+)$/);
+  if (sessionQuestionMatch && request.method === "POST") {
+    const result = await agentSessionGateway.resolveQuestion(
+      decodeURIComponent(sessionQuestionMatch[1]),
+      decodeURIComponent(sessionQuestionMatch[2]),
+      await readJsonObject(request),
+    );
+    sendJson(response, 200, result);
+    return true;
+  }
   const sessionQueueMatch = pathname.match(
     /^\/api\/agent-sessions\/([^/]+)\/queue\/([^/]+)$/,
   );

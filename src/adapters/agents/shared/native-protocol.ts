@@ -38,7 +38,8 @@ export const claudePacketSchema = z.looseObject({
   error: error.optional(), attempt: z.number().optional(), max_retries: z.number().optional(), capabilities: z.unknown().optional(), rate_limit_info: z.unknown().optional(),
   request_id: z.string().optional(), request: claudeRequest.optional(), response: z.looseObject({ request_id: z.string(), subtype: z.string().optional(), error: z.unknown().optional(), response: object.optional(), pending_permission_requests: z.array(z.unknown()).optional() }).optional(),
   event: z.looseObject({ type: z.string().optional(), message: z.looseObject({ id: z.string().optional() }).optional(), message_id: z.string().optional(), index: z.number().optional(), content_block: claudeContent.optional(), delta: z.looseObject({ type: z.string().optional(), text: z.string().optional(), thinking: z.string().optional(), partial_json: z.string().optional(), stop_reason: z.string().nullable().optional() }).optional() }).optional(),
-  message: z.looseObject({ id: z.string().optional(), content: z.union([z.string(), z.array(claudeContent)]).optional() }).optional(),
+  message: z.looseObject({ id: z.string().optional(), model: z.string().optional(), usage: object.nullable().optional(),
+    content: z.union([z.string(), z.array(claudeContent)]).optional() }).optional(),
 });
 export type ClaudePacket = z.infer<typeof claudePacketSchema>;
 export type ClaudeContent = z.infer<typeof claudeContent>;

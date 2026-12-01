@@ -142,6 +142,7 @@ test("runtime startup retries after filesystem recovery; review permissions and 
     events: [],
     conversationEvents: [],
     pendingApprovals: new Map(),
+    pendingQuestions: new Map(),
     subscribers: new Set(),
     cursor: 0,
   };
@@ -152,13 +153,12 @@ test("runtime startup retries after filesystem recovery; review permissions and 
     `${app.url}/api/agent-sessions/${session.id}/events`,
     { headers, signal: abort.signal },
   );
-  const reader = stream.body!.getReader();
-  await reader.read();
+  assert.equal(stream.status, 200);
+  assert.equal(session.subscribers.size, 1);
+  const body = stream.text();
   app.collaboration.removeMember(pid, member.id, actor);
   assert.equal(session.subscribers.size, 0);
-  const frame = await reader.read();
-  assert.ok(new TextDecoder().decode(frame.value).includes("access.revoked"));
-  assert.equal((await reader.read()).done, true);
+  assert.match(await body, /event: access\.revoked/);
 });
 
 test("history checkpoints update changed rows and continue saving during a continuous stream", async (t) => {

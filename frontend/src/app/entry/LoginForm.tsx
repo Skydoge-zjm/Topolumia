@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 
 import { api } from "@/shared/lib/api";
+import { desktop } from "@/shared/platform/desktop";
 import { useUiStore } from "@/shared/state/ui";
 import entryStyles from "./entry.module.css";
 
@@ -17,9 +18,47 @@ export function LoginForm({ setupMode = false, onboardingStyles, onLoggedIn }: {
   const [visible, setVisible] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [rememberAvailable, setRememberAvailable] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [forgetting, setForgetting] = useState(false);
+  const editedCredentials = useRef(false);
+  const desktopLogin = setupMode ? undefined : desktop;
   const styles = onboardingStyles ?? entryStyles;
+
+  useEffect(() => {
+    if (!desktopLogin) return;
+    let active = true;
+    void desktopLogin.getRememberedLogin().then(({ available, credentials }) => {
+      if (!active) return;
+      setRememberAvailable(available);
+      if (credentials && !editedCredentials.current) {
+        setUsername(credentials.username);
+        setPassword(credentials.password);
+        setRemember(true);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [desktopLogin]);
+
+  const changeRemember = async (checked: boolean) => {
+    setRemember(checked);
+    if (checked || !desktopLogin) return;
+    setForgetting(true);
+    setError("");
+    try {
+      await desktopLogin.setRememberedLogin(null);
+    } catch {
+      setRemember(true);
+      setError(en ? "Could not remove the remembered sign-in." : "无法清除已保存的账号密码。");
+    } finally {
+      setForgetting(false);
+    }
+  };
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (pending || forgetting) return;
+    editedCredentials.current = true;
     setPending(true);
     setError("");
     try {
@@ -29,6 +68,11 @@ export function LoginForm({ setupMode = false, onboardingStyles, onLoggedIn }: {
       });
       const userId = result.user?.id ?? (await api<{ user?: { id?: string } }>("/api/auth/me")).user?.id;
       if (userId) window.localStorage.setItem("topolumia-actor-id", userId);
+      if (remember && desktopLogin) {
+        await desktopLogin.setRememberedLogin({ username, password }).catch(() => {
+          window.alert(en ? "Signed in, but the account and password could not be saved." : "登录成功，但未能保存账号密码。");
+        });
+      }
       onLoggedIn(userId);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : en ? "Sign-in failed" : "登录失败");
@@ -39,7 +83,7 @@ export function LoginForm({ setupMode = false, onboardingStyles, onLoggedIn }: {
     : setupMode ? (en ? "Set up the research workbench" : "初始化研究工作台") : (en ? "Sign in to the research workbench" : "登录研究工作台");
   const passwordHint = en ? "At least 12 characters" : "至少 12 个字符";
   const action = (
-    <button className={styles.submit} type="submit" disabled={pending}>
+    <button className={styles.submit} type="submit" disabled={pending || forgetting}>
       {pending && <img className={styles.loadingMark} src="/brand/topolumia-loading-mark-animated.svg" alt="" aria-hidden="true" />}
       {onboardingStyles
         ? pending ? (en ? "Creating account…" : "正在创建…") : (en ? "Create and continue" : "创建并继续")
@@ -59,7 +103,10 @@ export function LoginForm({ setupMode = false, onboardingStyles, onLoggedIn }: {
       )}
       <label className={styles.field}>
         {en ? "Username" : "用户名"}
-        <input value={username} onChange={event => setUsername(event.target.value)}
+        <input value={username} onChange={event => {
+          editedCredentials.current = true;
+          setUsername(event.target.value);
+        }}
           autoComplete="username" autoFocus={!onboardingStyles}
           placeholder={onboardingStyles ? (en ? "e.g. researcher" : "例如 researcher") : undefined} required />
       </label>
@@ -73,7 +120,10 @@ export function LoginForm({ setupMode = false, onboardingStyles, onLoggedIn }: {
             autoComplete={setupMode ? "new-password" : "current-password"}
             placeholder={onboardingStyles ? passwordHint : undefined}
             value={password}
-            onChange={event => setPassword(event.target.value)}
+            onChange={event => {
+              editedCredentials.current = true;
+              setPassword(event.target.value);
+            }}
             aria-describedby={setupMode ? "password-rule" : undefined}
             required
           />
@@ -83,6 +133,13 @@ export function LoginForm({ setupMode = false, onboardingStyles, onLoggedIn }: {
         </span>
       </div>
       {setupMode && <small className={onboardingStyles ? "visually-hidden" : styles.hint} id="password-rule">{passwordHint}</small>}
+      {desktopLogin && rememberAvailable && (
+        <label className={entryStyles.remember}>
+          <input type="checkbox" checked={remember} disabled={pending || forgetting}
+            onChange={event => void changeRemember(event.currentTarget.checked)} />
+          {en ? "Remember username and password" : "记住账号密码"}
+        </label>
+      )}
     </>
   );
   return (

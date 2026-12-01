@@ -4,6 +4,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchLocalService } from "./local-service.mjs";
 import { openPreferences } from "./preferences.mjs";
+import { openRememberedLogin } from "./remembered-login.mjs";
+import { createDesktopUpdates, loadWindowsUpdatePublishers } from "./updates.mjs";
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const repository = path.dirname(directory);
@@ -30,6 +32,8 @@ let window;
 let tray;
 let service;
 let preferences;
+let rememberedLogin;
+let updates;
 let origin;
 let quitting = false;
 let allowQuit = false;
@@ -59,6 +63,12 @@ function isFromWorkbench(event) {
   const frame = event.senderFrame;
   return event.sender === window?.webContents && frame === window.webContents.mainFrame &&
     URL.parse(frame?.url ?? "")?.origin === origin;
+}
+
+function isFromLocalLogin(event) {
+  if (!localServiceOrigin || origin !== localServiceOrigin || quitting || !isFromWorkbench(event)) return false;
+  const url = new URL(event.senderFrame.url);
+  return url.pathname === "/" && /^#\/login\/?(?:\?|$)/.test(url.hash);
 }
 
 function isBootPage(url) {
@@ -106,7 +116,10 @@ function installWindowControls(target) {
       noLink: true,
     });
     if (answer === 1) event.preventDefault(); // Override beforeunload after confirmation.
-    else quitting = false;
+    else {
+      quitting = false;
+      updates?.cancelInstall();
+    }
   });
 }
 
@@ -333,19 +346,26 @@ else {
     if (allowQuit) return;
     event.preventDefault();
     void (async () => {
-      try {
-        const results = await Promise.allSettled([service?.stop(), preferences?.flush()]);
-        const errors = results.flatMap((result) => result.status === "rejected" ? [result.reason.message] : []);
-        if (errors.length) dialog.showErrorBox("Topolumia", errors.join("\n"));
-      } finally {
-        tray?.destroy();
-        allowQuit = true;
-        app.quit();
+      const results = await Promise.allSettled([service?.stop(), preferences?.flush(), rememberedLogin?.flush()]);
+      const errors = results.flatMap((result) => result.status === "rejected" ? [String(result.reason)] : []);
+      if (updates?.snapshot().status === "installing") {
+        if (errors.length) updates.failInstall("save", errors.join("\n"));
+        if (errors.length || !await updates.install()) {
+          quitting = false;
+          await startService();
+          return;
+        }
+      } else if (errors.length) {
+        dialog.showErrorBox("Topolumia", errors.join("\n"));
       }
+      tray?.destroy();
+      allowQuit = true;
+      app.quit();
     })();
   });
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     preferences = openPreferences(path.join(app.getPath("userData"), "ui-preferences.json"));
+    rememberedLogin = openRememberedLogin(path.join(app.getPath("userData"), "login-credentials.bin"));
     try {
       const theme = readFileSync(themeFile, "utf8").trim();
       if (themes.some(([value]) => value === theme)) nativeTheme.themeSource = theme;
@@ -373,6 +393,46 @@ else {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
       return preferences.set(key, value);
     });
+    ipcMain.handle("desktop:get-remembered-login", (event) => {
+      if (!isFromLocalLogin(event)) throw new Error("Invalid desktop request.");
+      return rememberedLogin.read();
+    });
+    ipcMain.handle("desktop:set-remembered-login", (event, credentials) => {
+      if (!isFromLocalLogin(event)) throw new Error("Invalid desktop request.");
+      return rememberedLogin.set(credentials);
+    });
+    let updater;
+    let publishers = [];
+    if (app.isPackaged && process.platform === "win32" && process.arch === "x64" && !stateDirectory) {
+      try {
+        const { default: updaterLibrary } = await import("electron-updater");
+        publishers = await loadWindowsUpdatePublishers(resources);
+        updater = new updaterLibrary.NsisUpdater();
+      } catch (error) {
+        console.error("Could not initialize Windows updates:", error);
+      }
+    }
+    updates = createDesktopUpdates({
+      version: app.getVersion(), updater, publishers, profile: app.getPath("userData"),
+      directory: path.dirname(process.execPath),
+      publish(state) {
+        if (window && !window.isDestroyed()) window.webContents.send("desktop:update-state", state);
+      },
+    });
+    ipcMain.handle("desktop:updates", (event, action) => {
+      if (!isFromWorkbench(event) || !localServiceOrigin || origin !== localServiceOrigin || quitting) {
+        throw new Error("Invalid desktop request.");
+      }
+      switch (action) {
+        case "state": return updates.snapshot();
+        case "check": return updates.check();
+        case "download": return updates.download();
+        case "install":
+          if (updates.requestInstall()) setImmediate(() => app.quit());
+          return updates.snapshot();
+        default: throw new Error("Invalid update action.");
+      }
+    });
     ipcMain.handle("desktop:retry-boot", (event) => {
       if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame ||
           !isBootPage(event.senderFrame.url) || !startupError)
@@ -394,6 +454,7 @@ else {
       return result.canceled || !directory ? { action: "cancelled" } : { action: "selected", directory };
     });
     installTray();
+    updates.start();
     return startService();
   }).catch((error) => {
     dialog.showErrorBox("Topolumia", error.message);

@@ -19,14 +19,16 @@ npm start
 
 ## Windows 桌面版
 
-在 Windows x64 上安装[版本文件](../../.node-version)指定的 Node.js，运行 `npm ci` 安装依赖。下面两条命令各自构建前后端。
+在 Windows x64 上安装[版本文件](../../.node-version)指定的 Node.js，运行 `npm ci` 安装依赖。打包还需要 Rust 1.89 或更新版本、MSVC x64 构建工具和 Windows SDK。下面两条命令各自构建前后端。
 
 ```powershell
 npm run dev:desktop
 npm run package:desktop
 ```
 
-安装包生成在 `artifacts/desktop/release/`。它包含独立的 Node.js、本机服务、运行依赖和工作台构建。Agent CLI 按各提供商的方式安装和认证。
+用户安装包在 `artifacts/desktop/release/`，双击即可离线安装。Rust + iced 安装窗口内嵌一个 NSIS 安装包，后者将包含独立 Node.js、本机服务、运行依赖和工作台构建的 ZIP 直接解包到选定目录。NSIS 卸载程序从临时目录运行同款确认窗口。手动确认、静默卸载和覆盖安装均由 NSIS 按打包文件清单执行清理。内部安装包及更新元数据生成在 `artifacts/desktop/release/core/`。Agent CLI 按各提供商的方式安装和认证。
+
+在隔离的 Windows 用户环境中双击安装包。确认目录页的默认值，并用「浏览」或手输选择含空格和中文的路径。完成后从选定的目录启动应用。再用旧版创建一个带附件的测试项目，覆盖安装后核对账号、项目、附件和会话。运行中的旧版应先通过托盘退出。卸载再换目录重装，确认测试项目仍可读取。CI 用公开安装包的 `/S --no-desktop-shortcut --install-dir "目录"` 执行静默安装和桌面回归。[窗口](../../scripts/desktop/installer/src/ui.rs) · [NSIS 安装逻辑](../../scripts/desktop/core-setup.nsh) · [CI](../../.github/workflows/desktop-package.yml)
 
 开发验收时为桌面端指定全新的绝对状态路径，例如 `npm run dev:desktop -- --state-dir "$env:TEMP/topolumia-desktop-smoke"`。用户配置、项目库和 Electron 用户资料分别写入这个目录内。测试进程中的 `TOPOLUMIA_CONFIG` 指向目录内的配置文件，或从测试进程环境移除。用测试 Agent 发起回合，等待出现审批后关窗，从托盘打开并处理同一条审批。主动退出后重新启动，在项目里打开会话历史。
 

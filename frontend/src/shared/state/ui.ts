@@ -5,11 +5,9 @@ interface UiState {
   locale: "zh" | "en";
   sidebarCollapsed: boolean;
   sessionRailCollapsed: boolean;
-  agentFocus: boolean;
   setLocale: (locale: "zh" | "en") => void;
   toggleSidebar: () => void;
   toggleSessionRail: () => void;
-  toggleAgentFocus: () => void;
 }
 
 function readUiPreferences() {
@@ -18,7 +16,6 @@ function readUiPreferences() {
     locale,
     sidebarCollapsed: uiPreferences.getItem("topolumia-sidebar-collapsed") === "true",
     sessionRailCollapsed: uiPreferences.getItem("topolumia-session-collapsed") === "true",
-    agentFocus: uiPreferences.getItem("topolumia-agent-focus") === "true",
   };
 }
 
@@ -48,13 +45,5 @@ export const useUiStore = create<UiState>((set) => ({
         String(!state.sessionRailCollapsed),
       );
       return { sessionRailCollapsed: !state.sessionRailCollapsed };
-    }),
-  toggleAgentFocus: () =>
-    set((state) => {
-      uiPreferences.setItem(
-        "topolumia-agent-focus",
-        String(!state.agentFocus),
-      );
-      return { agentFocus: !state.agentFocus };
     }),
 }));

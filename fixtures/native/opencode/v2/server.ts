@@ -99,7 +99,7 @@ export async function createOpenCodeV2Fixture(options: { directory?: string; aut
         const id = `ses_fixture_${++sessionID}`;
         const info = { id, projectID: "fixture-project", location: body.location ?? { directory }, permissions: body.permissions ?? [], title: body.title, model: body.model,
           cost: 0, tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }, time: { created: Date.now(), updated: Date.now() } };
-        sessions.set(id, { info, messages: [], permissions: [], busy: false, instructions: {} });
+        sessions.set(id, { info, messages: [], permissions: [], forms: [], busy: false, instructions: {} });
         return json({ data: info });
       }
       const history = url.pathname.match(/^\/api\/experimental\/session\/([^/]+)\/log$/);
@@ -164,6 +164,21 @@ export async function createOpenCodeV2Fixture(options: { directory?: string; aut
         send("session.execution.interrupted", { sessionID: id, reason: "user" }); return json({ interrupted });
       }
       if (tail === "/permission") return json({ data: session.permissions });
+      if (tail === "/form") return json({ data: session.forms.filter(form => !form.state) });
+      const formPath = tail.match(/^\/form\/([^/]+)(?:\/(reply|cancel))?$/);
+      if (formPath) {
+        const form = session.forms.find(value => value.id === formPath[1]);
+        if (!form) return json({ message: "Unknown fixture form" }, 404);
+        if (!formPath[2]) return json({ data: { ...form, state: form.state ?? { status: "pending" } } });
+        if (formPath[2] === "reply") {
+          form.state = { status: "answered", answer: body.answer };
+          send("form.replied", { id: form.id, sessionID: id, answer: body.answer }, false);
+        } else {
+          form.state = { status: "cancelled" };
+          send("form.cancelled", { id: form.id, sessionID: id }, false);
+        }
+        return empty();
+      }
       const permission = tail.match(/^\/permission\/([^/]+)\/reply$/);
       if (permission) {
         const pending = session.permissions.find((value: any) => value.id === permission[1]);
