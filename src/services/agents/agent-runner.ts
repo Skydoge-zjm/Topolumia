@@ -10,6 +10,7 @@ import type {
 import path from "node:path";
 import { stat } from "node:fs/promises";
 import { buildResearchMcpBinding } from "../../agent/research-mcp-binding.js";
+import { ACADEMIC_DISCUSSION_GUIDANCE } from "../../domain/agents/session-prompt.js";
 import { verifyResearchMcp } from "../../mcp/research-probe.js";
 import type { AgentProfileRegistry } from "./agent-profile-registry.js";
 import { AppError } from "../../lib/errors.js";
@@ -72,7 +73,7 @@ export class LocalAgentRunner implements AgentRunner {
       const started = await adapter.start({
         ...session,
         cwd,
-        developerInstructions: [session.developerInstructions, researchMcp?.instructions].filter(Boolean).join("\n\n") || null,
+        developerInstructions: [researchMcp?.instructions ?? ACADEMIC_DISCUSSION_GUIDANCE, session.developerInstructions].filter(Boolean).join("\n\n"),
         researchMcp,
       });
       checkActive();

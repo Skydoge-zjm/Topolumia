@@ -61,11 +61,11 @@ function readBundle(sourceRoot: string) {
 export function snapshotSkillBundle({
   sourceRoot,
   destinationRoot,
-  researchSessionId,
+  runtimeInstanceId,
 }: {
   sourceRoot: string;
   destinationRoot: string;
-  researchSessionId: string;
+  runtimeInstanceId: string;
 }) {
   const files = readBundle(sourceRoot);
   const hash = createHash("sha256");
@@ -75,8 +75,8 @@ export function snapshotSkillBundle({
     hash.update(file.content).update("\0");
   }
   const bundleHash = hash.digest("hex");
-  const parent = path.join(destinationRoot, researchSessionId.replace(/[^a-zA-Z0-9_-]/g, "_"));
-  const snapshotRoot = path.join(parent, bundleHash);
+  const parent = path.join(destinationRoot, runtimeInstanceId.replace(/[^a-zA-Z0-9_-]/g, "_"));
+  const snapshotRoot = path.join(parent, path.basename(sourceRoot));
 
   function verifySnapshot() {
     const saved = readBundle(snapshotRoot);

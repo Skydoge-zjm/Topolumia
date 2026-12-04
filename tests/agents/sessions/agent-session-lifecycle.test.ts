@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { AgentSessionGateway } from "../../../src/services/agents/agent-session-gateway.js";
+import { ACADEMIC_DISCUSSION_GUIDANCE } from "../../../src/domain/agents/session-prompt.js";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -242,7 +243,7 @@ test("concurrent continuation preserves MCP guidance and research identity with 
   assert.equal(first.turns.length, 1);
   assert.ok(first.conversationEvents.some(event => event.type === "user.message" && event.payload.text === "Check"));
   assert.equal(f.starts.length, 2);
-  assert.equal(f.starts[1].developerInstructions, "Topolumia MCP");
+  assert.equal(f.starts[1].developerInstructions, ACADEMIC_DISCUSSION_GUIDANCE + "\n\nTopolumia MCP");
   assert.equal(first.researchSessionId, f.session.researchSessionId);
   assert.notEqual(first.runtimeInstanceId, f.session.runtimeInstanceId);
   await f.gateway.close(first.id);
