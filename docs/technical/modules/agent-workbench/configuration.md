@@ -31,7 +31,7 @@ V2 常用表单修改权限默认项时保留原 permissions 数组中的有序�
 
 ## MCP 工具加载
 
-Codex 的 Topolumia 绑定默认使用 `omit_tools_from = ["direct"]`，保留按需工具搜索范围，并将普通工具输入 Schema 压缩阈值设为 5000 UTF-8 字节。项目原生配置中该服务器的 `omit_tools_from`、`tool_input_schema_max_bytes`、`enabled_tools` 与 `disabled_tools` 显式值仍生效；传输地址、命令与会话凭据由应用绑定。当前配置使用宿主支持的工具表面设置，不写入已移除的 `features.tool_search` 开关。
+Codex 的 Topolumia 绑定不设置 `omit_tools_from`，由宿主按所选模型的工具搜索能力决定直接披露或按需发现；排除 `direct` 会让不支持工具搜索的模型完全看不到科研工具。绑定将普通工具输入 Schema 压缩阈值设为 5000 UTF-8 字节。项目原生配置中该服务器的 `omit_tools_from`、`tool_input_schema_max_bytes`、`enabled_tools` 与 `disabled_tools` 显式值仍生效；传输地址、命令与会话凭据由应用绑定。当前配置使用宿主支持的工具表面设置，不写入已移除的 `features.tool_search` 开关。
 
 Claude Code 的科研 MCP 绑定不覆盖 `ENABLE_TOOL_SEARCH`，沿用原生设置和所选模型、提供商的加载能力。用户通过原生配置或运行环境设置的 `true`、`auto` 或 `false` 保持原意；宿主可能因模型或网关不支持而回退为提前加载。
 
