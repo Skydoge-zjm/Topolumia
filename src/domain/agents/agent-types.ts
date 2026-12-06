@@ -45,7 +45,7 @@ export interface AgentDriverOptions {
   model?: string | null; reasoningEffort?: string | null; onEvent?: (event: DriverEvent) => void; expectedDriver?: string;
 }
 export interface AgentStartInput {
-  cwd?: string; context?: Record<string, unknown> | null; developerInstructions?: string | null;
+  cwd?: string; developerInstructions?: string | null;
   resumeThreadId?: string | null; researchMcp?: ResearchMcpBinding | null;
 }
 export interface AgentCapabilities extends Record<string, unknown> {
@@ -103,7 +103,7 @@ export interface AgentTurn {
   startedAt: string; completedAt?: string | null; nativeTurnId?: string | null; nativeMessageId?: string | null;
 }
 export interface QueuedMessage extends TurnMessage { id: string; createdAt: string; editedAt?: string; input?: AgentPromptPart[] }
-export interface SessionContext extends Record<string, unknown> { topologyStateVersion?: string | null; sourceStateVersion?: string | null; focus?: string; nodeIds?: string[]; sourceRefs?: string[]; handoff?: { previousSessionId?: string } }
+export interface SessionContext extends Record<string, unknown> { topologyStateVersion?: string | null; sourceStateVersion?: string | null; focus?: string; nodeIds?: string[]; edgeIds?: string[]; sourceRefs?: string[]; handoff?: { previousSessionId?: string } }
 export interface AgentSync { source?: string; status?: string; lastSyncedAt?: string | null; lastEventAt?: string | null; lastReason?: string; lastNativeUpdatedAt?: unknown; error?: unknown }
 export interface PermissionGrant { requestId?: string; optionId?: string; label?: string; mode?: string; patterns: string[]; grantedAt: string; runtimeInstanceId: string }
 export interface StoredAgentSession {

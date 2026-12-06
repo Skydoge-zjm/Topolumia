@@ -5,18 +5,59 @@ import { mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { AgentSessionGateway } from "../../../src/services/agents/agent-session-gateway.js";
+import { ACADEMIC_DISCUSSION_GUIDANCE } from "../../../src/domain/agents/session-prompt.js";
 
-function controlled(historyFile = null) {
+function controlled(historyFile = null, embeddedContext = false) {
   const calls = [];
+  const starts = [];
   let emit;
   const gateway = new AgentSessionGateway({ historyFile, profileRegistry: { createAdapter: async (_id, options) => {
     emit = options.onEvent;
-    return { profile: { provider: "fixture" }, start: async () => ({ nativeSessionId: "native", capabilities: { session: { resume: true } } }),
+    return { profile: { provider: "fixture" }, start: async input => {
+      starts.push(input);
+      return { nativeSessionId: "native", capabilities: { session: { resume: true }, promptCapabilities: { embeddedContext } } };
+    },
       prompt: input => new Promise((resolve, reject) => { calls.push({ input, resolve, reject }); }),
       cancel: () => calls.at(-1)?.resolve({ stopReason: "cancelled" }), close: async () => calls.at(-1)?.resolve({ stopReason: "cancelled" }) };
   } } });
-  return { gateway, calls, emit: event => emit(event) };
+  return { gateway, calls, starts, emit: event => emit(event) };
 }
+
+test("a direct session opens with academic guidance and leaves the first user message intact", async t => {
+  const f = controlled(); t.after(() => f.gateway.closeAll());
+  const context = { topologyStateVersion: "sha256:" + "a".repeat(64), sourceStateVersion: "sha256:" + "b".repeat(64),
+    focus: " ", nodeIds: [], edgeIds: [], sourceRefs: [], handoff: {} };
+  const input = { profileId: "fixture", context, developerInstructions: "Custom session instruction" };
+  const session = await f.gateway.create(input);
+  f.gateway.startTurn(session.id, { text: "Explain the result." });
+  await tick(0);
+  assert.deepEqual(f.calls[0].input.content, [{ type: "text", text: "Explain the result." }]);
+  f.calls[0].resolve({ stopReason: "end_turn" });
+  await tick(0);
+  assert.equal(f.starts[0].developerInstructions, ACADEMIC_DISCUSSION_GUIDANCE + "\n\n" + input.developerInstructions);
+  assert.equal(Object.hasOwn(f.starts[0], "context"), false);
+  assert.doesNotMatch(JSON.stringify(f.starts[0]), /sha256:/);
+});
+
+test("only explicit research references reach the first turn, with or without embedded resource support", async t => {
+  for (const embedded of [true, false]) {
+    const f = controlled(null, embedded); t.after(() => f.gateway.closeAll());
+    const selection = { nodeIds: ["node:paper"], edgeIds: ["edge:comparison"], sourceRefs: ["file:report.pdf"] };
+    const session = await f.gateway.create({ profileId: "fixture", context: { ...selection,
+      ...(embedded && { topologyStateVersion: "sha256:" + "a".repeat(64) }), nodes: [{ summary: "Internal snapshot" }] } });
+    f.gateway.startTurn(session.id, { text: "Compare the results." }); await tick(0);
+    const [references, question] = f.calls[0].input.content;
+    const json = embedded ? references.resource.text : references.text.split("\n")[1];
+    assert.deepEqual(JSON.parse(json), selection);
+    assert.doesNotMatch(JSON.stringify(references), /sha256|Internal snapshot/);
+    assert.deepEqual(question, { type: "text", text: "Compare the results." });
+    assert.deepEqual(f.gateway.snapshot(session.id).turns[0].input, [question]);
+    f.calls[0].resolve({ stopReason: "end_turn" }); await tick(0);
+    f.gateway.startTurn(session.id, { text: "Continue." }); await tick(0);
+    assert.deepEqual(f.calls[1].input.content, [{ type: "text", text: "Continue." }]);
+    f.calls[1].resolve({ stopReason: "end_turn" }); await tick(0);
+  }
+});
 
 test("messages queued during execution or approval run once in FIFO order with their own model settings", async t => {
   const f = controlled(); t.after(() => f.gateway.closeAll());

@@ -11,7 +11,7 @@ export async function fixture(t,{mcp=true}={}){
   const app=await startMvpServer({port:0,testMode:false,collaborationFile:path.join(root,"db.sqlite"),userSettingsFile:path.join(root,"settings.json"),config:{project:{id:"interface-tests",name:"Synthetic interface tests",root:path.join(root,"workspace"),workspacesRoot:path.join(root,"workspaces")},filesystem:{roots:[path.join(root,"workspace")]},sourceRefresh:{enabled:false},curator:{enabled:false}}});
   const user=app.collaboration.bootstrapAdmin({username:"interface-admin",password:"Isolated-Interface-Test-2026!"}),actor=app.collaboration.actorForUser(user.id,app.config.project.id),human=app.collaboration.login("interface-admin","Isolated-Interface-Test-2026!").token;
   const runtimeId=randomUUID(),token=app.collaboration.issueAgentCredential(actor,app.config.project.id,runtimeId,{researchSessionId:"research-test"});
-  const binding=buildResearchMcpBinding({baseUrl:app.url,projectId:app.config.project.id,sessionToken:token,cwd:app.config.project.root,runtimeInstanceId:runtimeId,researchSessionId:"research-test",filesRoot:root});
+  const binding=buildResearchMcpBinding({baseUrl:app.url,projectId:app.config.project.id,sessionToken:token,cwd:app.config.project.root,runtimeInstanceId:runtimeId,filesRoot:root});
   const connection=mcp?await openResearchMcp(binding):null;
   const api=async(method,route,body,credential=human)=>{const r=await fetch(app.url+route,{method,headers:{"content-type":"application/json","x-rw-project-id":app.config.project.id,"x-rw-session":credential},...(body===undefined?{}:{body:JSON.stringify(body)})});return{status:r.status,body:await r.json()};};
   const call=async(name,args={})=>connection.client.callTool({name,arguments:args},undefined,{timeout:115000});

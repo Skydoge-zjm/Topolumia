@@ -46,7 +46,7 @@ export class AcpProcessDriver extends AgentDriver {
     this.activeTurnId = null;
   }
 
-  async start({ cwd, context = null, developerInstructions = null, resumeThreadId = null, researchMcp = null }: AgentStartInput = {}) {
+  async start({ cwd, developerInstructions = null, resumeThreadId = null, researchMcp = null }: AgentStartInput = {}) {
     this.instructions = developerInstructions;
     const invocation = await resolveInvocation(this.profile.command, this.profile.args ?? [], { allowCmdShim: true });
     const env = { ...withoutResearchCredentials(), ...(this.profile.env ?? {}), ...this.environment };
@@ -105,7 +105,6 @@ export class AcpProcessDriver extends AgentDriver {
       : await this.request<{ sessionId?: string }>("session/new", {
         cwd,
         mcpServers: researchMcp ? [{ name: researchMcp.name, command: researchMcp.command, args: researchMcp.args, env: Object.entries(researchMcp.env).map(([name, value]) => ({ name, value })) }] : [],
-        _meta: context ? { "research-workbench/context-binding": context } : undefined,
       }, 60_000);
     this.nativeSessionId = resumeThreadId ?? created?.sessionId ?? null;
     if (!this.nativeSessionId) {

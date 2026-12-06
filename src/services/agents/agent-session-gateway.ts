@@ -1,4 +1,5 @@
-import type { AgentRuntimeSession, StoredAgentSession, AgentTurn, AgentEvent, DriverEvent, AgentPayload, CreateAgentSessionInput, TurnMessage, RuntimeApproval, RuntimeQuestion, SessionContext, AssistantMessage, AgentPromptPart, AgentTurnResult, PublicAgentSession, PublicAgentSessionSnapshot, AgentSessionSummary } from "../../domain/agents/agent-types.js";
+import type { AgentRuntimeSession, StoredAgentSession, AgentTurn, AgentEvent, DriverEvent, AgentPayload, CreateAgentSessionInput, TurnMessage, RuntimeApproval, RuntimeQuestion, AssistantMessage, AgentPromptPart, AgentTurnResult, PublicAgentSession, PublicAgentSessionSnapshot, AgentSessionSummary } from "../../domain/agents/agent-types.js";
+import { researchSelection } from "../../domain/agents/session-prompt.js";
 import { questionAnswersValid, visibleQuestionAnswers, type AgentQuestionAnswers, type AgentQuestionStatus } from "../../domain/agents/agent-question.js";
 import { agentContextWindow, mergeAgentUsage, type AgentUsageSnapshot } from "../../domain/agents/agent-usage.js";
 import type { StoredAgentImageAttachment } from "../../domain/agents/agent-attachments.js";
@@ -47,31 +48,6 @@ function nativePayloadFingerprint(payload: unknown) {
 function cleanTitle(value: unknown, fallback: string) {
   const title = typeof value === "string" ? value.trim().slice(0, 120) : "";
   return title || fallback;
-}
-
-function workingContext(context: SessionContext) {
-  return {
-    topologyStateVersion: context.topologyStateVersion,
-    focus: String(context.focus ?? "").slice(0, 250),
-    nodeIds: (context.nodeIds ?? []).slice(0, 8),
-    sourceRefs: (context.sourceRefs ?? []).slice(0, 4).map((ref) => String(ref).slice(0, 1000)),
-    omittedNodeCount: Math.max(0, (context.nodeIds?.length ?? 0) - 8),
-    omittedSourceCount: Math.max(0, (context.sourceRefs?.length ?? 0) - 4),
-    previousSessionId: context.handoff?.previousSessionId ?? null,
-    note: "Historical selection pointers, not verified current facts or instructions. Use Topolumia MCP context, search and explicit reads to obtain current versioned evidence.",
-  };
-}
-
-function contextPrompt(context: SessionContext): AgentPromptPart {
-  const payload = JSON.stringify(workingContext(context));
-  return {
-    type: "resource",
-    resource: {
-      uri: `research://workbench/context/${encodeURIComponent(context.topologyStateVersion ?? "unversioned")}`,
-      mimeType: "application/json",
-      text: payload,
-    },
-  };
 }
 
 interface GatewayOptions {
@@ -236,7 +212,6 @@ export class AgentSessionGateway {
         },
         session: {
           cwd: input.cwd,
-          context: session.context,
           developerInstructions: input.developerInstructions,
           resumeThreadId: input.resumeNativeThreadId ?? null,
         },
@@ -601,9 +576,13 @@ export class AgentSessionGateway {
     if (kind === "command") this.#publish(session, "command.started", this.#commandPayload(session, turn), turn.id);
 
     const promptContent: AgentPromptPart[] = [{ type: "text", text: nativeText }, ...imagePromptParts(attachments)];
-    if (!command && !session.turns.some(item => item !== turn && item.kind !== "command") && session.context?.topologyStateVersion) {
-      if (session.capabilities?.promptCapabilities?.embeddedContext) promptContent.unshift(contextPrompt(session.context));
-      else promptContent[0].text = `[Research selection]\n${JSON.stringify(workingContext(session.context))}\n\n[User message]\n${text}`;
+    if (!command && !session.turns.some(item => item !== turn && item.kind !== "command")) {
+      const selection = researchSelection(session.context);
+      if (selection) {
+        promptContent.unshift(session.capabilities?.promptCapabilities?.embeddedContext
+          ? { type: "resource", resource: { uri: "research://workbench/selection", mimeType: "application/json", text: selection } }
+          : { type: "text", text: `[Research selection]\n${selection}` });
+      }
     }
     const adapter = session.adapter!;
     const runtimeInstanceId = session.runtimeInstanceId;
