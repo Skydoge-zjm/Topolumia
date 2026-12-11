@@ -53,7 +53,7 @@ test("researchers write independent minutes, multiline participants and revision
   await page.getByLabel("记录正文", { exact: true }).fill("修订纪要：已确定下一步实验。");
   await page.getByRole("button", { name: "保存记录", exact: true }).click();
   await expect(page.locator("main")).toContainText("修订纪要：已确定下一步实验。");
-  await page.getByRole("button", { name: "记录修订版本", exact: true }).click();
+  await page.getByRole("combobox", { name: "记录修订版本", exact: true }).click();
   await page.getByRole("option", { name: /^v1/ }).click();
   await expect(page.locator("main")).toContainText("复现需要增加三个随机种子。");
   await expect(page.getByRole("button", { name: "编辑记录", exact: true })).toHaveCount(0);
@@ -80,24 +80,28 @@ test("groups collapse to a group node, expand, and open editable scientific deta
   await expect(page.locator(".research-graph-node.is-group.is-expanded")).toHaveCount(1);
   await page.getByRole("button", { name: "适配视图", exact: true }).click();
   await page.locator(".research-graph-node-main").filter({ hasText: "Paper A" }).click();
+  await page.getByRole("link", { name: "打开详情", exact: true }).click();
   await expect(page.getByRole("heading", { name: "A scientific paper", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "编辑核心信息", exact: true }).click();
+  await page.getByRole("button", { name: "更多操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "编辑核心信息", exact: true }).click();
   await page.getByLabel("作者 · 每行一人", { exact: true }).fill("Alice and Bob");
   await page.getByRole("button", { name: "保存核心信息", exact: true }).click();
   await expect(page.locator("main")).toContainText("Alice and Bob");
   await page.goto(app.url + "/#/topology/nodes/" + encodeURIComponent(experiment.node.id));
-  await expect(page.getByRole("cell", { name: "31.2", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("article", { name: "Metrics", exact: true }).getByText("31.2", { exact: true }),
+  ).toBeVisible();
   const curve = page.getByRole("figure", { name: "loss", exact: true });
   await curve.scrollIntoViewIfNeeded();
   await expect(curve).toBeVisible();
   await expect(curve.getByRole("img", { name: "loss · 1 次运行", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: /W&B experiment dashboard/ })).toHaveAttribute("href", "https://wandb.ai/lab/study/runs/one");
   await page.getByRole("button", { name: "数据表", exact: true }).click();
-  await expect(page.getByRole("region", { name: "实验数据", exact: true })).toBeVisible();
-  await expect(page.getByRole("cell", { name: "0.25", exact: true })).toBeVisible();
+  const dataTable = page.getByRole("region", { name: "实验数据", exact: true });
+  await expect(dataTable).toBeVisible();
+  await expect(dataTable.getByRole("cell", { name: "0.25", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "曲线", exact: true }).click();
-  await page.getByRole("button", { name: "运行与材料", exact: true }).click();
-  await expect(page.locator(".experiment-run-item").filter({ hasText: "Training run 1" })).toBeVisible();
+  await expect(page.getByRole("rowheader").getByRole("button", { name: "Training run 1", exact: true })).toBeVisible();
   await page.screenshot({ path: runtimeArtifact("research-experiment-results.png"), fullPage: true });
 });
 test("recurring monthly activities create distinct planned occurrences without generated minutes", async ({ page }) => {
@@ -124,7 +128,7 @@ test("every node kind opens its typed core and user-created research material", 
     const created = await request("/api/research-nodes", { kind, core: { nodeName: `Detail ${kind}` } });
     await request(`/api/research-objects/node/${encodeURIComponent(created.node.id)}/content-blocks`, { type: "richText", title: "Research note", payload: { format: "markdown", body: `Content for ${kind}` } });
     await page.goto(app.url + "/#/topology/nodes/" + encodeURIComponent(created.node.id));
-    await expect(page.getByRole("heading", { name: `Detail ${kind}`, exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: `Detail ${kind}`, exact: true })).toBeVisible();
     await expect(page.locator(".content-block-list")).toContainText(`Content for ${kind}`);
   }
 });

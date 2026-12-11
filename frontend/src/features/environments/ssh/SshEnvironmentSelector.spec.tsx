@@ -162,7 +162,7 @@ async function open(props = {}) {
 
 it("browses a saved SSH location without changing the project binding or connecting implicitly", async () => {
   const user = await open();
-  await user.click(screen.getByRole("button", { name: "查看位置" }));
+  await user.click(screen.getByRole("combobox", { name: "查看位置" }));
   const locations = screen.getByRole("listbox", { name: "查看位置" });
   expect(within(locations).getAllByRole("option")).toHaveLength(2);
   await user.click(
@@ -231,21 +231,21 @@ it("uses the shared menus for manual host configuration and submits the selected
   await user.click(
     within(dialog).getByRole("button", { name: "添加 SSH 连接" }),
   );
-  await user.click(within(dialog).getByRole("button", { name: "配置方式" }));
+  await user.click(within(dialog).getByRole("combobox", { name: "配置方式" }));
   await user.click(
-    within(dialog).getByRole("option", { name: "手动填写主机" }),
+    screen.getByRole("option", { name: "手动填写主机" }),
   );
   await user.type(within(dialog).getByLabelText("连接名称"), "Manual host");
   await user.type(within(dialog).getByLabelText("主机地址"), "127.0.0.1");
   await user.type(within(dialog).getByLabelText("登录用户"), "scientist");
-  await user.click(within(dialog).getByRole("button", { name: "认证方式" }));
-  await user.click(within(dialog).getByRole("option", { name: "私钥文件" }));
+  await user.click(within(dialog).getByRole("combobox", { name: "认证方式" }));
+  await user.click(screen.getByRole("option", { name: "私钥文件" }));
   expect(
     within(dialog).getByPlaceholderText("~/.ssh/id_ed25519"),
   ).toBeRequired();
-  await user.click(within(dialog).getByRole("button", { name: "认证方式" }));
+  await user.click(within(dialog).getByRole("combobox", { name: "认证方式" }));
   await user.click(
-    within(dialog).getByRole("option", { name: "密码 / 交互认证" }),
+    screen.getByRole("option", { name: "密码 / 交互认证" }),
   );
   expect(
     within(dialog).queryByPlaceholderText("~/.ssh/id_ed25519"),

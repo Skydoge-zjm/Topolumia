@@ -6,14 +6,20 @@ import { SelectMenu } from "@/shared/ui/SelectMenu";
 import { LinkEditor, MarkdownBody } from "../components/ResearchUi";
 import { lines, text } from "../model";
 import type { ResearchRecord, ResearchNode } from "../model";
-import { useUnsavedChanges } from "../useResearch";
+import { useUnsavedChanges } from "@/shared/ui/useUnsavedChanges";
+import { confirmDiscard } from "@/shared/ui/confirm";
 const dateValue = (value: string | null) => { if (!value) return ""; const date = new Date(value); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 export function RecordEditor({ initial, en, canConfirm, onSaved, onCancel }: { initial?: ResearchRecord; en: boolean; canConfirm: boolean; onSaved: (id: string) => void; onCancel: () => void }) {
   const [value, setValue] = useState({ type: initial?.type ?? "meeting", title: initial?.title ?? "", scheduledAt: initial?.scheduledAt ?? null, occurredAt: initial ? initial.occurredAt : new Date().toISOString(),
     timezone: initial?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, participants: initial?.participants ?? [], agenda: initial?.agenda ?? "", body: initial?.body ?? "",
     decisions: initial?.decisions ?? [], openQuestions: initial?.openQuestions ?? [], actions: initial?.actions ?? [], links: initial?.links ?? [], nodeIds: initial?.linkedNodes.map(node => node.id) ?? [], status: initial?.status ?? "draft" });
   const [preview, setPreview] = useState(false), [dirty, setDirty] = useState(false), [saving, setSaving] = useState(false), [error, setError] = useState(""), [nodeSearch, setNodeSearch] = useState("");
-  useUnsavedChanges(dirty && !saving);
+  const clearDirty = useUnsavedChanges(dirty && !saving);
+  const cancel = async () => {
+    if (saving || dirty && !(await confirmDiscard(en))) return;
+    clearDirty();
+    onCancel();
+  };
   const nodes = useQuery({ queryKey: ["topology", projectId()], queryFn: () => api<{ nodes: ResearchNode[] }>("/api/topology") });
   const edit = (patch: Partial<typeof value>) => { setDirty(true); setValue(previous => ({ ...previous, ...patch })); };
   return <form className="research-form" onSubmit={async event => { event.preventDefault(); setSaving(true); setError(""); try {
@@ -32,6 +38,6 @@ export function RecordEditor({ initial, en, canConfirm, onSaved, onCancel }: { i
       <SelectMenu ariaLabel={en ? "Action status" : "行动状态"} value={action.status} onChange={status => edit({ actions: value.actions.map((item, i) => i === index ? { ...item, status } : item) })} options={[{ value: "open", label: en ? "Open" : "待完成" }, { value: "done", label: en ? "Done" : "已完成" }, { value: "cancelled", label: en ? "Cancelled" : "已取消" }]} /><button className="button" type="button" onClick={() => edit({ actions: value.actions.filter((_, i) => i !== index) })}>{en ? "Remove" : "移除"}</button></div>)}<button className="button" type="button" onClick={() => edit({ actions: [...value.actions, { text: "", assignee: "", dueDate: null, status: "open" }] })}>{en ? "Add action" : "添加行动"}</button></fieldset>
     <LinkEditor value={value.links} en={en} onChange={links => edit({ links })} />
     <details className="research-card"><summary>{en ? "Reference research objects (optional)" : "引用科研对象（可选）"} · {value.nodeIds.length}</summary><input aria-label={en ? "Find referenced nodes" : "查找引用节点"} value={nodeSearch} onChange={event => setNodeSearch(event.target.value)} /><div className="research-member-list">{nodes.data?.nodes.filter(node => text(node.label, en).toLowerCase().includes(nodeSearch.toLowerCase())).map(node => <label key={node.id}><input type="checkbox" checked={value.nodeIds.includes(node.id)} onChange={event => edit({ nodeIds: event.target.checked ? [...value.nodeIds, node.id] : value.nodeIds.filter(id => id !== node.id) })} />{text(node.label, en)}</label>)}</div></details>
-    {error && <p role="alert">{error}</p>}<footer><button className="button" type="button" onClick={() => { if (!dirty || window.confirm(en ? "Discard unsaved changes?" : "放弃未保存的修改？")) onCancel(); }}>{en ? "Cancel" : "取消"}</button><button className="button primary" disabled={saving}>{saving ? (en ? "Saving…" : "保存中…") : (en ? "Save record" : "保存记录")}</button></footer>
+    {error && <p role="alert">{error}</p>}<footer><button className="button" type="button" disabled={saving} onClick={() => void cancel()}>{en ? "Cancel" : "取消"}</button><button className="button primary" disabled={saving}>{saving ? (en ? "Saving…" : "保存中…") : (en ? "Save record" : "保存记录")}</button></footer>
   </form>;
 }

@@ -22,6 +22,8 @@
 .transcript-controls { display: flex; justify-content: flex-end; align-items: center; flex: none; min-height: 28px; gap: 8px; padding: 0 12px; background: var(--color-canvas); }
 .pending-approval-link { order: -1; margin-right: auto; padding: 3px 8px; border: 0; border-radius: 4px; background: var(--color-warn-soft); color: var(--color-warn); font-size: 12px; }
 .transcript-search { display: flex; align-items: center; gap: 7px; flex: none; margin: 0 14px 6px 46px; padding: 4px 6px; border: 1px solid var(--color-line); border-radius: 5px; background: var(--color-panel); }
+.transcript-search:focus-within { border-color: var(--focus-color); box-shadow: 0 0 0 1px var(--focus-color); }
+.transcript-search input:focus-visible, .session-search input:focus-visible { outline: 0; }
 .transcript-search input { flex: 1; width: 0; min-width: 0; border: 0; outline: 0; padding: 4px; font-size: 14px; }
 .transcript-search button { display: grid; place-items: center; width: 24px; height: 26px; border: 0; border-radius: 4px; color: var(--color-ink-soft); background: transparent; }
 .transcript-search small { white-space: nowrap; color: var(--color-ink-soft); }
@@ -42,7 +44,7 @@
 .message-copy-feedback { color: var(--color-green2); font-size: 12px; }
 .agent-workbench .composer { flex: none; padding: 6px clamp(18px, 3vw, 48px) 12px 48px; }
 .agent-workbench .composer-frame { border-radius: 10px; box-shadow: none; }
-.agent-workbench .composer-frame textarea { display: block; min-height: 36px; max-height: 144px; resize: none; padding: 8px 12px 3px; line-height: 1.5; overflow-y: auto; }
+.agent-workbench .composer-frame textarea { display: block; min-height: 56px; max-height: 160px; resize: none; padding: 8px 12px 3px; line-height: 1.5; overflow-y: auto; }
 .agent-workbench .composer-footer { min-height: 35px; padding: 0 8px 6px; }
 .agent-workbench .composer-hint { margin: 0 auto 0 4px; font-size: 12px; }
 .composer-recovery { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 0 auto 6px; padding: 8px; max-width: 820px; border: 1px solid var(--color-warn-soft); border-radius: 6px; color: var(--color-warn); background: var(--color-warn-soft); font-size: 12px; }
@@ -101,6 +103,7 @@
 .session-rename button { border: 0; background: var(--color-mint-soft); color: var(--color-green2); font-size: 12px; }
 .agent-menu { z-index: 80; min-width: 160px; padding: 5px; border: 1px solid var(--color-line); border-radius: 7px; background: var(--color-panel); color: var(--color-ink); box-shadow: var(--shadow-panel); font-size: 14px; }
 .agent-menu [role="menuitem"] { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 5px 9px; border-radius: 4px; cursor: pointer; outline: 0; }
+.agent-menu [role^="menuitem"][data-highlighted] { background: var(--wb-nav-hover); }
 .agent-menu [data-highlighted] { background: var(--color-mint-soft); }
 .agent-menu [data-disabled] { opacity: .45; cursor: default; }
 .archived-session-banner { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 5px 12px; background: var(--color-mint-pale); color: var(--color-ink-soft); font-size: 12px; }
@@ -174,7 +177,7 @@
 .composer-image-feedback { padding: 6px 12px; color: var(--color-muted); font-size: 12px; }
 .composer-command-menu { display: grid; gap: 2px; padding: 6px; border-top: 1px solid var(--color-line-soft); background: var(--color-panel); }
 .composer-command-menu button { display: flex; align-items: baseline; gap: 10px; padding: 7px 8px; border: 0; border-radius: 6px; color: var(--color-ink); background: transparent; text-align: left; cursor: pointer; }
-.composer-command-menu button:hover, .composer-command-menu button:focus-visible { background: var(--color-mint-pale); outline: none; }
+.composer-command-menu button:hover, .composer-command-menu button:focus-visible { background: var(--color-mint-pale); }
 .composer-command-menu strong { min-width: 90px; color: var(--color-green2); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
 .composer-command-menu span { color: var(--color-muted); font-size: 12px; }
 .composer-file-input { display: none; }
@@ -375,21 +378,20 @@
 /* Composer: the one elevated surface on the page. */
 .agent-workbench .composer { padding: 10px clamp(16px, 4vw, 56px) 16px clamp(16px, 5vw, 56px); border-top: 0; }
 .agent-workbench .composer-frame { width: min(100%, var(--reading)); margin: 0 auto; border: 1px solid var(--color-line); border-radius: 14px; background: var(--color-panel); box-shadow: none; transition: border-color 140ms ease, box-shadow 140ms ease; }
-.agent-workbench .composer-frame:focus-within { border-color: var(--wb-text-muted); box-shadow: none; }
+.agent-workbench .composer-frame:focus-within { border-color: var(--focus-color); box-shadow: 0 0 0 1px var(--focus-color); }
 .agent-workbench .composer-frame textarea { padding: 12px 14px 4px; font-size: 14px; line-height: 1.6; }
+.agent-workbench .composer-frame textarea:focus-visible { outline: 0; }
 .agent-workbench .composer-footer { min-height: 38px; padding: 0 9px 8px 8px; }
 .agent-workbench .composer-attach { width: 28px; height: 28px; border-radius: 6px; color: var(--wb-text-2); }
 .agent-workbench .composer-attach:hover:not(:disabled) { background: var(--wb-nav-hover); color: var(--wb-text); }
 .agent-workbench .composer-actions { display: flex; align-items: center; justify-content: flex-end; gap: 5px; margin-inline-start: auto; min-width: 0; }
 .agent-workbench .composer-model-control { display: flex; gap: 2px; align-items: center; min-width: 0; margin: 0; border: 0; padding: 0; background: transparent; }
 .agent-workbench .composer-setting-menu { min-width: 0; }
-.agent-workbench .composer-setting-menu .select-menu-trigger { min-height: 28px; max-width: min(210px, 42vw); padding: 0 7px; gap: 5px; border: 0; border-radius: 6px; background: transparent; color: var(--wb-text-2); font-size: 12px; font-weight: 500; }
-.agent-workbench .composer-setting-menu .select-menu-trigger > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agent-workbench .composer-setting-menu .select-menu-trigger:hover:not(:disabled), .agent-workbench .composer-setting-menu.is-open .select-menu-trigger { background: var(--wb-nav-hover); color: var(--wb-text); }
+.agent-workbench .composer-setting-menu .select-menu-trigger { min-height: var(--control-compact); max-width: min(210px, 42vw); padding: 0 7px; gap: 5px; border: 0; border-radius: 6px; background: transparent; color: var(--wb-text-2); font-size: 12px; font-weight: 500; }
+.agent-workbench .composer-setting-menu .select-menu-trigger:is(:hover, [data-state="open"]):not(:disabled) { background: var(--wb-nav-hover); color: var(--wb-text); }
 .agent-workbench .composer-setting-menu .select-menu-trigger:disabled { color: var(--wb-text-muted); opacity: 1; }
 .agent-workbench .composer-setting-menu .select-menu-trigger svg { width: 13px; color: var(--color-ink-soft); }
-.agent-workbench .composer-setting-menu .select-menu-popover { bottom: calc(100% + 9px); top: auto; right: -3px; min-width: 148px; }
-.agent-workbench .composer-setting-menu:last-child .select-menu-popover { min-width: 116px; }
+
 .agent-workbench .composer-hint { color: var(--color-muted); font-size: 12px; }
 .agent-workbench .composer-send { flex: none; width: 28px; height: 28px; border-radius: 7px; background: var(--wb-nav-hover); color: var(--wb-text-muted); transition: background 140ms ease, transform 140ms ease; }
 .agent-workbench .composer-send:not(:disabled) { background: var(--wb-brand-action); color: var(--wb-brand-fg); box-shadow: none; }
@@ -404,7 +406,7 @@
 .agent-workbench .session-rail-head > strong, .session-identity strong { font-size: 14px; font-weight: 600; letter-spacing: -.004em; }
 .agent-workbench .session-new:hover { border-style: solid; background: var(--color-mint-soft); }
 .session-search { margin: 0 10px 6px; padding: 4px 8px; border-radius: 6px; }
-.session-search:focus-within { border-color: var(--color-line); }
+.session-search:focus-within { border-color: var(--focus-color); box-shadow: 0 0 0 1px var(--focus-color); }
 .agent-workbench .session-list { padding: 0 6px 10px; }
 .agent-workbench .session {
   display: flex;

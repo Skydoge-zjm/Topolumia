@@ -55,7 +55,7 @@ test("imports real TeX and XLSX table files and renders both in a literature nod
 
     await page.getByRole("button", { name: "添加内容块", exact: true }).click();
     await page.getByLabel("内容块标题", { exact: true }).fill("Table 2 · TeX 原表");
-    await page.getByRole("button", { name: "内容类型", exact: true }).click();
+    await page.getByRole("combobox", { name: "内容类型", exact: true }).click();
     await page.getByRole("option", { name: "表格", exact: true }).click();
     await page.getByLabel("或导入 TeX / XLSX / CSV 表格", { exact: true }).setInputFiles(texPath);
     await page.getByRole("button", { name: "保存内容块", exact: true }).click();
@@ -73,7 +73,7 @@ test("imports real TeX and XLSX table files and renders both in a literature nod
 
     await page.getByRole("button", { name: "添加内容块", exact: true }).click();
     await page.getByLabel("内容块标题", { exact: true }).fill("Table 2 · XLSX 原表");
-    await page.getByRole("button", { name: "内容类型", exact: true }).click();
+    await page.getByRole("combobox", { name: "内容类型", exact: true }).click();
     await page.getByRole("option", { name: "电子表格", exact: true }).click();
     await page.getByLabel("上传 XLSX / CSV", { exact: true }).setInputFiles(xlsxPath);
     await page.getByRole("button", { name: "保存内容块", exact: true }).click();
@@ -109,7 +109,7 @@ test("merged and styled TeX/XLSX retain their real layout, bold text, colors and
     await page.goto(app.url + "/#/topology/nodes/" + encodeURIComponent(node.node.id));
     await page.getByRole("button", { name: "添加内容块", exact: true }).click();
     await page.getByLabel("内容块标题", { exact: true }).fill("TeX · merged and bold");
-    await page.getByRole("button", { name: "内容类型", exact: true }).click();
+    await page.getByRole("combobox", { name: "内容类型", exact: true }).click();
     await page.getByRole("option", { name: "表格", exact: true }).click();
     await page.getByLabel("或导入 TeX / XLSX / CSV 表格", { exact: true }).setInputFiles(texPath);
     await page.getByRole("button", { name: "保存内容块", exact: true }).click();
@@ -129,7 +129,7 @@ test("merged and styled TeX/XLSX retain their real layout, bold text, colors and
     await expect(tex.getByRole("table")).toHaveCount(0);
     await page.getByRole("button", { name: "添加内容块", exact: true }).click();
     await page.getByLabel("内容块标题", { exact: true }).fill("XLSX · merged and styled");
-    await page.getByRole("button", { name: "内容类型", exact: true }).click();
+    await page.getByRole("combobox", { name: "内容类型", exact: true }).click();
     await page.getByRole("option", { name: "电子表格", exact: true }).click();
     await page.getByLabel("上传 XLSX / CSV", { exact: true }).setInputFiles(xlsxPath);
     await page.getByRole("button", { name: "保存内容块", exact: true }).click();

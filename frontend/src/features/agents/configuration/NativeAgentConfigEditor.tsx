@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Tabs from "@radix-ui/react-tabs";
 import { ArrowUpRight } from "lucide-react";
 import { api, projectId, ApiClientError } from "@/shared/lib/api";
+import { confirmAction } from "@/shared/ui/confirm";
 import { CopySettingsPath, SettingsPath } from "@/features/settings/SettingsPath";
 import { SettingsGroup, SettingsStatus } from "@/features/settings/SettingsPrimitives";
 import { AutocompleteInput } from "@/shared/ui/AutocompleteInput";
@@ -326,9 +327,12 @@ function NativeConfigForm({
             onClick={async () => {
               if (
                 dirty &&
-                !window.confirm(
-                  en ? "Reload and discard changes?" : "重新载入并放弃修改？",
-                )
+                !(await confirmAction({
+                  title: en ? "Reload and discard changes?" : "重新载入并放弃修改？",
+                  body: en ? "The file is read again from disk; your edits here are lost." : "将从磁盘重新读取文件，当前编辑会丢失。",
+                  confirmLabel: en ? "Reload" : "重新载入",
+                  tone: "danger",
+                }))
               )
                 return;
               setReloading(true);

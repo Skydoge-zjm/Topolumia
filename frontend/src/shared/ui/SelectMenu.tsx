@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useState } from "react";
+import * as Select from "@radix-ui/react-select";
 import { Check, ChevronDown } from "lucide-react";
 
 export type SelectMenuOption = { value: string; label: string };
@@ -11,7 +12,14 @@ type SelectMenuProps = {
   ariaLabel?: string;
   className?: string;
   disabled?: boolean;
+  side?: "top" | "bottom";
 };
+
+function emptyOptionValue(options: SelectMenuOption[]) {
+  let value = "__topolumia_empty_select_value__";
+  while (options.some(option => option.value === value)) value += "_";
+  return value;
+}
 
 export function SelectMenu({
   value,
@@ -21,145 +29,67 @@ export function SelectMenu({
   ariaLabel,
   className = "",
   disabled = false,
+  side = "bottom",
 }: SelectMenuProps) {
-  const id = useId();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
   const [internalValue, setInternalValue] = useState(
     defaultValue ?? options[0]?.value ?? "",
   );
   const selectedValue = value ?? internalValue;
-  const selected =
-    options.find((option) => option.value === selectedValue) ?? options[0];
-
-  useEffect(() => {
-    const close = (event: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node))
-        setOpen(false);
-    };
-    document.addEventListener("pointerdown", close);
-    return () => document.removeEventListener("pointerdown", close);
-  }, []);
-
-  useEffect(() => {
-    if (open) {
-      const selectedOption = rootRef.current?.querySelector<HTMLButtonElement>(
-        '[role="option"][aria-selected="true"]',
-      );
-      (
-        selectedOption ??
-        rootRef.current?.querySelector<HTMLButtonElement>('[role="option"]')
-      )?.focus();
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    // Dialog handles Escape during document capture; close this menu first.
-    const escape = (event: KeyboardEvent) => {
-      if (
-        event.key !== "Escape" ||
-        !rootRef.current?.contains(event.target as Node)
-      )
-        return;
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    window.addEventListener("keydown", escape, true);
-    return () => window.removeEventListener("keydown", escape, true);
-  }, [open]);
-
-  const choose = (nextValue: string) => {
-    if (value === undefined) setInternalValue(nextValue);
-    onChange?.(nextValue);
-    setOpen(false);
-    triggerRef.current?.focus();
-  };
+  const selected = options.find(option => option.value === selectedValue);
+  const emptyValue = emptyOptionValue(options);
+  const radixValue = selected?.value === "" ? emptyValue : selected?.value ?? "";
 
   return (
-    <div
-      ref={rootRef}
-      className={`select-menu ${open ? "is-open" : ""} ${className}`}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && open) {
-          event.preventDefault();
-          event.stopPropagation();
-          setOpen(false);
-          triggerRef.current?.focus();
-          return;
-        }
-        if (event.key === "Tab") {
-          setOpen(false);
-          return;
-        }
-        if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
-          return;
-        event.preventDefault();
-        if (!open) {
-          setOpen(true);
-          return;
-        }
-        const buttons = [
-          ...(rootRef.current?.querySelectorAll<HTMLButtonElement>(
-            '[role="option"]',
-          ) ?? []),
-        ];
-        const index = buttons.findIndex(
-          (button) => button === document.activeElement,
-        );
-        const next =
-          event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? buttons.length - 1
-              : (index +
-                  (event.key === "ArrowDown" ? 1 : -1) +
-                  buttons.length) %
-                buttons.length;
-        buttons[next]?.focus();
-      }}
-    >
-      <button
-        ref={triggerRef}
-        className="select-menu-trigger"
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={id}
-        aria-label={ariaLabel}
-        disabled={disabled}
-        onClick={() => setOpen((current) => !current)}
+    <div className={`select-menu ${className}`}>
+      <Select.Root
+        value={radixValue}
+        disabled={disabled || options.length === 0}
+        onValueChange={next => {
+          const nextValue = next === emptyValue ? "" : next;
+          if (value === undefined) setInternalValue(nextValue);
+          onChange?.(nextValue);
+        }}
       >
-        <span>{selected?.label ?? "—"}</span>
-        <ChevronDown size={15} aria-hidden="true" />
-      </button>
-      {open && (
-        <div
-          id={id}
-          className="select-menu-popover"
-          role="listbox"
+        <Select.Trigger
+          className="select-menu-trigger"
           aria-label={ariaLabel}
         >
-          {options.map((option) => (
-            <button
-              className={`select-menu-option ${option.value === selectedValue ? "is-selected" : ""}`}
-              type="button"
-              role="option"
-              aria-selected={option.value === selectedValue}
-              key={option.value}
-              onClick={() => choose(option.value)}
-            >
-              <span>{option.label}</span>
-              {option.value === selectedValue && (
-                <Check size={14} aria-hidden="true" />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
+          <span className="select-menu-value" title={selected?.label}>
+            <Select.Value placeholder="—">{selected?.label}</Select.Value>
+          </span>
+          <Select.Icon asChild><ChevronDown size={15} aria-hidden="true" /></Select.Icon>
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content
+            className="select-menu-popover select-menu-floating"
+            position="popper"
+            side={side}
+            align="end"
+            sideOffset={6}
+            collisionPadding={8}
+            aria-label={ariaLabel}
+          >
+            <Select.Viewport className="select-menu-viewport">
+              {options.map(option => {
+                const optionValue = option.value === "" ? emptyValue : option.value;
+                return (
+                  <Select.Item
+                    className={`select-menu-option ${option.value === selectedValue ? "is-selected" : ""}`}
+                    value={optionValue}
+                    textValue={option.label}
+                    key={option.value}
+                  >
+                    <Select.ItemText className="select-menu-item-label">{option.label}</Select.ItemText>
+                    <Select.ItemIndicator>
+                      <Check size={14} aria-hidden="true" />
+                    </Select.ItemIndicator>
+                  </Select.Item>
+                );
+              })}
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>
     </div>
   );
 }

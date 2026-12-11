@@ -10,8 +10,8 @@ import { objectUrl, text } from "@/features/research/model";
 import type { ResearchObjectRef } from "@/features/research/model";
 import { ResearchDialog } from "@/features/research/components/ResearchUi";
 import { RunStrip } from "@/features/experiments/RunStrip";
-import { relationTypeLabel } from "./details/relationTypes";
-import { cameraForFrame, GROUP_PADDING, layoutBounds, layoutGroupContainers, NODE_HEIGHT } from "./model/groupProjection";
+import { relationLabel } from "./details/relationTypes";
+import { cameraForFrame, GROUP_PADDING, layoutBounds, layoutGroupContainers, NODE_HEIGHT, NODE_WIDTH } from "./model/groupProjection";
 import { chipWidth, kindColor, kindIcon, kindLabel } from "./model/nodeVisuals";
 import type { Arrange, Camera, ContainerLayout, DisplayNode, Frame, GraphEdge, GroupProjection } from "./model/groupProjection";
 
@@ -23,7 +23,7 @@ type NavigationEntry = { id: string; camera: Camera; layout: ContainerLayout; pr
 type SavedPoint = Point & { parentId?: string };
 const EMPTY_LAYOUT: ContainerLayout = { frames: {}, roots: [] };
 /** Node card rows in design pixels; topology.css uses the same measures. */
-const TITLE_BLOCK = 36, RUN_ROW = 22, SUMMARY_LINE = 17, ROW_GAP = 4;
+const TITLE_BLOCK = 36, TITLE_LINE = 20, RUN_ROW = 22, SUMMARY_LINE = 17, ROW_GAP = 4;
 const MIN_SCALE = 0.3, MAX_SCALE = 1.8;
 const transform = (camera: Camera) => `translate(${camera.x}px,${camera.y}px) scale(${camera.scale})`;
 const clamp = (value: number, minimum: number, maximum: number) => Math.max(minimum, Math.min(Math.max(minimum, maximum), value));
@@ -354,7 +354,7 @@ export function TopologyCanvas({ graph, en, onOpen, onExpand, storageScope, sele
           if (focusedGroup && !isWithin(edge.from, focusedGroup, layout.frames) && !isWithin(edge.to, focusedGroup, layout.frames)) return null;
           const touches = Boolean(active) && (edge.from === active || edge.to === active || isWithin(edge.from, active!, layout.frames) || isWithin(edge.to, active!, layout.frames));
           const points = edgePoints(a, b), related = !active || touches || edge.from === focusedGroup || edge.to === focusedGroup;
-          const body = text(edge.label, en) || relationTypeLabel(edge.type, en), prefix = edge.projected ? (en ? "Members · " : "成员 · ") : "", suffix = edge.edgeIds.length > 1 ? ` ×${edge.edgeIds.length}` : "";
+          const body = relationLabel(text(edge.label, en), edge.type, en), prefix = edge.projected ? (en ? "Members · " : "成员 · ") : "", suffix = edge.edgeIds.length > 1 ? ` ×${edge.edgeIds.length}` : "";
           const label = `${prefix}${body}${suffix}`, width = chipWidth(label) / typeScale(camera.scale), height = 18 / typeScale(camera.scale);
           return <g key={edge.id} className={`research-graph-edge ${edge.projected ? "is-projected" : ""} ${edge.primary ? "is-primary" : ""} ${related ? "" : "is-muted"} ${touches ? "is-active" : ""}`} role="button" tabIndex={0} aria-label={(edge.projected ? (en ? "Member relations: " : "成员关系：") : "") + body} onPointerDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); setSelectedEdge(edge); }} onKeyDown={event => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); setSelectedEdge(edge); } }}>
             <path className="topology-edge-hit" d={points.path} fill="none" stroke="transparent" strokeWidth={16} vectorEffect="non-scaling-stroke" />
@@ -387,9 +387,12 @@ export function TopologyCanvas({ graph, en, onOpen, onExpand, storageScope, sele
           </>}
         </section>;
         const Icon = kindIcon(node.kind), nested = Boolean(frame.parentId), runs = node.kind === "experiment" ? runsByNode?.get(node.object.id) : undefined, summary = text(node.summary, en).trim();
-        const showRuns = Boolean(runs?.length) && room >= RUN_ROW, summaryLines = summary ? Math.max(0, Math.min(2, Math.floor((room - (showRuns ? RUN_ROW : 0) - ROW_GAP) / SUMMARY_LINE))) : 0;
+        // A title that wraps to a second line takes the space of one summary line.
+        const titleExtra = zoomLevel !== "far" && chipWidth(name, 0, 7.4, 13.4) > NODE_WIDTH - 52 ? TITLE_LINE : 0;
+        const showRuns = Boolean(runs?.length) && room - titleExtra >= RUN_ROW;
+        const summaryLines = summary ? Math.max(0, Math.min(2, Math.floor((room - titleExtra - (showRuns ? RUN_ROW : 0) - ROW_GAP) / SUMMARY_LINE))) : 0;
         return <div key={node.id} className={`research-graph-node topology-member-node ${node.sharedGroupIds?.length ? "is-shared" : ""} ${nested ? "is-nested" : "is-root"} ${state}`} data-node-key={node.id} data-object-kind="node" data-object-id={node.object.id} data-node-kind={node.kind} data-layout-parent={frame.parentId ?? ""} style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height, "--kind": kindColor(node.kind) } as CSSProperties} onMouseEnter={() => setHighlighted(node.id)} onMouseLeave={() => setHighlighted(null)}>
-          <button className="research-graph-node-main" aria-pressed={selected} title={en ? "Double-click to open" : "双击打开详情"}
+          <button className="research-graph-node-main" aria-pressed={selected} title={name}
             onPointerDown={event => startDrag(event, node.id)}
             onClick={event => { if (suppressClick.current) { suppressClick.current = false; return; } onSelect(node.id, additive(event)); }}
             onDoubleClick={() => onOpen(node)}
@@ -403,7 +406,7 @@ export function TopologyCanvas({ graph, en, onOpen, onExpand, storageScope, sele
       })}
     </div>
     {[...contexts.values()].slice(0, 6).map(context => <button className="topology-context-link" key={context.id} style={{ left: context.x, top: context.y }} aria-label={`${en ? "Locate external object" : "定位外部对象"} ${context.label}`} onClick={() => { const frame = layout.frames[context.id]; if (frame) moveCamera(cameraForFrame(frame, viewport(), 0.6)); }}>{context.incoming ? <ArrowUpLeft size={13} /> : <ArrowDownRight size={13} />}<span>{context.label}</span></button>)}
-    {selectedEdge && <ResearchDialog title={selectedEdge.projected ? (en ? "Projected member relations" : "成员关系投影") : (en ? "Research relation" : "科研关系")} onClose={() => setSelectedEdge(null)}>{selectedEdge.origins.map(edge => <div className="group-relation-path" key={edge.id}><Link to={objectUrl(edge.from)}>{edge.fromLabel}</Link><span className="relation-type">{text(edge.label, en) || relationTypeLabel(edge.type, en)}</span><span aria-hidden="true">→</span><Link to={objectUrl(edge.to)}>{edge.toLabel}</Link></div>)}</ResearchDialog>}
+    {selectedEdge && <ResearchDialog title={selectedEdge.projected ? (en ? "Projected member relations" : "成员关系投影") : (en ? "Research relation" : "科研关系")} onClose={() => setSelectedEdge(null)}>{selectedEdge.origins.map(edge => <div className="group-relation-path" key={edge.id}><Link to={objectUrl(edge.from)}>{edge.fromLabel}</Link><span className="relation-type">{relationLabel(text(edge.label, en), edge.type, en)}</span><span aria-hidden="true">→</span><Link to={objectUrl(edge.to)}>{edge.toLabel}</Link></div>)}</ResearchDialog>}
     {Object.keys(layout.frames).length >= 6 && <Minimap layout={layout} graph={graph} camera={camera} viewport={viewportSize} selection={selection} en={en} onCenter={point => { const size = viewport(), current = cameraRef.current; moveCamera({ scale: current.scale, x: size.width / 2 - point.x * current.scale, y: size.height / 2 - point.y * current.scale }); }} />}
     <div className="research-canvas-controls"><button className="button" aria-label={en ? "Zoom out" : "缩小"} onClick={() => zoom(1 / 1.15)}><Minus size={15} /></button><span>{Math.round(camera.scale * 100)}%</span><button className="button" aria-label={en ? "Zoom in" : "放大"} onClick={() => zoom(1.15)}><Plus size={15} /></button><button className="button" aria-label={en ? "Fit graph" : "适配视图"} title={en ? "Fit graph" : "适配视图"} onClick={() => moveCamera(cameraForFrame(activeFrame ?? layoutBounds(layout.frames, layout.roots), viewport(), activeFrame ? 0.8 : 0.88, activeFrame ? 1.8 : 1))}><Maximize2 size={15} /></button><button className="button" aria-label={en ? "Reset layout" : "重置布局"} title={en ? "Reset layout" : "重置布局"} onClick={() => { uiPreferences.removeItem(storageKey); setResetRevision(value => value + 1); }}><RotateCcw size={15} /></button></div>
   </div>;

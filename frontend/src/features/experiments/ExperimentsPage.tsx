@@ -42,8 +42,8 @@ export function ExperimentsPage() {
       <h1 className="visually-hidden">{en ? "Experiments" : "实验"}</h1>
       <PageBar left={
         <nav className="research-tabs" aria-label={en ? "Experiment views" : "实验视图"}>
-          <button className={!recordsView ? "is-active" : ""} onClick={() => setParams({})}>{en ? "Experiments" : "实验"}</button>
-          <button className={recordsView ? "is-active" : ""} onClick={() => setParams({ view: "records" })}>{en ? "Training records" : "训练记录"}</button>
+          <button className={!recordsView ? "is-active" : ""} aria-pressed={!recordsView} onClick={() => setParams({})}>{en ? "Experiments" : "实验"}</button>
+          <button className={recordsView ? "is-active" : ""} aria-pressed={recordsView} onClick={() => setParams({ view: "records" })}>{en ? "Training records" : "训练记录"}</button>
         </nav>
       } right={<div className="research-actions">
           <button className="button" onClick={() => setCompare(true)}>
@@ -74,7 +74,7 @@ export function ExperimentsPage() {
           {items.length} / {experiments.data?.items.length ?? 0}
         </span>
       </div>
-      {experiments.isPending && <LoadingSkeleton layout="rows" label={en ? "Loading experiments…" : "正在读取实验…"} />}
+      {experiments.isPending && <LoadingSkeleton layout="list-rows" label={en ? "Loading experiments…" : "正在读取实验…"} />}
       {experiments.error && (
         <p role="alert">
           {experiments.error.message}
@@ -83,7 +83,7 @@ export function ExperimentsPage() {
           </button>
         </p>
       )}
-      <div className="research-card">
+      <div className="research-list">
         {items.map((node) => {
           return (
             <Link className="research-object-row experiment-index-row" key={node.id} to={nodeUrl(node.id)}>

@@ -33,10 +33,9 @@ test("editing research material preserves provenance and new relations share nod
     await expect(page.getByRole("textbox", { name: "内容块标题", exact: true })).toHaveCount(0);
     expect(app.researchCommands.nodes.block(paper.node.id, original.id).payload.items[0]).toEqual({ ...original.payload.items[0], value: 6.1 });
     const before = app.researchNodes.node(paper.node.id).revision;
-    await page.getByRole("button", { name: "关系与来源", exact: true }).click();
     await page.getByRole("button", { name: "添加关系", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "关联对象", exact: true }).click();
+    await dialog.getByRole("combobox", { name: "关联对象", exact: true }).click();
     await page.getByRole("option", { name: "感知质量与失真", exact: true }).click();
     await dialog.getByRole("button", { name: "保存关系", exact: true }).click();
     await expect(dialog).toHaveCount(0);

@@ -163,6 +163,7 @@ export function OnboardingWizard({ state, onLoggedIn, onChange, onFinish }: {
           </ol>
           <div className={styles.preferences}>
             <SelectMenu
+              side="top"
               ariaLabel={en ? "Appearance" : "外观"}
               value={appearance ?? "system"}
               disabled={!appearance}
@@ -174,6 +175,7 @@ export function OnboardingWizard({ state, onLoggedIn, onChange, onFinish }: {
               onChange={value => void changeAppearance(value as Appearance)}
             />
             <SelectMenu
+              side="top"
               ariaLabel={en ? "Language" : "语言"}
               value={locale}
               options={[

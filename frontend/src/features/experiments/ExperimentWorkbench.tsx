@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link2, Maximize2, Minimize2, Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { api, projectId } from "@/shared/lib/api";
-import { useResearchPermissions, confirmUnsavedChanges } from "@/features/research/useResearch";
+import { useResearchPermissions } from "@/features/research/useResearch";
 import { SelectMenu } from "@/shared/ui/SelectMenu";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import type { ContentBlock } from "@/features/topology/details/ContentBlockRenderer";
@@ -173,7 +173,7 @@ export function ExperimentWorkbench({ nodeId, block, en, candidateId }: { nodeId
       {!waiting && !empty && <>
         <div className="record-view-bar">
           <nav className="segmented" aria-label={en ? "Record workspace" : "记录工作区"}>
-            {tabs.map(([value, label]) => <button key={value} className={tab === value ? "is-active" : ""} aria-pressed={tab === value} onClick={() => { if (confirmUnsavedChanges()) setTab(value); }}>{label}</button>)}
+            {tabs.map(([value, label]) => <button key={value} className={tab === value ? "is-active" : ""} aria-pressed={tab === value} onClick={() => setTab(value)}>{label}</button>)}
           </nav>
           {tab === "curves" && metricKeys.length > 0 && <ChartControls prefs={prefs} onChange={setPrefs} filter={filter} onFilter={setFilter} metricCount={metricKeys.length} en={en} />}
         </div>

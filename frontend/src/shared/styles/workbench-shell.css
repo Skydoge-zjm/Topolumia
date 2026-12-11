@@ -14,7 +14,7 @@
 }
 
 .app > :is(.topbar, .project-topbar) :is(.topbar-account-trigger, .select-menu-trigger, .button) {
-  min-height: 30px;
+  min-height: var(--control-toolbar);
 }
 
 .app > :is(.topbar, .project-topbar) :is(.topbar-account-trigger, .account-chip) small {
@@ -57,8 +57,9 @@
 .app .main:has(> .wb-page) { padding: 0; scrollbar-gutter: auto; }
 .wb-page > .wb-page-bar { padding-inline: var(--wb-page-inset, 24px); }
 .wb-page-content { padding: 20px 24px 28px; }
-.wb-page-bar .research-tabs { gap: 2px; margin: 0; border: 0; }
-.wb-page-bar .research-tabs button { padding: 8px 10px; white-space: nowrap; font-size: 13px; }
+.wb-page-bar .research-tabs { gap: 2px; margin: 0; padding: 2px; border: 0; }
+.wb-page-bar .research-tabs button { min-height: var(--control-toolbar); padding: 0 10px; white-space: nowrap; font-size: 13px; }
+.wb-page-bar .research-tabs button:focus-visible { outline-offset: -2px; }
 .button.primary:is(:hover, :visited) { color: var(--color-on-primary); }
 
 .wb-split {
@@ -105,8 +106,8 @@
 .wb-page-bar-left { flex: 1 1 auto; }
 .wb-page-bar-right { flex: 0 0 auto; margin-inline-start: auto; }
 
-.wb-page-bar .button {
-  min-height: 30px;
+.wb-page-bar :is(.button, .select-menu-trigger) {
+  min-height: var(--control-toolbar);
   padding-inline: 10px;
   border-radius: 7px;
   font-size: 13px;

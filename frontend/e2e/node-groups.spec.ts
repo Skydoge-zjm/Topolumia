@@ -37,23 +37,21 @@ test("create a group, edit roles, import real tables, and retain design/summary 
   await page.getByRole("row").filter({ hasText: "Baseline experiment" }).getByRole("button", { name: "编辑成员", exact: true }).click();
   dialog = page.getByRole("dialog"); await dialog.getByLabel("成员角色（可选）", { exact: true }).fill("baseline"); await dialog.getByLabel("成员说明（可选）", { exact: true }).fill("相同数据划分"); await dialog.getByRole("button", { name: "保存成员", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: "Baseline experiment" })).toContainText("baseline");
-  await page.getByRole("button", { name: "研究材料", exact: true }).click();
   for (const [title, file] of [["比较表 XLSX", "comparison.xlsx"], ["比较表 TeX", "comparison.tex"]]) {
     await page.getByRole("button", { name: "添加内容块", exact: true }).click(); await page.getByLabel("内容块标题", { exact: true }).fill(title);
-    await page.getByRole("button", { name: "内容类型", exact: true }).click(); await page.getByRole("option", { name: "表格", exact: true }).click();
+    await page.getByRole("combobox", { name: "内容类型", exact: true }).click(); await page.getByRole("option", { name: "表格", exact: true }).click();
     await page.getByLabel("或导入 TeX / XLSX / CSV 表格", { exact: true }).setInputFiles(path.join(root, "fixtures", file));
     await page.getByRole("button", { name: "保存内容块", exact: true }).click(); await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   }
   await expect(page.locator(".content-block-list")).toContainText("0.86");
   const texCard = page.locator(".content-block-card").filter({ hasText: "比较表 TeX" }); await expect(texCard.getByRole("tab", { name: "表格数据", exact: true })).toBeVisible({ timeout: 20000 }); await texCard.getByRole("tab", { name: "表格数据", exact: true }).click(); await expect(texCard.getByRole("cell", { name: "0.86", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "添加内容块", exact: true }).click(); await page.getByLabel("内容块标题", { exact: true }).fill("研究示意图"); await page.getByRole("button", { name: "内容类型", exact: true }).click(); await page.getByRole("option", { name: "图片 / 截图", exact: true }).click(); await page.locator('.content-block-editor input[type="file"]').setInputFiles(path.resolve("frontend/public/brand/topolumia-logo-variant-5.svg")); await page.getByRole("button", { name: "保存内容块", exact: true }).click(); await expect(page.getByRole("img", { name: "研究示意图", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "添加内容块", exact: true }).click(); await page.getByLabel("内容块标题", { exact: true }).fill("研究示意图"); await page.getByRole("combobox", { name: "内容类型", exact: true }).click(); await page.getByRole("option", { name: "图片 / 截图", exact: true }).click(); await page.locator('.content-block-editor input[type="file"]').setInputFiles(path.resolve("frontend/public/brand/topolumia-logo-variant-5.svg")); await page.getByRole("button", { name: "保存内容块", exact: true }).click(); await expect(page.getByRole("img", { name: "研究示意图", exact: true })).toBeVisible();
   const download = page.waitForEvent("download"); await page.locator(".content-block-card").filter({ hasText: "比较表 XLSX" }).getByRole("button", { name: "XLSX", exact: true }).click(); await (await download).saveAs(path.join(root, "exported-comparison.xlsx"));
   await page.screenshot({ path: testInfo.outputPath("group-materials.png"), fullPage: true });
-  await page.getByRole("button", { name: "关系", exact: true }).click();
   for (const [target, direction, primaryName] of [["Experiment design", "关联对象 → 当前对象", "设为主入边"], ["Experiment summary", "当前对象 → 关联对象", "设为主出边"]]) {
     await page.getByRole("button", { name: "添加关系", exact: true }).click(); dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "关联对象", exact: true }).click(); await dialog.getByRole("option", { name: target, exact: true }).click();
-    await dialog.getByRole("button", { name: "关系方向", exact: true }).click(); await dialog.getByRole("option", { name: direction, exact: true }).click();
+    await dialog.getByRole("combobox", { name: "关联对象", exact: true }).click(); await page.getByRole("option", { name: target, exact: true }).click();
+    await dialog.getByRole("combobox", { name: "关系方向", exact: true }).click(); await page.getByRole("option", { name: direction, exact: true }).click();
     await dialog.getByRole("button", { name: "保存关系", exact: true }).click(); await expect(dialog).toHaveCount(0);
     await page.getByRole("button", { name: primaryName, exact: true }).click();
   }
@@ -79,9 +77,14 @@ test("review actual group members and material, accept them, and delete only the
   const candidate = page.getByRole("article", { name: "补充对照角色和结果", exact: true });
   await candidate.locator("summary").click(); await expect(candidate).toContainText("control"); await expect(candidate).toContainText("Variant experiment"); await expect(candidate).toContainText("0.86");
   await candidate.getByRole("button", { name: "接受并保存", exact: true }).click();
-  await expect(page.getByRole("row").filter({ hasText: "Baseline experiment" })).toContainText("control");
-  await page.getByRole("button", { name: "研究材料", exact: true }).click(); await expect(page.getByRole("heading", { name: "Agent 比较结果", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "删除节点组", exact: true }).click(); const dialog = page.getByRole("dialog"); await expect(dialog).toContainText("保留 2 个节点");
+  await expect(
+    page.locator(".group-members-table").getByRole("row").filter({ hasText: "Baseline experiment" }),
+  ).toContainText("control");
+  await expect(page.getByRole("heading", { name: "Agent 比较结果", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "更多操作", exact: true }).click();
+  await page.getByRole("menuitem", { name: "删除节点组", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("保留 2 个节点");
   await dialog.getByLabel("删除原因", { exact: true }).fill("临时比较已完成，保留实验节点"); await dialog.getByRole("button", { name: "删除组，保留节点", exact: true }).click();
   await expect(page.getByRole("heading", { name: "科研拓扑", exact: true })).toBeVisible(); expect(c.nodes.node(baseline).id).toBe(baseline); expect(c.nodes.node(variant).id).toBe(variant); expect(c.store.get("groups", id).deleted).toBe(true);
 });

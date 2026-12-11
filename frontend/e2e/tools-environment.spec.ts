@@ -324,7 +324,8 @@ test("Agent configuration owns runtime checks, default models and navigation to 
   await expect(navigation).toBeVisible();
   await expect(settingsNavigation).toHaveCSS("flex-direction", "row");
   await expectFullWidthBar("14px");
-  const localeWidth = await page.locator(".topbar-locale-select").evaluate(
+  const accountMenu = page.getByRole("button", { name: "账号菜单", exact: true });
+  const accountWidth = await accountMenu.evaluate(
     (control) => getComputedStyle(control).width,
   );
   await page.screenshot({
@@ -336,7 +337,7 @@ test("Agent configuration owns runtime checks, default models and navigation to 
     .click();
   await expect(page.getByRole("table", { name: "科研环境列表" })).toBeVisible();
   await expectFullWidthBar("14px");
-  await expect(page.locator(".topbar-locale-select")).toHaveCSS("width", localeWidth);
+  await expect(accountMenu).toHaveCSS("width", accountWidth);
   await settingsNavigation
     .getByRole("link", { name: "Agent 配置", exact: true })
     .click();
@@ -361,25 +362,25 @@ test("SSH editor uses shared menus for connection and authentication, including 
   await dialog
     .getByRole("button", { name: "添加 SSH 连接", exact: true })
     .click();
-  await dialog.getByRole("button", { name: "配置方式", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "配置方式", exact: true }).click();
   await expect(
-    dialog.getByRole("listbox", { name: "配置方式", exact: true }),
+    page.getByRole("listbox", { name: "配置方式", exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: "test-results/ssh-method-menu-desktop.png",
     fullPage: true,
   });
-  await dialog
+  await page
     .getByRole("option", { name: "手动填写主机", exact: true })
     .click();
-  await dialog.getByRole("button", { name: "认证方式", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "认证方式", exact: true }).click();
   await expect(
-    dialog.getByRole("listbox", { name: "认证方式", exact: true }),
+    page.getByRole("listbox", { name: "认证方式", exact: true }),
   ).toBeVisible();
-  await dialog.getByRole("option", { name: "私钥文件", exact: true }).click();
+  await page.getByRole("option", { name: "私钥文件", exact: true }).click();
   await expect(dialog.getByPlaceholder("~/.ssh/id_ed25519")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await dialog.getByRole("button", { name: "认证方式", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "认证方式", exact: true }).click();
   await page.screenshot({
     path: "test-results/ssh-auth-menu-mobile.png",
     fullPage: true,
@@ -389,11 +390,10 @@ test("SSH editor uses shared menus for connection and authentication, including 
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
-  await dialog
-    .getByRole("button", { name: "认证方式", exact: true })
-    .press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("combobox", { name: "认证方式", exact: true })).toBeFocused();
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator("select, datalist")).toHaveCount(0);
+  await expect(dialog.locator("select:not([aria-hidden=true]), datalist")).toHaveCount(0);
 });
 
 test("all-package inventory is searchable and paginated, while use-environment remains an explicit action", async ({
@@ -525,7 +525,7 @@ test("SSH alias discovers real remote environments and packages without changing
     fullPage: true,
   });
   await manager.getByRole("button", { name: "查看环境", exact: true }).click();
-  await page.getByRole("button", { name: "查看位置", exact: true }).click();
+  await page.getByRole("combobox", { name: "查看位置", exact: true }).click();
   const locations = page.getByRole("listbox", {
     name: "查看位置",
     exact: true,

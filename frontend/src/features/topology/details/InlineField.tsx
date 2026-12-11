@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
-import { useUnsavedChanges } from "@/features/research/useResearch";
+import { useUnsavedChanges } from "@/shared/ui/useUnsavedChanges";
 
 /**
  * Text that is edited where it is read. Enter saves (Ctrl+Enter when multiline), Escape cancels,
@@ -29,7 +29,13 @@ export function InlineField({ value, label, placeholder, multiline = false, requ
   if (!editing) {
     if (!canEdit) return value ? <Tag className={className}>{value}</Tag> : null;
     // The heading stays a heading; the edit affordance is the text itself.
-    return <Tag className={className + " inline-field" + (value ? "" : " is-empty")}><button type="button" className="inline-field-display" aria-label={label + (value ? "：" + value : "")} title={label} onClick={start}>{value || placeholder || label}</button></Tag>;
+    return (
+      <Tag className={className + " inline-field" + (value ? "" : " is-empty")} aria-label={Tag === "h1" ? value || label : undefined}>
+        <button type="button" className="inline-field-display" aria-label={label + (value ? "：" + value : "")} title={label} onClick={start}>
+          {value || placeholder || label}
+        </button>
+      </Tag>
+    );
   }
   const shared = {
     ref: field, value: draft, "aria-label": label, maxLength, disabled: saving, placeholder,

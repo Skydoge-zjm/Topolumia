@@ -1,6 +1,7 @@
 import type { PropsWithChildren, ReactNode } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import {
+  Check,
   ChevronDown,
   FlaskConical,
   Folders,
@@ -20,7 +21,6 @@ import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
 import { BrandMark } from "@/shared/ui/BrandMark";
 import { Skeleton } from "@/shared/ui/LoadingSkeleton";
-import { SelectMenu } from "@/shared/ui/SelectMenu";
 
 export type ShellProps = PropsWithChildren<{
   area: "projects" | "workspace";
@@ -39,22 +39,6 @@ export function BrandLink({ to }: { to: string }) {
       </span>
       <span className="brand-copy"><strong>Topolumia</strong></span>
     </Link>
-  );
-}
-
-export function LanguageSelect({ className }: { className: string }) {
-  const { locale, setLocale } = useUiStore();
-  return (
-    <SelectMenu
-      className={className}
-      value={locale}
-      onChange={(value) => setLocale(value as "zh" | "en")}
-      ariaLabel={locale === "en" ? "Language" : "语言"}
-      options={[
-        { value: "zh", label: "中文" },
-        { value: "en", label: "English" },
-      ]}
-    />
   );
 }
 
@@ -81,6 +65,25 @@ function AccountIdentity({
   );
 }
 
+/** Language lives in the account menu on every shell, so the top bar keeps one control on the right. */
+function LanguageItems() {
+  const { locale, setLocale } = useUiStore();
+  const en = locale === "en";
+  return (
+    <>
+      <DropdownMenu.Label className="topbar-account-label">{en ? "Language" : "语言"}</DropdownMenu.Label>
+      <DropdownMenu.RadioGroup value={locale} onValueChange={(value) => setLocale(value === "en" ? "en" : "zh")}>
+        {([["zh", "中文"], ["en", "English"]] as const).map(([value, label]) => (
+          <DropdownMenu.RadioItem key={value} className="topbar-account-item account-language-option" value={value}>
+            <span>{label}</span>
+            <DropdownMenu.ItemIndicator className="account-language-check"><Check size={14} aria-hidden /></DropdownMenu.ItemIndicator>
+          </DropdownMenu.RadioItem>
+        ))}
+      </DropdownMenu.RadioGroup>
+    </>
+  );
+}
+
 export function AccountMenu({
   context,
   onSignOut,
@@ -102,6 +105,7 @@ export function AccountMenu({
             {(compact ? context?.actor?.displayName : undefined) ?? context?.actor?.username ?? "researcher"}
           </DropdownMenu.Label>
           {children}
+          <LanguageItems />
           <DropdownMenu.Separator className="topbar-account-separator" />
           <DropdownMenu.Item className="topbar-account-item topbar-account-item--danger" onSelect={onSignOut}>
             <LogOut size={14} />
@@ -122,11 +126,7 @@ export function ProjectFrame({ context, onSignOut, children }: FrameProps) {
         <span className="project-topbar-divider" />
         <strong>{en ? "Project management" : "项目管理"}</strong>
         <span className="topbar-spacer" />
-        <span className="account-chip"><AccountIdentity context={context} /></span>
-        <LanguageSelect className="project-topbar-locale-select" />
-        <button className="button" onClick={onSignOut}>
-          <LogOut size={15} /> {en ? "Sign out" : "退出"}
-        </button>
+        <AccountMenu context={context} onSignOut={onSignOut} />
       </header>
     }>
       {children}

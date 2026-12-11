@@ -67,13 +67,15 @@ test("reading results persist after review; node deletion protects and reloads r
     // The node changes after the page was read: protect it, then reload and delete via the actual dialog.
     const nodeId=identity.nodes[0].nodeId;
     f.runtime.researchNodes.updateCore(nodeId,{venue:"Updated after the page loaded"},f.actor,f.runtime.researchNodes.detail(nodeId).coreRevision);
-    await page.getByRole("button",{name:"删除节点",exact:true}).click();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "删除节点", exact: true }).click();
     await page.getByLabel("删除原因",{exact:true}).fill("Delete the isolated browser fixture");
     await page.getByRole("button",{name:"确认删除",exact:true}).click();
     await expect(page.getByRole("alert")).toContainText("节点内容已更新");
     await page.getByRole("button",{name:"重新载入并查看节点",exact:true}).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button",{name:"删除节点",exact:true}).click();
+    await page.getByRole("button", { name: "更多操作", exact: true }).click();
+    await page.getByRole("menuitem", { name: "删除节点", exact: true }).click();
     await page.getByLabel("删除原因",{exact:true}).fill("Delete the isolated browser fixture");
     await page.getByRole("button",{name:"确认删除",exact:true}).click();
     await expect(page).toHaveURL(/#\/records\/history\//);

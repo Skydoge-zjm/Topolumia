@@ -234,7 +234,7 @@ desktopTest("desktop onboarding and node group export download an XLSX with the 
   const desktop = await localDesktop.launch();
   const page = await desktop.firstWindow();
   await expect(page.getByRole("heading", { name: "创建本机账号" })).toBeVisible();
-  await page.getByRole("button", { name: "外观", exact: true }).click();
+  await page.getByRole("combobox", { name: "外观", exact: true }).click();
   await page.getByRole("option", { name: "深色", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-dark", "");
   await page.getByLabel("显示名称").fill("Desktop export tester");
@@ -264,10 +264,10 @@ desktopTest("desktop onboarding and node group export download an XLSX with the 
   const group = page.getByRole("dialog");
   await group.getByLabel("组名称", { exact: true }).fill("Desktop CSV comparison");
   await group.getByRole("button", { name: "保存节点组", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "组名称：Desktop CSV comparison", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Desktop CSV comparison", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "添加内容块", exact: true }).click();
   await page.getByLabel("内容块标题", { exact: true }).fill("模型比较表");
-  await page.getByRole("button", { name: "内容类型", exact: true }).click();
+  await page.getByRole("combobox", { name: "内容类型", exact: true }).click();
   await page.getByRole("option", { name: "表格", exact: true }).click();
   await page.getByLabel("或导入 TeX / XLSX / CSV 表格", { exact: true }).setInputFiles({
     name: "desktop-comparison.csv", mimeType: "text/csv", buffer: Buffer.from("Method,Accuracy\nBaseline,0.81\nVariant,0.86\n"),

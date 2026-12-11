@@ -1,0 +1,155 @@
+/* Page styles can specialize primitives without depending on lazy CSS load order. */
+@layer primitives {
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: var(--control-form);
+    padding: 0 13px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    background: var(--color-panel);
+    color: var(--color-ink);
+    font-size: var(--font-label);
+    transition: border-color .18s ease, background-color .18s ease, color .18s ease;
+  }
+
+  .button:hover:not(:disabled) { border-color: var(--color-mint); background: var(--color-mint-pale); }
+  .button.primary { border-color: var(--color-primary-action); background: var(--color-primary-action); color: var(--color-on-primary); }
+  .button.primary:hover:not(:disabled) { border-color: var(--color-primary-hover); background: var(--color-primary-hover); }
+  .button.danger { border-color: var(--color-alert); background: var(--color-alert); color: var(--color-on-alert); }
+  .button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-alert) 90%, var(--color-ink)); }
+  .button:disabled { cursor: default; opacity: .52; }
+  .button > svg, .select-menu-trigger > svg { flex: none; }
+
+  .select-menu { position: relative; min-width: 0; }
+  .select-menu-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: var(--control-form);
+    padding: 0 10px;
+    border: 1px solid var(--color-line);
+    border-radius: 7px;
+    background: var(--color-panel);
+    color: var(--color-ink);
+    font-size: var(--font-label);
+    text-align: start;
+    transition: border-color .18s ease, background-color .18s ease;
+  }
+
+  .select-menu-trigger:is(:hover, [data-state="open"]):not(:disabled) { border-color: var(--color-mint); background: var(--color-paper); }
+  .select-menu-trigger:disabled { cursor: default; opacity: .56; }
+  .select-menu-trigger > svg { color: var(--color-muted); }
+  .select-menu-trigger[data-state="open"] > svg,
+  .autocomplete-input.is-open .autocomplete-toggle > svg { transform: rotate(180deg); }
+  .select-menu-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .select-menu-popover {
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: var(--color-panel);
+    box-shadow: var(--shadow-float);
+  }
+
+  .select-menu-floating {
+    z-index: 180;
+    min-width: min(max(128px, var(--radix-select-trigger-width)), var(--radix-select-content-available-width));
+    max-width: min(max(320px, var(--radix-select-trigger-width)), var(--radix-select-content-available-width));
+  }
+
+  .select-menu-viewport {
+    max-height: min(360px, calc(var(--radix-select-content-available-height) - 2px));
+    padding: 4px;
+    overscroll-behavior: contain;
+  }
+
+  .select-menu-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: var(--control-toolbar);
+    padding: 4px 9px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--color-ink-soft);
+    font-size: var(--font-label);
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .select-menu-item-label { min-width: 0; overflow-wrap: anywhere; }
+  .select-menu-option > :last-child:not(:first-child) { flex: none; }
+  .select-menu-option:is(:hover, [data-highlighted], .is-highlighted) { background: var(--wb-surface-hover); color: var(--color-ink); }
+  .select-menu-option.is-selected { color: var(--color-ink); font-weight: 600; }
+  .select-menu-option svg { display: block; color: var(--wb-brand-action); }
+}
+
+.select-menu-option[data-highlighted] {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button, .select-menu-trigger { transition: none; }
+}
+
+/* Account menu: a check marks the language in use on every shell. */
+.account-language-option { justify-content: space-between; }
+.account-language-option[data-state="checked"] { color: var(--color-ink); font-weight: 600; }
+.account-language-check { display: inline-flex; color: var(--wb-brand-action); }
+.topbar-account-item:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+
+/* Status badges: applied is the normal state and stays quiet; pending or deferred work asks for attention. */
+.research-badge[data-tone="review"] {
+  border-color: var(--status-review-border);
+  background: var(--status-review-bg);
+  color: var(--status-review-fg);
+  font-weight: 600;
+}
+.research-badge[data-tone="danger"] {
+  border-color: transparent;
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+.research-badge[data-tone="neutral"] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--status-neutral-fg);
+}
+
+/* Route placeholders fill the work area like the page they stand in for. */
+.route-loading { flex: 1 1 auto; width: 100%; min-width: 0; }
+.app .main:has(> .route-loading :is([data-loading-skeleton="agent"], [data-loading-skeleton="topology"])) { padding: 0; scrollbar-gutter: auto; }
+
+.overview-page-content {
+  display: grid;
+  gap: 18px;
+  width: min(100%, 1080px);
+  margin-inline: auto;
+  padding: 28px 32px 56px;
+}
+@media (max-width: 880px) {
+  .overview-page-content { padding: 22px 18px 40px; }
+}
+@media (max-width: 460px) {
+  .overview-page-content { padding-inline: 14px; }
+}
+
+/* Confirmation sits above every other dialog because it answers the dialog beneath it. */
+.confirm-dialog-overlay { z-index: 200; }
+.confirm-dialog { z-index: 201; }
+.confirm-dialog > p { margin: 0 0 18px; color: var(--color-ink-soft); font-size: 14px; line-height: 1.6; }
+.confirm-dialog .dialog-actions .button { min-width: 88px; }
+
+/* Lists: rows divided by hairlines on the work surface, never boxed in a second card. */
+.research-list { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--color-line-soft); }
+.research-list > :is(a, article, div) { border-bottom: 1px solid var(--color-line-soft); }
+.research-list > .research-object-row { padding: 12px 8px; border-radius: 0; }
+.research-list > a:hover { background: var(--wb-nav-hover); }
+.research-list > .research-empty { padding: 32px 8px; border: 0; }

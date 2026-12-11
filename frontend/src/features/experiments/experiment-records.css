@@ -11,7 +11,7 @@
 .record-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .record-bar-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; min-width: 0; font-size: 12px; }
 .record-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.record-bar-actions .button { min-height: 32px; padding: 0 10px; }
+.record-bar-actions .button { min-height: var(--control-toolbar); padding: 0 10px; }
 .record-bar-actions > [role=alert] { flex-basis: 100%; margin: 0; }
 .record-provider { color: var(--color-ink); font-size: 14px; font-weight: 650; }
 .record-live { display: inline-flex; align-items: center; gap: 6px; color: var(--color-muted); }
@@ -21,8 +21,8 @@
 .record-live.is-following .record-live-dot { background: currentColor; animation: record-live 2s ease-in-out infinite; }
 @keyframes record-live { 50% { opacity: .35; } }
 .record-version { width: 232px; }
-.record-version .select-menu-trigger { min-height: 30px; font-size: 12px; }
-.record-version .select-menu-popover { right: auto; left: 0; }
+.record-version .select-menu-trigger { min-height: var(--control-toolbar); font-size: 12px; }
+
 .record-block-workbench[data-reading=version] .record-version .select-menu-trigger { border-color: var(--color-warn); background: var(--color-warn-soft); color: var(--color-warn); }
 .record-expand { width: 32px; padding: 0; }
 .record-view-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 4px; }
@@ -163,6 +163,9 @@
 .record-event > .research-badge { border: 0; padding: 0; background: none; color: var(--color-muted); font-variant-numeric: tabular-nums; }
 .record-event > .research-table-wrap, .record-event > pre { width: 100%; max-height: 320px; }
 .experiment-run-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.experiment-run-toolbar .select-menu-trigger, .research-workspace .experiment-run-toolbar > input { min-height: var(--control-toolbar); font-size: 13px; }
+.research-workspace .experiment-run-toolbar > input { padding-block: 5px; }
+.experiment-run-toolbar > .research-hint { color: var(--color-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .experiment-material-version { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-bottom: 8px; }
 .follow-rule-list { display: grid; margin: 0; padding: 0; list-style: none; }
 .follow-rule-list > li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--color-line-soft); }

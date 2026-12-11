@@ -11,7 +11,7 @@ import { RunStatusDot } from "@/features/experiments/RunStatusDot";
 import { RunStatusCounts } from "@/features/experiments/RunStrip";
 import { contentBlockIcon, contentBlockLabel } from "./details/contentBlockPresentation";
 import { PaperCitation } from "./details/PaperBibliography";
-import { relationTypeLabel } from "./details/relationTypes";
+import { relationLabel } from "./details/relationTypes";
 import { kindColor, kindIcon, kindLabel } from "./model/nodeVisuals";
 
 type RelationView = { id: string; from: ResearchObjectRef; to: ResearchObjectRef; type: string; label?: ResearchNode["label"]; other: { object: ResearchObjectRef; label: string; kind: string } };
@@ -78,7 +78,7 @@ export function TopologyInspector({ object, en, runs, memberships = [], expanded
             const outgoing = sameObject(edge.from, object), OtherIcon = kindIcon(edge.other.kind);
             return <li key={edge.id}>
               {outgoing ? <ArrowRight size={13} aria-label={en ? "to" : "指向"} /> : <ArrowLeft size={13} aria-label={en ? "from" : "来自"} />}
-              <span className="relation-type">{text(edge.label, en) || relationTypeLabel(edge.type, en)}</span>
+              <span className="relation-type">{relationLabel(text(edge.label, en), edge.type, en)}</span>
               <button className="object-link" style={{ "--kind": kindColor(edge.other.kind) } as CSSProperties} onClick={() => onNavigate(edge.other.object)}><OtherIcon size={13} aria-hidden="true" /><span>{edge.other.label}</span></button>
             </li>;
           })}</ul> : <p className="research-hint">{en ? "Not connected to other objects yet." : "尚未与其他对象建立关系。"}</p>}

@@ -1,8 +1,6 @@
 import { useSyncExternalStore, type PropsWithChildren } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { confirmUnsavedChanges } from "@/features/research/useResearch";
 import { useUiStore } from "@/shared/state/ui";
 import { BrandMark } from "@/shared/ui/BrandMark";
 import styles from "../entry/entry.module.css";
@@ -41,15 +39,14 @@ export function DesktopShell({ area, context, connection, onSignOut, children }:
 }
 
 function DesktopWindowBar({ area, context, connection, onSignOut }: ShellProps) {
-  const { locale, setLocale } = useUiStore();
-  const en = locale === "en";
+  const en = useUiStore((state) => state.locale) === "en";
   const projectName = area === "workspace" ? context?.project?.name : undefined;
   const navigate = useNavigate();
   const canGoBack = useSyncExternalStore(subscribeToHistory, () => navigationHistory?.canGoBack ?? false);
   const canGoForward = useSyncExternalStore(subscribeToHistory, () => navigationHistory?.canGoForward ?? false);
 
   const navigateHistory = (delta: -1 | 1) => {
-    if (confirmUnsavedChanges()) void navigate(delta);
+    void navigate(delta);
   };
 
   return (
@@ -71,13 +68,7 @@ function DesktopWindowBar({ area, context, connection, onSignOut }: ShellProps) 
           {connection === "connecting" ? (en ? "Connecting" : "正在连接") : (en ? "Disconnected" : "连接中断")}
         </span>
       )}
-      <AccountMenu context={context} onSignOut={onSignOut} compact>
-        <DropdownMenu.Label className="topbar-account-label">{en ? "Language" : "语言"}</DropdownMenu.Label>
-        <DropdownMenu.RadioGroup value={locale} onValueChange={(value) => setLocale(value === "en" ? "en" : "zh")}>
-          <DropdownMenu.RadioItem className="topbar-account-item desktop-language-option" value="zh">中文</DropdownMenu.RadioItem>
-          <DropdownMenu.RadioItem className="topbar-account-item desktop-language-option" value="en">English</DropdownMenu.RadioItem>
-        </DropdownMenu.RadioGroup>
-      </AccountMenu>
+      <AccountMenu context={context} onSignOut={onSignOut} compact />
     </header>
   );
 }

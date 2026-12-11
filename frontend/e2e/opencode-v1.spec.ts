@@ -24,7 +24,7 @@ test("the V1 and V2 editors retain independent configuration and V1 identity", a
   const oldUrl = `${app.url}/api/agent-configuration/profiles/opencode-acp/native-config`;
   const old = await (await page.request.get(oldUrl)).json();
   expect(old.configKey).toBe("opencode");
-  await page.getByRole("tab", { name: /^OpenCode 2/ }).click();
+  await page.getByRole("button", { name: /^OpenCode 2/ }).click();
   await page.getByRole("tab", { name: /^原生文件/ }).click();
   const source = page.getByLabel("配置文件内容", { exact: true });
   const content = '// V2 native rules\n{"model":"lab/new","permissions":[{"action":"shell","resource":"rm *","effect":"deny"}],"providers":{"lab":{"settings":{"baseURL":"https://fixture.invalid"}}}}';
@@ -32,7 +32,7 @@ test("the V1 and V2 editors retain independent configuration and V1 identity", a
   await expect(page.getByText(/原生配置已保存/)).toBeVisible();
   expect((await (await page.request.get(oldUrl)).json()).content).toBe(old.content);
   await expect(source).toHaveValue(content);
-  await page.getByRole("tab", { name: /^OpenCode 1.*旧版/ }).click();
+  await page.getByRole("button", { name: "OpenCode 1", exact: true }).click();
   await page.getByRole("tab", { name: /^原生文件/ }).click();
   await expect(source).toHaveValue(old.content);
 });

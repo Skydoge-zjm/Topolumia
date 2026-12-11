@@ -10,3 +10,11 @@ export const relationTypes: Record<string, [string, string]> = {
   resolves: ["解决", "Resolves"],
 };
 export const relationTypeLabel = (type: string, en: boolean) => relationTypes[type]?.[en ? 1 : 0] ?? type;
+/**
+ * The name shown for a relation. A stored label that only repeats a type key, such as "supports",
+ * is shown as that type's name in the current language; written labels keep the researcher's words.
+ */
+export const relationLabel = (label: string | undefined, type: string, en: boolean) => {
+  const written = label?.trim();
+  return !written || written === type ? relationTypeLabel(type, en) : written;
+};

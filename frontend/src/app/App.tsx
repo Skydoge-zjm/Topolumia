@@ -6,7 +6,9 @@ import { useLocalizedDom } from "@/shared/lib/i18n";
 import { desktop } from "@/shared/platform/desktop";
 import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
-import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
+import { LoadingSkeleton, Skeleton } from "@/shared/ui/LoadingSkeleton";
+import { PageBar } from "@/shared/layout/PageSplitShell";
+import { confirmUnsavedChanges } from "@/shared/ui/useUnsavedChanges";
 import { PageBoundary, PageReady } from "@/shared/layout/PageBoundary";
 import { SettingsLayout } from "@/features/settings/SettingsLayout";
 import { settingsPaths } from "@/features/settings/settingsPaths";
@@ -225,15 +227,22 @@ export function App() {
     return <Navigate to={firstRun?.stage === "checklist" ? "/overview" : "/projects"} replace />;
   }
 
-  return <Workbench actorId={actorId} checklist={firstRun?.stage === "checklist" ? firstRun : undefined} onChecklistChange={updateFirstRun} />;
+  return <Workbench
+    actorId={actorId}
+    checklist={firstRun?.stage === "checklist" ? firstRun : undefined}
+    onChecklistChange={updateFirstRun}
+    onSignedOut={() => { setAuthenticated(false); setActorId(""); setFirstRun(undefined); }}
+  />;
 }
 
-function Workbench({ actorId, checklist, onChecklistChange }: {
+function Workbench({ actorId, checklist, onChecklistChange, onSignedOut }: {
   actorId: string;
   checklist?: Extract<FirstRunState, { stage: "checklist" }>;
   onChecklistChange: (state?: FirstRunState) => void;
+  onSignedOut: () => void;
 }) {
   const context = useProjectContext();
+  const client = useQueryClient();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const en = useUiStore((state) => state.locale) === "en";
@@ -254,9 +263,10 @@ function Workbench({ actorId, checklist, onChecklistChange }: {
   }, [area, context.data, project, navigate]);
 
   const signOut = async () => {
+    if (!(await confirmUnsavedChanges())) return;
     await api("/api/auth/logout", { method: "POST" }).catch(() => {});
-    navigate("/login");
-    window.location.reload();
+    client.clear();
+    onSignedOut();
   };
   const connection = context.isPending ? "connecting" : context.isError ? "disconnected" : "connected";
 
@@ -324,12 +334,27 @@ function RouteLoading({ en }: { en: boolean }) {
   const compactRail = useUiStore((state) => state.sessionRailCollapsed);
   const topologyDetail = /\/topology\/(nodes|groups)\//.test(pathname);
   const detail = topologyDetail || /\/records\/.+/.test(pathname);
+  const label = en ? "Loading page…" : "正在载入页面…";
+  const projectList = pathname === "/records" || pathname === "/experiments";
+  if (pathname === "/overview" || projectList) {
+    return (
+      <section className="wb-page route-loading">
+        <PageBar left={<Skeleton width={112} height={16} />} right={<Skeleton width={104} height={32} />} />
+        <div className={pathname === "/overview" ? "overview-page-content" : "wb-page-content"}>
+          <LoadingSkeleton layout={pathname === "/overview" ? "overview" : "list"} label={label} />
+        </div>
+      </section>
+    );
+  }
   const showHeading = detail || projectManagementPaths.includes(pathname)
     || pathname === "/topology/new" || pathname.startsWith("/agents/trace/");
+  // Match the structure the route will render so the page does not jump when it arrives.
   const layout = pathname === "/agents" ? "agent"
     : pathname === settingsPaths.agents ? "configuration"
+    : pathname === "/topology" ? "topology"
+    : pathname === "/projects" ? "list"
     : detail ? "detail" : "page";
-  const className = detail ? "research-workspace research-detail" : "research-workspace";
+  const className = detail ? "research-workspace research-detail route-loading" : "research-workspace route-loading";
 
   return (
     <section className={className}>
@@ -342,7 +367,7 @@ function RouteLoading({ en }: { en: boolean }) {
         layout={layout}
         compactRail={compactRail}
         heading={showHeading}
-        label={en ? "Loading page…" : "正在载入页面…"}
+        label={label}
       />
     </section>
   );

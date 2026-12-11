@@ -16,7 +16,7 @@ async function login(page: Page) {
   await page.getByLabel("用户名").fill(smokeCredentials.username);
   await page.getByLabel("密码").fill(smokeCredentials.password);
   await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.getByRole("heading", { name: "项目" })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { name: "项目列表", exact: true })).toBeVisible({ timeout: 10_000 });
   await page.getByRole("button", { name: "Research Project", exact: true }).click();
   await page.getByRole("link", { name: "Agent 会话", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Agent 会话", exact: true })).toBeVisible({ timeout: 10_000 });
@@ -33,20 +33,29 @@ async function login(page: Page) {
     const detail = await (await page.request.get(`${app.app.url}/api/agent-sessions/${session.id}`)).json();
     return detail.turns[0]?.status;
   }).toBe("completed");
-  await page.reload();
-  await page.getByRole("button", { name: /视觉回归会话/ }).first().click();
+  await page.goto(`${app.app.url}/#/agents?session=${encodeURIComponent(session.id)}`);
   await expect(page.getByRole("heading", { level: 2, name: "视觉回归会话", exact: true })).toBeVisible();
   await expect(page.getByText(/^已检查当前实验。/)).toBeVisible();
 }
 
-test("Agent workspace visual baseline at 1440", async ({ page }) => {
+test("Agent workspace visual baseline at 1440 in light appearance", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await login(page);
-  await expect(page).toHaveScreenshot("agent-workspace-1440.png", { fullPage: true, animations: "disabled", maxDiffPixelRatio: 0.02, mask: [page.locator(".session-list"), page.locator(".context-scroll")] });
+  await expect(page).toHaveScreenshot("agent-workspace-1440.png", { fullPage: true, animations: "disabled", maxDiffPixelRatio: 0.02, mask: [page.locator(".session-list time")] });
 });
 
-test("Agent workspace visual baseline at 1280", async ({ page }) => {
+test("Agent workspace visual baseline at 1280 in dark appearance", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1280, height: 800 });
   await login(page);
-  await expect(page).toHaveScreenshot("agent-workspace-1280.png", { fullPage: true, animations: "disabled", maxDiffPixelRatio: 0.02, mask: [page.locator(".session-list"), page.locator(".context-scroll")] });
+  await expect(page).toHaveScreenshot("agent-workspace-1280.png", { fullPage: true, animations: "disabled", maxDiffPixelRatio: 0.02, mask: [page.locator(".session-list time")] });
+});
+
+test("narrow Agent workspace visual baseline", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
+  await expect(page).toHaveScreenshot("agent-workspace-390.png", { fullPage: true, animations: "disabled", maxDiffPixelRatio: 0.02 });
 });

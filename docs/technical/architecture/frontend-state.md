@@ -50,7 +50,9 @@ Trace 保存有界结果快照，完整 conversationEvents 独立保留。展示
 
 写请求携带观察到的对象版本；409 显式显示并提供载入最新内容，不能用新版本自动重试破坏性操作。审批提交后重新获取当前权限和候选状态。
 
-未保存编辑通过共用 guard 保护刷新、链接离开，以及节点工作区标签和核心编辑入口的切换。同一次离开只确认一次；取消时保留编辑器和草稿，确认丢弃后才卸载。草稿正文仍保存在对应编辑组件，不放入全局 UI Store。
+编辑组件通过 [useUnsavedChanges](../../../frontend/src/shared/ui/useUnsavedChanges.ts) 登记未保存状态。应用的 Hash Data Router 使用单一 [UnsavedNavigationGuard](../../../frontend/src/app/UnsavedNavigationGuard.tsx) 处理站内链接、程序导航和前进后退。取消时保留编辑器和草稿，确认时继续当次导航。浏览器刷新、关闭和离站通过 `beforeunload` 请求系统确认。桌面 Agent 草稿在站内导航时继续保存，退出保护由桌面生命周期接管。
+
+页面内放弃草稿与配置重新载入使用 [ConfirmHost](../../../frontend/src/shared/ui/ConfirmHost.tsx) 显示确认。确认请求绑定到当前操作，重叠请求取消后发起的一项。编辑器负责草稿正文和保存结果。
 
 科研正文、文件名、候选原因保留原文，渲染边界使用 translate=no；按钮与提示通过显式中英文文案。内容组件自身承担保护，不能依赖特定父页面。
 
@@ -66,7 +68,7 @@ SSE 处理背压，超过有界缓冲后断开并由持久化与 cursor 恢复�
 
 ELK 使用自身 Worker 协议，在后台布局；搜索防抖，正常更新保留已有节点位置与 pan，显式重置才重新布局。
 
-共用 [SelectMenu](../../../frontend/src/shared/ui/SelectMenu.tsx) 等组件；普通比例字体、紧凑过程行、限制输出高度和减少动态效果是工作台约束。
+共用 [SelectMenu](../../../frontend/src/shared/ui/SelectMenu.tsx) 封装 Radix Select 的浮层、选值和键盘操作。组件内部处理表示「全部」的空字符串选项，业务回调仍接收原值。样式以 `foundation` 提供主题变量与基础规则，`primitives` 提供按钮和下拉样式，页面 CSS 与 CSS Modules 定义局部布局。 [控件样式](../../../frontend/src/shared/styles/controls.css)
 
 ## 标题与页面展示
 

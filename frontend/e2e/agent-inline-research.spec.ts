@@ -197,8 +197,8 @@ test("research proposals appear after their turn and can be previewed, accepted,
         ".agent-turn-changes .research-candidate[data-status=rejected]",
       ),
     ).toHaveCount(2);
-    await page.getByRole("button", { name: "语言", exact: true }).click();
-    await page.getByRole("option", { name: "English", exact: true }).click();
+    await page.getByRole("button", { name: "账号菜单", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
     await expect(
       page.getByRole("region", {
         name: "Proposed research changes",

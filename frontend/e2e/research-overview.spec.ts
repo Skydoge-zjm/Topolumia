@@ -70,7 +70,7 @@ test("a fresh project starts from its goal and three research actions", async ({
 
   const kickoff = page.getByRole("region", { name: "开始研究" });
   await expect(kickoff.getByRole("link")).toHaveCount(3);
-  await expect(page.getByText("无待审事项", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "待你拍板" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "下一步计划" })).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(kickoff.getByRole("link", { name: "发起 Agent 会话" })).toBeVisible();
@@ -121,9 +121,10 @@ test("the overview saves a goal, picks up research, and completes a real record 
   const nav = rail.getByRole("navigation", { name: "科研对象与关系" });
   await expect(nav.getByRole("link", { name: "文献 1" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "科研关系 2" })).toBeVisible();
-  await expect(page.getByText("2 项待你拍板", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "前往2 项待你拍板", exact: true }).click();
   await expect(page.getByRole("region", { name: "项目工作目录" })).toHaveCount(0);
   const inbox = page.getByRole("region", { name: "待你拍板" });
+  await expect(inbox).toBeFocused();
   await expect(inbox.getByText("实验前提受质疑")).toBeVisible();
   await expect(inbox.getByText("存在反驳")).toBeVisible();
   const outputs = page.getByRole("region", { name: "关键笔记与实验" });
@@ -134,7 +135,7 @@ test("the overview saves a goal, picks up research, and completes a real record 
   const activity = rail.getByRole("region", { name: "近期动态" });
   await expect(activity.getByRole("listitem")).toHaveCount(4);
   await expect(activity.getByRole("link", { name: /Conditioning is the main effect/ })).toContainText("调整了科研对象");
-  await expect(activity.locator("strong").filter({ hasText: "Conditioning is the main effect" })).toHaveCount(0);
+  await expect(activity.locator("strong").filter({ hasText: "Conditioning is the main effect" }).first()).toBeVisible();
   expect((await rail.boundingBox())!.x).toBeGreaterThan((await outputs.boundingBox())!.x + (await outputs.boundingBox())!.width);
 
   await page.getByRole("button", { name: "编辑研究目标" }).click();
@@ -193,10 +194,10 @@ test("the overview saves a goal, picks up research, and completes a real record 
   await expect(types.getByRole("button", { name: /实验/ })).toHaveAttribute("aria-pressed", "false");
   await openOverview(page);
   await nav.getByRole("link", { name: "科研关系 2" }).click();
-  await expect(page.getByRole("button", { name: "按关联筛选" })).toContainText("有关系的对象");
-  await page.getByRole("button", { name: "按关联筛选" }).click();
+  await expect(page.getByRole("combobox", { name: "按关联筛选" })).toContainText("有关系的对象");
+  await page.getByRole("combobox", { name: "按关联筛选" }).click();
   await page.getByRole("option", { name: "未接入的节点" }).click();
-  await expect(page.getByRole("button", { name: "按关联筛选" })).toContainText("未接入的节点");
+  await expect(page.getByRole("combobox", { name: "按关联筛选" })).toContainText("未接入的节点");
   await expect(page.locator(".research-graph-node-main")).toContainText("Unlinked survey");
   expect(errors).toEqual([]);
 });

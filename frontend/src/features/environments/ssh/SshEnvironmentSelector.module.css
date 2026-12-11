@@ -17,19 +17,18 @@
   max-width: 280px;
 }
 .locationSelect :global(.select-menu-trigger) {
-  min-height: 30px;
+  min-height: var(--control-toolbar);
   border-color: transparent;
   background: var(--color-panel);
   font-size: 14px;
   font-weight: 550;
 }
-.locationSelect :global(.select-menu-trigger:hover),
-.locationSelect :global(.select-menu.is-open .select-menu-trigger) {
+.locationSelect :global(.select-menu-trigger:is(:hover, [data-state="open"])) {
   border-color: var(--color-line);
   background: var(--color-panel);
 }
 .view > button {
-  min-height: 30px;
+  min-height: var(--control-toolbar);
   padding: 0 10px;
   border-color: transparent;
   background: transparent;
@@ -45,8 +44,8 @@
   border-radius: 7px;
   background: var(--color-panel);
   color: var(--color-ink);
-  padding: 9px 11px;
-  min-height: 37px;
+  padding: 6px 10px;
+  min-height: var(--control-form);
 }
 .current {
   display: inline-flex;

@@ -96,7 +96,20 @@
   --radius-md: 8px;
   --shadow-panel: none;
   --shadow-soft: none;
-  --focus-ring: 0 0 0 3px rgb(71 85 105 / 30%);
+  /* Focus is an outline, so component box-shadows never hide it. */
+  --focus-color: #087c50;
+  --focus-ring: 0 0 0 2px var(--wb-canvas), 0 0 0 4px var(--focus-color);
+  /* Control heights: compact for canvases and inline row actions, toolbar for page bars, form for forms and dialogs. */
+  --control-compact: 28px;
+  --control-toolbar: 32px;
+  --control-form: 36px;
+  /* Status semantics shared by badges, dots and pills. */
+  --status-review-fg: var(--wb-review);
+  --status-review-bg: var(--wb-review-tint);
+  --status-review-border: rgb(146 80 16 / 28%);
+  --status-danger-fg: var(--color-alert);
+  --status-danger-bg: var(--color-alert-soft);
+  --status-neutral-fg: var(--wb-text-muted);
   --font-body: 14px;
   --font-label: 14px;
   --font-meta: 12px;
@@ -180,7 +193,9 @@
   --chart-14: #7fbcf4;
   --chart-15: #b9a1ef;
   --chart-16: #e0b582;
-  --focus-ring: 0 0 0 3px rgb(148 163 184 / 36%);
+  --focus-color: #34d399;
+  --focus-ring: 0 0 0 2px var(--wb-canvas), 0 0 0 4px var(--focus-color);
+  --status-review-border: rgb(251 191 36 / 30%);
   --shadow-float: 0 8px 24px rgb(0 0 0 / 32%);
 }
 
@@ -195,4 +210,6 @@ input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 
 button { cursor: pointer; }
 a, a:hover, a:visited { color: inherit; text-decoration: none; }
 small { font-size: 12px; font-weight: 500; }
-button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible { outline: 0; box-shadow: var(--focus-ring); }
+:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+:is(input, textarea, select):focus-visible { outline-offset: 0; }
+[role="menuitem"]:focus-visible, [role="menuitemradio"]:focus-visible, [role="option"]:focus-visible { outline-offset: -2px; }

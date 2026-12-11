@@ -7,7 +7,6 @@ import styles from "../entry/entry.module.css";
 import {
   AccountMenu,
   BrandLink,
-  LanguageSelect,
   ProjectFrame,
   SidebarToggle,
   WorkspaceFrame,
@@ -27,7 +26,6 @@ export function WebShell({ area, context, onSignOut, children }: ShellProps) {
           <SidebarToggle className="web-sidebar-toggle" />
           <BrandLink to="/overview" />
           <span className="topbar-spacer" />
-          <LanguageSelect className="topbar-locale-select" />
           <AccountMenu context={context} onSignOut={onSignOut} />
         </header>
       }

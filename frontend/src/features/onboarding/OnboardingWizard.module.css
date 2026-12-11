@@ -70,20 +70,13 @@
 }
 
 .preferences :global(.select-menu-trigger) {
-  min-height: 32px;
+  min-height: var(--control-toolbar);
   gap: 6px;
   padding-inline: 8px;
   border-radius: 8px;
   font-size: 12px;
 }
 .preferences :global(.select-menu-trigger > svg) { width: 13px; height: 13px; }
-.preferences :global(.select-menu-popover) {
-  top: auto;
-  bottom: calc(100% + 6px);
-  left: 0;
-  right: auto;
-}
-.preferences :global(.select-menu-option) { min-height: 30px; gap: 10px; font-size: 12px; }
 
 .field input {
   width: 100%;
@@ -115,7 +108,7 @@
 .passwordField { grid-column: 1 / -1; }
 
 .field { display: grid; flex: 1; min-width: 0; gap: 6px; color: var(--wb-text); font-size: 14px; }
-.field input { height: 40px; padding: 0 11px; }
+.field input { height: var(--control-form); padding: 0 11px; }
 .field input:focus { border-color: var(--wb-brand-action); }
 .field input::placeholder { color: var(--wb-text-muted); opacity: 1; }
 .password { position: relative; }
@@ -144,7 +137,7 @@
 .projectModes strong { display: block; margin-top: 3px; }
 .pane .path { overflow-wrap: anywhere; font: 12px var(--font-mono); }
 .directory { display: flex; align-items: end; gap: 8px; }
-.directory button { flex-shrink: 0; height: 40px; }
+.directory button { flex-shrink: 0; height: var(--control-form); }
 .agents { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .agent, .agentName { display: flex; align-items: center; gap: 8px; }
 .agent {
