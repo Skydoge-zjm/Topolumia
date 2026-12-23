@@ -33,7 +33,6 @@
   .topbar .brand, .project-topbar .brand { min-width: 0; gap: 8px; }
   .topbar .brand-copy strong, .project-topbar .brand-copy strong { font-size: 14px; }
   .brand-mark { flex-basis: 28px; width: 28px; height: 28px; }
-  .topbar-locale-select { min-width: 76px; }
   .topbar .topbar-account-trigger { min-width: 36px; min-height: 36px; margin: 0; padding: 0; border: 0; }
   .topbar-account-trigger > span:nth-child(2), .topbar-account-trigger > svg { display: none; }
   .project-topbar > strong, .project-topbar-divider, .account-chip > span:last-child { display: none; }
@@ -61,16 +60,8 @@
   .coverage-row { grid-template-columns: minmax(0, 1fr) minmax(70px, 1fr) 40px; }
   .collaboration-table { min-width: 650px; }
   .research-form-grid, .research-field-details, .research-two-columns, .research-history-comparison { grid-template-columns: 1fr; }
-  .research-toolbar { gap: 8px; }
-  .research-toolbar > input { flex-basis: 100%; min-width: 0; }
-  .research-toolbar > .select-menu { flex: 1 1 130px; }
   .research-tabs { max-width: 100%; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
   .research-tabs > button { flex: none; }
-  .research-records-page .research-toolbar > input { flex: 1 1 calc(100% - 70px); }
-  .research-records-page .research-toolbar > .select-menu { flex: 1 1 calc((100% - 16px) / 3); min-width: 0; order: 1; }
-  .research-records-page .research-toolbar .select-menu-trigger { gap: 4px; padding-inline: 8px; font-size: 12px; }
-  .research-records-page .research-toolbar .select-menu-trigger > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .research-records-page .research-toolbar .select-menu-trigger > svg { width: 12px; }
   .research-dialog, .dialog-content { width: calc(100vw - 32px); max-height: calc(100dvh - 32px); padding: 20px; }
   .research-dialog > header { gap: 12px; }
   .research-member-list, .research-dialog form { min-width: 0; }

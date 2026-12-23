@@ -32,7 +32,7 @@ test("Topolumia tool actions are bilingual and JSON results render as content wh
     await source.getByRole("button", { name: "复制输出", exact: true }).click(); expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(output);
     await expect(source.locator(":scope > .tool-body")).toHaveCSS("opacity", "1");
     await page.screenshot({ path: "test-results/agent-structured-tool-results-zh.png", fullPage: true });
-    await page.getByRole("button", { name: "语言", exact: true }).click(); await page.getByRole("option", { name: "English", exact: true }).click();
+    await page.getByRole("button", { name: "账号菜单", exact: true }).click(); await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
     await expect(summaries.filter({ hasText: "Search nodes" })).toHaveCount(1); await expect(source.getByText("Source and version", { exact: true })).toBeVisible();
     await page.reload(); await expect(source.getByRole("heading", { name: "实验计划" })).toBeVisible();
     await expect(summaries.filter({ hasText: "mcp__papers__search" })).toHaveCount(1);

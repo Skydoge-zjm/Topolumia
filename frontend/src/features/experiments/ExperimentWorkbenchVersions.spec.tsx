@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ExperimentWorkbench } from "./ExperimentWorkbench";
@@ -34,12 +35,13 @@ function show(read: (body: { selections?: { snapshotId: string }[] }) => Promise
 }
 
 function ledger() { return within(document.querySelector(".run-ledger")! as HTMLElement); }
-function selectVersion(index: number) {
-  fireEvent.click(screen.getByRole("button", { name: "Record version" }));
-  fireEvent.click(screen.getAllByRole("option").filter(option => option.textContent?.startsWith("Version of"))[index]);
+async function selectVersion(user: ReturnType<typeof userEvent.setup>, index: number) {
+  await user.click(screen.getByRole("combobox", { name: "Record version" }));
+  await user.click(screen.getAllByRole("option", { name: /^Version of/ })[index]);
 }
 
 it("waits for each selected version instead of placing previous values under its label", async () => {
+  const user = userEvent.setup();
   const pending = new Map<string, (plot: RecordPlot) => void>();
   let holdLatest = false;
   const fetch = show(async body => {
@@ -50,7 +52,7 @@ it("waits for each selected version instead of placing previous values under its
   await screen.findByRole("button", { name: "Live run" });
   await waitFor(() => expect(client.isFetching()).toBe(0));
   expect(ledger().getByText("11", { exact: true })).toBeInTheDocument();
-  selectVersion(0);
+  await selectVersion(user, 0);
   await waitFor(() => expect(pending.has("old")).toBe(true));
   expect(ledger().queryByText("11", { exact: true })).not.toBeInTheDocument();
   expect(screen.queryByRole("figure", { name: "loss" })).not.toBeInTheDocument();
@@ -60,7 +62,7 @@ it("waits for each selected version instead of placing previous values under its
   fireEvent.click(screen.getByRole("button", { name: "Events & files" }));
   await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.includes("/events?") && new URL(url, "http://localhost").searchParams.get("snapshotId") === "old")).toBe(true));
   fireEvent.click(screen.getByRole("button", { name: "Curves" }));
-  selectVersion(1);
+  await selectVersion(user, 1);
   await waitFor(() => expect(pending.has("new")).toBe(true));
   expect(ledger().queryByText("33", { exact: true })).not.toBeInTheDocument();
   await act(async () => pending.get("new")!(result(66)));

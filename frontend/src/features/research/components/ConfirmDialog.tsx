@@ -18,12 +18,11 @@ export function ConfirmDialog({ title, children, confirmLabel, en, onConfirm, on
         {children}
         {error && <p role="alert">{error}</p>}
         <footer>
-          <button type="button" className="button" disabled={busy} onClick={onClose}>{en ? "Cancel" : "取消"}</button>
+          <button type="button" className="button" autoFocus disabled={busy} onClick={onClose}>{en ? "Cancel" : "取消"}</button>
           <button
             type="button"
             className="button danger"
             disabled={busy}
-            autoFocus
             onClick={async () => {
               setBusy(true); setError("");
               try { await onConfirm(); }

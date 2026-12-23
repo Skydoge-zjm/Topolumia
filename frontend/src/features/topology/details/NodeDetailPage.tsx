@@ -6,10 +6,9 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronRight, Ellipsis, Layers, Pencil, Trash2 } from "lucide-react";
 import { api, projectId } from "@/shared/lib/api";
 import { useUiStore } from "@/shared/state/ui";
-import { useResearchPermissions, confirmUnsavedChanges } from "@/features/research/useResearch";
+import { useResearchPermissions } from "@/features/research/useResearch";
 import { nodeUrl, objectUrl, text } from "@/features/research/model";
 import type { Group, ResearchNode } from "@/features/research/model";
-import { ResearchDialog } from "@/features/research/components/ResearchUi";
 import { RunStatusCounts, RunStrip } from "@/features/experiments/RunStrip";
 import { NodeDeleteDialog } from "./NodeDeleteDialog";
 import { NodeCoreEditor } from "./NodeCoreEditor";
@@ -77,7 +76,7 @@ function NodeDetail() {
         {(canEdit || permissions.deleteNodes) && <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild><button className="button detail-more" aria-label={en ? "More actions" : "更多操作"}><Ellipsis size={16} /></button></DropdownMenu.Trigger>
           <DropdownMenu.Portal><DropdownMenu.Content className="research-menu" align="end" sideOffset={6}>
-            {canEdit && <DropdownMenu.Item className="research-menu-item" onSelect={() => { if (confirmUnsavedChanges()) setEditingCore(true); }}><Pencil size={15} />{en ? "Edit core" : "编辑核心信息"}</DropdownMenu.Item>}
+            {canEdit && <DropdownMenu.Item className="research-menu-item" onSelect={() => setEditingCore(true)}><Pencil size={15} />{en ? "Edit core" : "编辑核心信息"}</DropdownMenu.Item>}
             {permissions.deleteNodes && <DropdownMenu.Item className="research-menu-item is-danger" onSelect={() => setDeleting(true)}><Trash2 size={15} />{en ? "Delete node" : "删除节点"}</DropdownMenu.Item>}
           </DropdownMenu.Content></DropdownMenu.Portal>
         </DropdownMenu.Root>}
@@ -98,9 +97,14 @@ function NodeDetail() {
             <ul className="detail-group-list">{groups.map(group => <li key={group.id}><Link className="object-link" to={objectUrl({ kind: "group", id: group.id })} style={{ "--kind": kindColor("group") } as CSSProperties}><Layers size={13} aria-hidden="true" /><span>{group.core.nodeName}</span></Link></li>)}</ul>
           </div>}
         </>} />
-      {editingCore && <ResearchDialog title={en ? "Edit core information" : "编辑核心信息"} onClose={() => { if (confirmUnsavedChanges()) setEditingCore(false); }}>
-        <NodeCoreEditor kind={kind} initial={data.core} en={en} onSave={async core => { await patchCore(core); setEditingCore(false); }} onCancel={() => setEditingCore(false)} />
-      </ResearchDialog>}
+      {editingCore && <NodeCoreEditor
+        kind={kind}
+        initial={data.core}
+        en={en}
+        dialogTitle={en ? "Edit core information" : "编辑核心信息"}
+        onSave={async core => { await patchCore(core); setEditingCore(false); }}
+        onCancel={() => setEditingCore(false)}
+      />}
       {deleting && <NodeDeleteDialog id={id} title={title} nodeRevision={data.nodeRevision} relationCount={data.relations.length} groupCount={data.groupCount ?? 0} en={en} onClose={() => setDeleting(false)} onReload={async () => { const result = await query.refetch(); if (result.error) throw result.error; }} onDeleted={historyId => { void client.invalidateQueries({ queryKey: ["topology"] }); void client.invalidateQueries({ queryKey: ["research-node", projectId(), id] }); navigate(historyId ? "/records/history/" + historyId : "/records"); }} />}
     </section>
   );

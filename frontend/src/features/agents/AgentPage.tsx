@@ -32,7 +32,7 @@ import {
 import { liveSessionStatus } from "@/features/agents/conversation/model/agentPresentation";
 import { useUiStore } from "@/shared/state/ui";
 import { desktop } from "@/shared/platform/desktop";
-import { useUnsavedChanges } from "@/features/research/useResearch";
+import { useUnsavedChanges } from "@/shared/ui/useUnsavedChanges";
 import { PageBar } from "@/shared/layout/PageSplitShell";
 import type { AgentSession, ResearchContext } from "@/shared/types/api";
 import { useAgentAttachmentDraft } from "./conversation/useAgentAttachmentDraft";

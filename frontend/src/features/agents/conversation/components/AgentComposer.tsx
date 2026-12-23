@@ -90,7 +90,8 @@ export function AgentComposer({
     const node = input.current;
     if (node) {
       node.style.height = "0px";
-      node.style.height = `${Math.min(144, Math.max(36, node.scrollHeight))}px`;
+      // CSS clamps the height and provides scrolling for longer messages.
+      node.style.height = `${node.scrollHeight}px`;
     }
   }, [draft, input]);
   const executing = ["running", "awaiting_permission"].includes(
@@ -273,6 +274,7 @@ export function AgentComposer({
               {loading ? <><Skeleton width={90} height={22} /><Skeleton width={58} height={22} /></> : <>
                   <SelectMenu
                     className="composer-setting-menu"
+                    side="top"
                     value={model}
                     onChange={setModel}
                     ariaLabel={en ? "Model" : "模型"}
@@ -281,6 +283,7 @@ export function AgentComposer({
                   />
                   <SelectMenu
                     className="composer-setting-menu"
+                    side="top"
                     value={effort}
                     onChange={setEffort}
                     ariaLabel={en ? "Reasoning effort" : "推理强度"}

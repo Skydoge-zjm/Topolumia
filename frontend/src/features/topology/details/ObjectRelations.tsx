@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/features/research/components/ConfirmDialog";
 import { sameObject } from "@domain/research/object-ref";
 import { RelationEditor } from "./RelationEditor";
 import type { ResearchRelation } from "./RelationEditor";
-import { relationTypeLabel } from "./relationTypes";
+import { relationLabel } from "./relationTypes";
 import { kindColor, kindIcon } from "../model/nodeVisuals";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 
@@ -41,7 +41,7 @@ export function ObjectRelations({ owner, label, en, canEdit, onChanged, primary,
         // A member's relation is read as written; the owner's own relations are read from its side.
         const own = sameObject(edge.from, owner) || sameObject(edge.to, owner), incoming = sameObject(edge.to, owner);
         const field = incoming ? "incomingRelationId" : "outgoingRelationId", selected = primary?.[field] === edge.id;
-        const name = text(edge.label, en) || relationTypeLabel(edge.type, en);
+        const name = relationLabel(text(edge.label, en), edge.type, en);
         return <li className="relation-row group-relation-row" key={edge.id}>
           <div className="relation-row-path group-relation-path">
             {own
@@ -61,7 +61,7 @@ export function ObjectRelations({ owner, label, en, canEdit, onChanged, primary,
       {editor && <RelationEditor owner={owner} label={label} en={en} initial={editor === true ? undefined : editor} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); changed(); }} />}
       {removing && <ConfirmDialog en={en} title={en ? "Delete relation" : "删除关系"} confirmLabel={en ? "Delete relation" : "删除关系"} onClose={() => setRemoving(null)}
         onConfirm={async () => { await api("/api/research-relations/" + encodeURIComponent(removing.id), { method: "DELETE", body: JSON.stringify({ expectedRevision: removing.revision, expectedEndpointRevisions: [removing.from, removing.to].map(object => ({ object, revision: objectInfo(object).revision })) }) }); setRemoving(null); changed(); }}>
-        <p className="relation-row-path"><span>{objectInfo(removing.from).label}</span><span className="relation-type">{text(removing.label, en) || relationTypeLabel(removing.type, en)}</span><ArrowRight size={14} aria-hidden="true" /><span>{objectInfo(removing.to).label}</span></p>
+        <p className="relation-row-path"><span>{objectInfo(removing.from).label}</span><span className="relation-type">{relationLabel(text(removing.label, en), removing.type, en)}</span><ArrowRight size={14} aria-hidden="true" /><span>{objectInfo(removing.to).label}</span></p>
         <p className="research-hint">{en ? "Both objects are kept." : "两端的对象都会保留。"}</p>
       </ConfirmDialog>}
     </section>

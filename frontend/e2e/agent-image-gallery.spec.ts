@@ -183,8 +183,8 @@ test("Codex image views form a thumbnail gallery with a dismissible full image a
     await rm(images[0]);
     expect((await page.request.get(imageUrl)).status()).toBe(200);
 
-    await page.getByRole("button", { name: "语言", exact: true }).click();
-    await page.getByRole("option", { name: "English", exact: true }).click();
+    await page.getByRole("button", { name: "账号菜单", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
     await expect(galleries.nth(0).locator("summary")).toHaveText(
       "View 6 imagesDone",
     );

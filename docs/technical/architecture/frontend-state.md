@@ -4,7 +4,7 @@
 
 [App.tsx](../../../frontend/src/app/App.tsx) 负责身份、项目上下文与按路由懒加载。领域数据通过查询缓存读取；界面局部展开、草稿和滚动状态留在对应组件或 Hook，不把整份会话塞入全局 UI Store。
 
-[shared/lib/api.ts](../../../frontend/src/shared/lib/api.ts) 统一请求与项目绑定。跨项目查询键必须包含项目身份；项目切换不能复用其他项目的结果。
+[shared/lib/api.ts](../../../frontend/src/shared/lib/api.ts) 统一请求与项目绑定。工作区项目在标签页会话存储中固定，首次打开时从最近选择的项目初始化。同源其他标签页切换项目不会改变本标签页的请求范围；当前标签页主动切换才会更新范围。跨项目查询键必须包含项目身份；项目切换不能复用其他项目的结果。
 
 ## 网页与桌面外壳
 
@@ -23,6 +23,8 @@ Windows x64 版使用 Electron 和 NSIS 安装包。主窗口先加载安装包�
 首次账号建立后，桌面按账号保存引导进度。引导调用本机 Agent 探测，选择跳过后可立即关联工作目录。项目准备复用工作区绑定和 Agent 配置。可选示例通过项目数据库事务写入，使用标准科研对象和待审候选。上手清单读取当前项目的拓扑、会话与审阅状态，关闭和完成状态随桌面偏好保存。 [首次引导](../../../frontend/src/features/onboarding/OnboardingWizard.tsx) · [示例写入](../../../src/services/research/onboarding-examples.ts)
 
 项目目录表单通过平台接口选择目录。Electron 主进程核对请求来自工作台主窗口，且页面地址属于它实际启动的本机项目服务时，打开系统目录对话框。其他服务目录和 SSH 目录使用工作台内的目录浏览器。选中的路径统一交给项目服务验证。 [平台接口](../../../frontend/src/shared/platform/desktop.ts) · [项目工作区表单](../../../frontend/src/features/projects/ProjectWorkspaceFields.tsx)
+
+科研历程与纪要视图、筛选条件及分页位置保存在路由查询参数中，从详情返回时恢复原列表状态。历史和纪要搜索输入即时更新地址栏，查询在短暂静默后才提交，减少连续输入触发的重复请求。 [研究记录页面](../../../frontend/src/features/research/records/ResearchRecordsPage.tsx) · [科研历程面板](../../../frontend/src/features/research/history/ResearchHistoryPanel.tsx)
 
 ## 页面加载
 
@@ -50,7 +52,9 @@ Trace 保存有界结果快照，完整 conversationEvents 独立保留。展示
 
 写请求携带观察到的对象版本；409 显式显示并提供载入最新内容，不能用新版本自动重试破坏性操作。审批提交后重新获取当前权限和候选状态。
 
-未保存编辑通过共用 guard 保护刷新、链接离开，以及节点工作区标签和核心编辑入口的切换。同一次离开只确认一次；取消时保留编辑器和草稿，确认丢弃后才卸载。草稿正文仍保存在对应编辑组件，不放入全局 UI Store。
+编辑组件通过 [useUnsavedChanges](../../../frontend/src/shared/ui/useUnsavedChanges.ts) 登记未保存状态。应用的 Hash Data Router 使用单一 [UnsavedNavigationGuard](../../../frontend/src/app/UnsavedNavigationGuard.tsx) 处理站内链接、程序导航和前进后退。取消时保留编辑器和草稿，确认时继续当次导航。浏览器刷新、关闭和离站通过 `beforeunload` 请求系统确认。桌面 Agent 草稿在站内导航时继续保存，退出保护由桌面生命周期接管。
+
+页面内放弃草稿与配置重新载入使用 [ConfirmHost](../../../frontend/src/shared/ui/ConfirmHost.tsx) 显示确认。确认请求绑定到当前操作，重叠请求取消后发起的一项。编辑器负责草稿正文和保存结果。
 
 科研正文、文件名、候选原因保留原文，渲染边界使用 translate=no；按钮与提示通过显式中英文文案。内容组件自身承担保护，不能依赖特定父页面。
 
@@ -66,7 +70,7 @@ SSE 处理背压，超过有界缓冲后断开并由持久化与 cursor 恢复�
 
 ELK 使用自身 Worker 协议，在后台布局；搜索防抖，正常更新保留已有节点位置与 pan，显式重置才重新布局。
 
-共用 [SelectMenu](../../../frontend/src/shared/ui/SelectMenu.tsx) 等组件；普通比例字体、紧凑过程行、限制输出高度和减少动态效果是工作台约束。
+共用 [SelectMenu](../../../frontend/src/shared/ui/SelectMenu.tsx) 封装 Radix Select 的浮层、选值和键盘操作。组件内部处理表示「全部」的空字符串选项，业务回调仍接收原值。样式以 `foundation` 提供主题变量与基础规则，`primitives` 提供按钮和下拉样式，页面 CSS 与 CSS Modules 定义局部布局。 [控件样式](../../../frontend/src/shared/styles/controls.css)
 
 ## 标题与页面展示
 

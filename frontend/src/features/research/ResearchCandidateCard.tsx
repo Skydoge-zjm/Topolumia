@@ -7,6 +7,7 @@ import { ContentBlockRenderer, type ContentBlock } from "@/features/topology/det
 import { objectUrl, text } from "./model";
 import type { ResearchObjectRef, Group, GroupMember, ResearchNode } from "./model";
 import type { ResearchRelation } from "@/features/topology/details/RelationEditor";
+import { relationLabel } from "@/features/topology/details/relationTypes";
 import { useResearchPermissions } from "./useResearch";
 import { ExperimentMetadataSnapshot } from "@/features/experiments/ExperimentMetadataSnapshot";
 import type { ExperimentRun, ExperimentMaterialLink } from "@domain/research/experiment-records";
@@ -42,7 +43,7 @@ export function ResearchCandidateCard({candidate,en,onReview,initialExpanded=fal
         {blocks.filter(block => block.type === "experimentRecord").map(block => <ExperimentMetadataSnapshot key={block.id} runs={(block as any).recordCollection?.runs} links={(block as any).recordCollection?.materialLinks} materials={preview.data?.experimentMaterials} en={en} />)}
         {blocks.map(block=><article className="content-block-card" key={block.id}><h4>{block.title}{block.lifecycle==="archived"?(en?" · archived":" · 已归档"):""}</h4><ContentBlockRenderer block={block} owner={owner} en={en} candidateId={id}/>{block.sourceRefs?.map(source=><p key={source.id} className="research-hint">{source.label||source.value}{source.locator?" · "+Object.values(source.locator).join(" · "):""}{source.delivery==="agentReported"?(en?" · needs verification":" · 待核对"):""}</p>)}</article>)}
       </section>;})}
-      {[...(preview.data?.relations??[]).map(edge=>({edge,removed:false})),...(preview.data?.removedRelations??[]).map(edge=>({edge,removed:true}))].map(({edge,removed})=><p className="group-relation-path" key={edge.id}>{removed?<del>{en?"Remove relation":"移除关系"}</del>:<span>{en?"Save relation":"保存关系"}</span>}<span>{String(label(edge.from))}</span><span>{text(edge.label,en)||edge.type} →</span><span>{String(label(edge.to))}</span></p>)}
+      {[...(preview.data?.relations??[]).map(edge=>({edge,removed:false})),...(preview.data?.removedRelations??[]).map(edge=>({edge,removed:true}))].map(({edge,removed})=><p className="group-relation-path" key={edge.id}>{removed?<del>{en?"Remove relation":"移除关系"}</del>:<span>{en?"Save relation":"保存关系"}</span>}<span>{String(label(edge.from))}</span><span>{relationLabel(text(edge.label,en),edge.type,en)} →</span><span>{String(label(edge.to))}</span></p>)}
     </details>}
     {candidate.status==="applied"&&<div className="candidate-actions">{objects.filter(object=>!object.deleted).map(object=><Link key={object.object.kind+object.object.id} className="button" to={objectUrl(object.object)}>{en?"Open saved object":"查看已保存对象"} · {object.label}</Link>)}</div>}
     {candidate.status==="rejected"&&<p className="research-hint" role="status">{en?"Rejected. No proposed changes were applied.":"已拒绝，此候选未写入科研拓扑。"}</p>}

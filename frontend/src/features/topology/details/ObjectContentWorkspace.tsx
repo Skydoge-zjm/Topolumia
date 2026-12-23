@@ -11,7 +11,7 @@ import { ContentBlockRenderer } from "./ContentBlockRenderer";
 import type { ContentBlock } from "./ContentBlockRenderer";
 import { ContentBlockProvenance } from "./ContentBlockProvenance";
 import { blockTypeChoices, contentBlockIcon, contentBlockLabel } from "./contentBlockPresentation";
-import { useUnsavedChanges } from "@/features/research/useResearch";
+import { useUnsavedChanges } from "@/shared/ui/useUnsavedChanges";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
 import "./details.css";
 
@@ -78,7 +78,7 @@ export function ObjectContentWorkspace({ owner, en, canEdit, allowAdd = true, co
     <section className="content-block-workspace" translate="no">
       {lead}
       {(error || directory.error) && <p role="alert">{error || directory.error?.message}<button className="button" onClick={() => { setError(""); void directory.refetch(); onChanged(); }}>{en ? "Reload latest content" : "载入最新内容"}</button></p>}
-      {initialBlocks === undefined && directory.isPending && <LoadingSkeleton layout="cards" label={en ? "Loading material…" : "载入研究材料…"} />}
+      {initialBlocks === undefined && directory.isPending && <LoadingSkeleton layout="rows" label={en ? "Loading material…" : "载入研究材料…"} />}
       <div className="content-block-list">
         {visible.map((block, index) => (
           <div className="content-block-slot" key={block.id}>
@@ -95,7 +95,7 @@ export function ObjectContentWorkspace({ owner, en, canEdit, allowAdd = true, co
           {canEdit && allowAdd && <div className="content-block-starters">{starters.map(choice => { const Icon = contentBlockIcon(choice.type); return <button key={choice.type} type="button" className="block-type-choice" onClick={() => setAdding({ type: choice.type })}><Icon size={16} aria-hidden="true" /><strong>{choice.label[en ? 1 : 0]}</strong><small>{choice.holds[en ? 1 : 0]}</small></button>; })}</div>}
         </div>
       )}
-      {canEdit && allowAdd && !adding && <div className="content-block-toolbar"><button className="button primary" disabled={Boolean(editing)} onClick={() => { setAdding({}); setEditing(null); }}><Plus size={15} />{en ? "Add content block" : "添加内容块"}</button></div>}
+      {canEdit && allowAdd && !adding && <div className="content-block-toolbar"><button className={materialBlocks.length ? "button primary" : "button"} disabled={Boolean(editing)} onClick={() => { setAdding({}); setEditing(null); }}><Plus size={15} />{en ? "Add content block" : "添加内容块"}</button></div>}
     </section>
   );
   if (rail === undefined) return material;

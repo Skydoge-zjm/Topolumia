@@ -59,7 +59,7 @@ function TopologyWorkspace() {
   useEffect(() => { const timer = setTimeout(() => setQuerySearch(search.trim()), 250); return () => clearTimeout(timer); }, [search]);
   useEffect(() => {
     const focusSearch = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || (event.target as Element).closest?.("input, textarea, [contenteditable], [role=dialog]")) return;
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || (event.target as Element).closest?.("input, textarea, [contenteditable], [role=dialog], [role=alertdialog], [role=listbox]")) return;
       event.preventDefault();
       if (searchInput.current) searchInput.current.focus();
       else {

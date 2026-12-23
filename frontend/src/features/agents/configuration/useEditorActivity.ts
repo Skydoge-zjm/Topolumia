@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useUnsavedChanges } from "@/features/research/useResearch";
+import { useUnsavedChanges } from "@/shared/ui/useUnsavedChanges";
 
 export function useEditorActivity(
   dirty: boolean,

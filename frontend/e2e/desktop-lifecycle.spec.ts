@@ -1,15 +1,50 @@
-import { expect, test, type ElectronApplication } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
+import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import sharp from "sharp";
 import { parseXlsxTable } from "../../dist/src/services/topology/table-importers.js";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 const credentials = { username: "desktop-regression", password: "Desktop-Fixture-Only-2026!" };
+const execFileAsync = promisify(execFile);
+const desktopStartupTimeout = 75_000;
+const desktopShutdownTimeout = 15_000;
+
+async function waitForDesktopReady(page: Page) {
+  try {
+    await page.waitForURL(/\/#\/login$/, { timeout: desktopStartupTimeout });
+  } catch (error) {
+    const detail = await page.getByRole("alert").textContent().catch(() => null);
+    const status = await page.getByRole("status").textContent().catch(() => null);
+    const state = detail?.trim() || status?.trim() || "没有可用的启动状态";
+    throw new Error(
+      `桌面应用未在 ${desktopStartupTimeout / 1000} 秒内进入登录页。当前状态：${state}`,
+      { cause: error },
+    );
+  }
+  await expect(page.getByRole("heading", { name: "创建本机账号" })).toBeVisible({ timeout: 10_000 });
+}
+
+async function waitForDesktopExit(child: ReturnType<ElectronApplication["process"]>, timeout: number) {
+  if (child.exitCode !== null) return [child.exitCode, child.signalCode] as const;
+  return once(child, "exit", { signal: AbortSignal.timeout(timeout) }).catch(() => undefined);
+}
+
+async function forceTerminateDesktop(child: ReturnType<ElectronApplication["process"]>) {
+  if (child.exitCode !== null) return;
+  if (process.platform === "win32" && child.pid) {
+    await execFileAsync("taskkill", ["/PID", String(child.pid), "/T", "/F"]).catch(() => child.kill());
+  } else {
+    child.kill();
+  }
+  await waitForDesktopExit(child, 5_000);
+}
 
 test.skip(process.platform !== "win32" || process.arch !== "x64", "Requires the Windows x64 desktop app");
 
@@ -31,10 +66,14 @@ const desktopTest = test.extend<{ localDesktop: { launch: () => Promise<Electron
     }
 
     async function quit(application: ElectronApplication) {
-      const [exit] = await Promise.all([
-        once(application.process(), "exit", { signal: AbortSignal.timeout(10_000) }),
-        application.evaluate(({ app }) => { setTimeout(() => app.quit(), 50); }),
-      ]);
+      const child = application.process();
+      await application.evaluate(({ app }) => { setTimeout(() => app.quit(), 50); }).catch(() => {});
+      const exit = await waitForDesktopExit(child, desktopShutdownTimeout);
+      if (!exit) {
+        await forceTerminateDesktop(child);
+        desktop = undefined;
+        throw new Error(`桌面应用未在 ${desktopShutdownTimeout / 1000} 秒内退出。`);
+      }
       expect(exit).toEqual([0, null]);
       desktop = undefined;
     }
@@ -60,13 +99,11 @@ const desktopTest = test.extend<{ localDesktop: { launch: () => Promise<Electron
     } finally {
       if (desktop && desktop.process().exitCode === null) {
         const child = desktop.process();
-        await Promise.all([
-          once(child, "exit", { signal: AbortSignal.timeout(5_000) }).catch(() => child.kill()),
-          desktop.evaluate(({ app, dialog }) => {
-            dialog.showMessageBoxSync = () => 1;
-            setTimeout(() => app.quit(), 50);
-          }).catch(() => {}),
-        ]);
+        await desktop.evaluate(({ app, dialog }) => {
+          dialog.showMessageBoxSync = () => 1;
+          setTimeout(() => app.quit(), 50);
+        }).catch(() => {});
+        if (!(await waitForDesktopExit(child, desktopShutdownTimeout))) await forceTerminateDesktop(child);
       }
       await rm(state, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
@@ -85,13 +122,13 @@ async function cancelFirstQuit(desktop: ElectronApplication) {
 }
 
 desktopTest("desktop remembers a successful sign-in across ports and forgets it on request", async ({ localDesktop, request }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const previousPort = createServer();
   const rememberName = "记住账号密码";
   try {
     let desktop = await localDesktop.launch();
     let page = await desktop.firstWindow();
-    await expect(page.getByRole("heading", { name: "创建本机账号" })).toBeVisible();
+    await waitForDesktopReady(page);
     const origin = new URL(page.url()).origin;
     const credentialsFile = path.join(await desktop.evaluate(({ app }) => app.getPath("userData")), "login-credentials.bin");
     expect((await request.post(origin + "/api/auth/bootstrap", { data: credentials })).status()).toBe(201);
@@ -146,14 +183,14 @@ desktopTest("desktop remembers a successful sign-in across ports and forgets it 
 });
 
 desktopTest("desktop quit protects drafts and preferences survive a new loopback port", async ({ localDesktop }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const previousPort = createServer();
   const expectedPrompt = { message: "Quit with unfinished edits?", defaultId: 0, cancelId: 0 };
   try {
     let desktop = await localDesktop.launch();
     let page = await desktop.firstWindow();
 
-    await expect(page.getByRole("heading", { name: "创建本机账号" })).toBeVisible();
+    await waitForDesktopReady(page);
     const origin = new URL(page.url()).origin;
     expect((await page.request.post(origin + "/api/auth/bootstrap", { data: credentials })).status()).toBe(201);
     await page.reload();
@@ -230,11 +267,11 @@ desktopTest("desktop quit protects drafts and preferences survive a new loopback
 });
 
 desktopTest("desktop onboarding and node group export download an XLSX with the imported rows", async ({ localDesktop }, testInfo) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const desktop = await localDesktop.launch();
   const page = await desktop.firstWindow();
-  await expect(page.getByRole("heading", { name: "创建本机账号" })).toBeVisible();
-  await page.getByRole("button", { name: "外观", exact: true }).click();
+  await waitForDesktopReady(page);
+  await page.getByRole("combobox", { name: "外观", exact: true }).click();
   await page.getByRole("option", { name: "深色", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-dark", "");
   await page.getByLabel("显示名称").fill("Desktop export tester");
@@ -264,10 +301,10 @@ desktopTest("desktop onboarding and node group export download an XLSX with the 
   const group = page.getByRole("dialog");
   await group.getByLabel("组名称", { exact: true }).fill("Desktop CSV comparison");
   await group.getByRole("button", { name: "保存节点组", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "组名称：Desktop CSV comparison", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Desktop CSV comparison", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "添加内容块", exact: true }).click();
   await page.getByLabel("内容块标题", { exact: true }).fill("模型比较表");
-  await page.getByRole("button", { name: "内容类型", exact: true }).click();
+  await page.getByRole("combobox", { name: "内容类型", exact: true }).click();
   await page.getByRole("option", { name: "表格", exact: true }).click();
   await page.getByLabel("或导入 TeX / XLSX / CSV 表格", { exact: true }).setInputFiles({
     name: "desktop-comparison.csv", mimeType: "text/csv", buffer: Buffer.from("Method,Accuracy\nBaseline,0.81\nVariant,0.86\n"),

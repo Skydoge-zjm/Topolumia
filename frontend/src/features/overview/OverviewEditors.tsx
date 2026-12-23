@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { researchGoalLimit } from "@domain/research/research-overview";
 import type { OverviewAction, ResearchOverview } from "@domain/research/research-overview";
 import type { ResearchRecord } from "@/features/research/model";
-import { useUnsavedChanges } from "@/features/research/useResearch";
+import { useUnsavedChanges } from "@/shared/ui/useUnsavedChanges";
 import { api, ApiClientError } from "@/shared/lib/api";
 import { overviewKey } from "./overviewQueries";
 import styles from "./OverviewPage.module.css";

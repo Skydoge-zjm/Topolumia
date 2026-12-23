@@ -159,8 +159,8 @@ test("native text supports nested options, syntax errors and stale-save recovery
   );
   await settings.getByRole("button", { name: "保存配置", exact: true }).click();
   await expect(settings.getByRole("alert")).toContainText("配置已被修改");
-  page.once("dialog", (dialog) => dialog.accept());
   await settings.getByRole("button", { name: "重新载入", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "重新载入并放弃修改？" }).getByRole("button", { name: "重新载入" }).click();
   await expect(settings.getByLabel("配置文件内容", { exact: true })).toHaveValue(
     /Another writer/,
   );

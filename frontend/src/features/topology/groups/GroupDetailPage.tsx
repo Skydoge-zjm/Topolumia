@@ -6,7 +6,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { ChevronRight, Ellipsis, FolderTree, Layers, Pencil, Trash2 } from "lucide-react";
 import { api, projectId } from "@/shared/lib/api";
 import { useUiStore } from "@/shared/state/ui";
-import { useResearchPermissions, confirmUnsavedChanges } from "@/features/research/useResearch";
+import { useResearchPermissions } from "@/features/research/useResearch";
 import { objectUrl } from "@/features/research/model";
 import type { Group, ResearchNode, ResearchObjectRef } from "@/features/research/model";
 import { PendingObjectChanges } from "@/features/research/PendingObjectChanges";
@@ -58,7 +58,7 @@ function GroupDetail() {
           {canEdit && <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild><button className="button detail-more" aria-label={en ? "More actions" : "更多操作"}><Ellipsis size={16} /></button></DropdownMenu.Trigger>
             <DropdownMenu.Portal><DropdownMenu.Content className="research-menu" align="end" sideOffset={6}>
-              <DropdownMenu.Item className="research-menu-item" onSelect={() => { if (confirmUnsavedChanges()) setEditing(true); }}><Pencil size={15} />{en ? "Edit group" : "编辑组信息"}</DropdownMenu.Item>
+              <DropdownMenu.Item className="research-menu-item" onSelect={() => setEditing(true)}><Pencil size={15} />{en ? "Edit group" : "编辑组信息"}</DropdownMenu.Item>
               <DropdownMenu.Item className="research-menu-item" onSelect={() => setParent(true)}><FolderTree size={15} />{en ? "Change parent" : "调整上级组"}</DropdownMenu.Item>
               {permissions.deleteNodes && <><DropdownMenu.Separator className="research-menu-separator" /><DropdownMenu.Item className="research-menu-item is-danger" onSelect={() => setDeleting(true)}><Trash2 size={15} />{en ? "Delete group" : "删除节点组"}</DropdownMenu.Item></>}
             </DropdownMenu.Content></DropdownMenu.Portal>

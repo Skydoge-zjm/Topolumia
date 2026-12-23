@@ -29,12 +29,6 @@ function OverviewWorkspace({ project }: { project: string }) {
   const decisions = overview?.attention.filter(item => item.kind !== "running") ?? [];
   const runningCount = (overview?.attention.length ?? 0) - decisions.length;
   const outputs = overview?.artifacts ?? [];
-  const shownTitles = new Set([
-    ...decisions.map(item => text(item.title, en)),
-    ...outputs.map(item => text(item.title, en)),
-    ...(overview?.actions ?? []).map(item => item.text),
-    ...(overview?.upcoming ?? []).map(item => item.title),
-  ]);
 
   return (
     <PageSplitShell>
@@ -53,8 +47,8 @@ function OverviewWorkspace({ project }: { project: string }) {
             )}
           </>}
         />
-        <div className={styles.page}>
-          {query.isPending && <LoadingSkeleton label={en ? "Loading research overview…" : "正在读取研究总览…"} />}
+        <div className="overview-page-content">
+          {query.isPending && <LoadingSkeleton layout="overview" label={en ? "Loading research overview…" : "正在读取研究总览…"} />}
           {query.isError && (
             <div className={styles.errorLine} role="alert">
               <span>{en ? "Could not load the latest overview." : "未能读取最新的研究总览。"} {query.error.message}</span>
@@ -80,7 +74,7 @@ function OverviewWorkspace({ project }: { project: string }) {
                 {!overview.empty && (
                   <RecentSessions items={overview.sessions} attention={overview.attention} canStart={permissions.startAgent} en={en} />
                 )}
-                <RecentProgress items={overview.activity} shownTitles={shownTitles} en={en} />
+                <RecentProgress items={overview.activity} en={en} />
               </aside>
             </div>
           )}
@@ -91,14 +85,26 @@ function OverviewWorkspace({ project }: { project: string }) {
 }
 
 function OverviewStatus({ reviewCount, runningCount, en }: { reviewCount: number; runningCount: number; en: boolean }) {
-  const label = reviewCount ? (en ? reviewCount + " awaiting review" : reviewCount + " 项待你拍板")
-    : runningCount ? (en ? runningCount + " running" : runningCount + " 个会话运行中")
-    : (en ? "Nothing awaiting review" : "无待审事项");
+  if (!reviewCount && !runningCount) return null;
+  const label = reviewCount
+    ? (en ? reviewCount + " awaiting review" : reviewCount + " 项待你拍板")
+    : (en ? runningCount + " running" : runningCount + " 个会话运行中");
+  const content = <><span className={styles.dot} data-status={reviewCount ? "review" : "running"} aria-hidden="true" /><span className={styles.statusText} title={label}>{label}</span></>;
+  if (!reviewCount) return <p className={styles.headerStatus} role="status">{content}</p>;
   return (
-    <p className={styles.headerStatus}>
-      <span className={styles.dot} data-status={reviewCount ? "review" : "running"} aria-hidden="true" />
-      <span className={styles.statusText} title={label}>{label}</span>
-    </p>
+    <button
+      type="button"
+      className={styles.headerStatus}
+      aria-label={en ? `Go to ${label}` : `前往${label}`}
+      title={en ? "Go to items awaiting review" : "前往待你拍板的事项"}
+      onClick={() => {
+        const inbox = document.getElementById("overview-inbox");
+        inbox?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        inbox?.focus({ preventScroll: true });
+      }}
+    >
+      {content}
+    </button>
   );
 }
 
@@ -166,7 +172,7 @@ function attentionDetails(item: OverviewAttention, en: boolean) {
 function DecisionInbox({ items, en }: { items: OverviewAttention[]; en: boolean }) {
   if (!items.length) return null;
   return (
-    <section className={styles.inbox} aria-labelledby="overview-inbox">
+    <section className={styles.inbox} aria-labelledby="overview-inbox" id="overview-inbox" tabIndex={-1}>
       <header className={styles.inboxHead}>
         <span className={styles.dot} data-status="review" aria-hidden="true" />
         <h2 id="overview-inbox" className={styles.sectionTitle}>{en ? "Needs your decision" : "待你拍板"}</h2>
@@ -296,7 +302,7 @@ function RecentSessions({ items, attention, canStart, en }: {
   );
 }
 
-function RecentProgress({ items, shownTitles, en }: { items: ResearchOverview["activity"]; shownTitles: Set<string>; en: boolean }) {
+function RecentProgress({ items, en }: { items: ResearchOverview["activity"]; en: boolean }) {
   if (!items.length) return null;
   return (
     <section className={styles.section} aria-labelledby="overview-progress">
@@ -308,17 +314,16 @@ function RecentProgress({ items, shownTitles, en }: { items: ResearchOverview["a
         {items.map(item => {
           const verb = historyKinds[item.kind]?.[en ? "en" : "zh"] ?? (en ? "Research update" : "科研更新");
           const title = text(item.title, en);
-          const showTitle = title && !shownTitles.has(title);
           const status = ["pending", "deferred", "rejected"].includes(item.outcome) ? historyOutcomes[item.outcome]?.[en ? 1 : 0] : undefined;
+          const statusTone = item.outcome === "rejected" ? "danger" : "review";
           return (
             <li key={item.id}>
               <Link className={styles.itemLink} to={"/records/history/" + encodeURIComponent(item.id)} title={title || undefined}>
                 <span className={styles.itemText}>
-                  <strong>{showTitle ? title : verb}</strong>
-                  {!showTitle && title && <span className="visually-hidden">{title}</span>}
+                  <strong>{title || verb}</strong>
                   <span className={`${styles.meta} ${styles.contextMeta}`}>
-                    {showTitle && <span>{verb}</span>}
-                    {status && <span className={styles.statusLabel} data-status={item.outcome === "rejected" ? undefined : "review"}>{status}</span>}
+                    {title && <span>{verb}</span>}
+                    {status && <span className={styles.statusLabel} data-status={statusTone}>{status}</span>}
                     <OverviewTime value={item.occurredAt} en={en} />
                   </span>
                 </span>

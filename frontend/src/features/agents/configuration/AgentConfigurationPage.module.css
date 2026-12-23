@@ -74,7 +74,7 @@
 .defaultAction { display: grid; place-items: center end; min-width: 76px; }
 .defaultAction:empty { display: none; }
 .defaultLabel { padding: 1px 8px; color: var(--wb-text-2); font-size: 12px; font-weight: 600; }
-.engineActions .inlineButton { min-height: 27px; padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+.engineActions .inlineButton { min-height: var(--control-compact); padding: 2px 8px; font-size: 12px; white-space: nowrap; }
 
 .legacyToggle {
   display: inline-flex;
@@ -104,7 +104,7 @@
   display: inline-flex;
   flex: none;
   align-items: center;
-  min-height: 30px;
+  min-height: var(--control-compact);
   padding: 3px 9px;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -288,7 +288,7 @@
 .page :global(.native-number-control input),
 .settingControl:is(select) {
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--control-form);
   padding: 5px 9px;
   border: 1px solid var(--color-line);
   border-radius: 6px;
@@ -395,7 +395,7 @@
 }
 .curatorInput {
   width: min(220px, 100%);
-  min-height: 34px;
+  min-height: var(--control-form);
   padding: 5px 10px;
   border: 1px solid var(--agent-panel-line);
   border-radius: var(--radius-sm);

@@ -11,6 +11,7 @@ import {
   codexConfigurationArgs,
 } from "../../../src/services/agents/configuration/native-format.js";
 import { claudeSettingsFile } from "../../../src/adapters/agents/shared/native-config.js";
+import { codexMcpConfig } from "../../../src/agent/research-mcp-binding.js";
 import { CodexAppServerDriver } from "../../../src/adapters/agents/codex/codex-app-server-driver.js";
 import { ClaudeCliStreamDriver } from "../../../src/adapters/agents/claude/claude-cli-stream-driver.js";
 import { OpenCodeServer } from "../../../src/adapters/agents/opencode/v1/opencode-server.js";
@@ -242,6 +243,12 @@ test("snapshots retain their values across saves and TOML startup overrides roun
       args.filter((_, index) => index % 2 === 1).join("\n"),
     );
   assert.deepEqual(JSON.parse(JSON.stringify(reconstructed)), config);
+});
+test("Codex research MCP keeps tools visible when the model cannot search tools", () => {
+  const config = codexMcpConfig({ name: "topolumia", command: "node", args: ["mcp.js"], env: {}, cwd: "." });
+  assert.equal("omit_tools_from" in config, false);
+  assert.equal(config.tool_input_schema_max_bytes, 5000);
+  assert.equal(config.required, true);
 });
 test("Codex startup and thread configuration preserve custom settings and merge required research bindings", async (t) => {
   const f = await fixture(t),

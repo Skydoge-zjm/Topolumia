@@ -26,11 +26,11 @@ export function TopologyOutline({ nodes, groups, expanded, selection, en, onTogg
   const additive = (event: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }) => event.ctrlKey || event.metaKey || event.shiftKey;
 
   const nodeRow = (node: ResearchNode, depth: number, keyPrefix = "") => {
-    const Icon = kindIcon(node.kind), key = objectKey(nodeRef(node.id));
+    const Icon = kindIcon(node.kind), key = objectKey(nodeRef(node.id)), label = text(node.label, en);
     return (
       <li key={keyPrefix + node.id}>
-        <button className={"topology-outline-row" + (selection.includes(key) ? " is-selected" : "")} style={{ paddingLeft: 10 + depth * 14, "--kind": kindColor(node.kind) } as CSSProperties} aria-current={selection.includes(key) || undefined} onClick={event => onPick(nodeRef(node.id), additive(event))}>
-          <Icon size={13} aria-hidden="true" /><span>{text(node.label, en)}</span>
+        <button className={"topology-outline-row" + (selection.includes(key) ? " is-selected" : "")} style={{ paddingLeft: 10 + depth * 14, "--kind": kindColor(node.kind) } as CSSProperties} aria-label={label} title={label} aria-current={selection.includes(key) || undefined} onClick={event => onPick(nodeRef(node.id), additive(event))}>
+          <Icon size={13} aria-hidden="true" /><span>{label}</span>
         </button>
       </li>
     );
@@ -44,7 +44,7 @@ export function TopologyOutline({ nodes, groups, expanded, selection, en, onTogg
       <li key={group.id}>
         <div className={"topology-outline-group" + (selection.includes(key) ? " is-selected" : "")} style={{ paddingLeft: 4 + depth * 14 }}>
           <button className="topology-outline-toggle" aria-expanded={open} aria-label={(open ? (en ? "Collapse " : "收起 ") : (en ? "Expand " : "展开 ")) + name} onClick={() => onToggle(group.id)}>{open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>
-          <button className="topology-outline-name" aria-current={selection.includes(key) || undefined} onClick={event => onPick(groupRef(group.id), additive(event))}><span>{name}</span></button>
+          <button className="topology-outline-name" aria-label={name} title={name} aria-current={selection.includes(key) || undefined} onClick={event => onPick(groupRef(group.id), additive(event))}><span>{name}</span></button>
           <span className="count">{inScope}</span>
         </div>
         {open && (children.length > 0 || members.length > 0) && <ul>

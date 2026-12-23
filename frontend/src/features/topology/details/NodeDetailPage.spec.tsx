@@ -1,14 +1,18 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { createMemoryRouter, Route, RouterProvider, Routes } from "react-router-dom";
 import { NodeDetailPage } from "./NodeDetailPage";
 import { useUiStore } from "@/shared/state/ui";
+import { ConfirmHost } from "@/shared/ui/ConfirmHost";
+import { UnsavedNavigationGuard } from "@/app/UnsavedNavigationGuard";
 
 let client: QueryClient;
 afterEach(() => { cleanup(); client?.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("keeps unsaved note text when navigation is cancelled, and discards only after confirmation", async () => {
+  const user = userEvent.setup();
   localStorage.setItem("research-workbench-project", "audit");
   useUiStore.setState({ locale: "en" });
   const node = { id: "note:audit", kind: "note", label: "Audit note", summary: "", status: "active" };
@@ -20,20 +24,28 @@ it("keeps unsaved note text when navigation is cancelled, and discards only afte
     if (url.startsWith("/api/research-relations")) return Response.json({ data: { items: [] }, page: { total: 0, nextCursor: null } });
     return Response.json({ nodes: [node], groups: [], edges: [] });
   }));
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
-  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/topology/nodes/note:audit"]}><Routes><Route path="/topology/nodes/:id" element={<NodeDetailPage />} /><Route path="/topology" element={<h1>Topology list</h1>} /></Routes></MemoryRouter></QueryClientProvider>);
-  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
-  fireEvent.change(screen.getByRole("textbox", { name: "Note body" }), { target: { value: "Unsaved conclusion" } });
-  fireEvent.click(screen.getByRole("link", { name: "Research topology" }));
-  expect(confirm).toHaveBeenCalledTimes(1);
+  const router = createMemoryRouter([{
+    path: "*",
+    element: <>
+      <UnsavedNavigationGuard />
+      <ConfirmHost />
+      <Routes>
+        <Route path="/topology/nodes/:id" element={<NodeDetailPage />} />
+        <Route path="/topology" element={<h1>Topology list</h1>} />
+      </Routes>
+    </>,
+  }], { initialEntries: ["/topology/nodes/note:audit"] });
+  render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  await user.click(await screen.findByRole("button", { name: "Edit" }));
+  await user.clear(screen.getByRole("textbox", { name: "Note body" }));
+  await user.type(screen.getByRole("textbox", { name: "Note body" }), "Unsaved conclusion");
+  await user.click(screen.getByRole("link", { name: "Research topology" }));
+  await user.click(within(await screen.findByRole("alertdialog", { name: "Discard unsaved changes?" })).getByRole("button", { name: "Keep editing" }));
   expect(screen.getByRole("textbox", { name: "Note body" })).toHaveValue("Unsaved conclusion");
-  fireEvent.click(screen.getByRole("button", { name: "Node name：Audit note" }));
-  expect(screen.getByRole("textbox", { name: "Note body" })).toHaveValue("Unsaved conclusion");
-  fireEvent.keyDown(screen.getByRole("textbox", { name: "Node name" }), { key: "Escape" });
-  confirm.mockReturnValue(true);
-  fireEvent.click(screen.getByRole("link", { name: "Research topology" }));
+  await user.click(screen.getByRole("link", { name: "Research topology" }));
+  await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Discard" }));
   await screen.findByRole("heading", { name: "Topology list" });
   expect(screen.queryByRole("textbox", { name: "Note body" })).not.toBeInTheDocument();
-  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 });

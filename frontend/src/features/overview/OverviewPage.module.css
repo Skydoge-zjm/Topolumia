@@ -4,23 +4,25 @@
   gap: 7px;
   margin: 0;
   min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
   color: var(--wb-text-2);
+  font: inherit;
   font-size: 13px;
   font-weight: 500;
+  text-align: start;
 }
+
+button.headerStatus { cursor: pointer; }
+button.headerStatus:hover { background: var(--wb-surface-hover); }
+button.headerStatus:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
 
 .statusText {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.page {
-  display: grid;
-  gap: 18px;
-  width: min(100%, 1080px);
-  margin-inline: auto;
-  padding: 28px 32px 56px;
 }
 
 .columns {
@@ -89,7 +91,7 @@
 .formRow input {
   flex: 1 1 12ch;
   min-width: 0;
-  min-height: 34px;
+  min-height: var(--control-form);
   padding: 5px 9px;
   border: 1px solid var(--wb-border-strong);
   border-radius: 6px;
@@ -99,7 +101,7 @@
 }
 
 .formRow input::placeholder { color: var(--wb-text-muted); }
-.formRow .formButtons button { min-height: 30px; padding: 4px 9px; white-space: nowrap; }
+.formRow .formButtons button { padding-inline: 10px; white-space: nowrap; }
 .errorLine, .formError {
   color: var(--color-danger);
   font-size: 13px;
@@ -140,6 +142,8 @@
   border-radius: 8px;
   background: var(--wb-surface);
 }
+
+.inbox:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; }
 
 .inboxHead {
   display: flex;
@@ -186,6 +190,7 @@
 
 .statusLabel[data-status="review"] { color: var(--wb-review); }
 .statusLabel[data-status="running"] { color: var(--wb-brand-action); }
+.statusLabel[data-status="danger"] { color: var(--status-danger-fg); }
 
 .textAction {
   display: inline-flex;
@@ -294,13 +299,11 @@ time.meta { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 880px) {
-  .page { padding: 22px 18px 40px; }
   .columns { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .context { padding: 16px 0 0; border-inline-start: 0; border-block-start: 1px solid var(--wb-border); }
 }
 
 @media (max-width: 460px) {
-  .page { padding-inline: 14px; }
   .brief { gap: 22px; }
   .inboxRow { flex-wrap: wrap; }
   .inboxRow .itemText { flex-basis: 100%; }

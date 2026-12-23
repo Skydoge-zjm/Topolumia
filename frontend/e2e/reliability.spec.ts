@@ -59,8 +59,8 @@ test("research text keeps its original language and a block conflict can be relo
     );
     const card = page.locator(".research-candidate");
     await expect(card.locator(".agent-markdown")).toHaveText("训练对比");
-    await page.getByRole("button", { name: "语言", exact: true }).click();
-    await page.getByRole("option", { name: "English", exact: true }).click();
+    await page.getByRole("button", { name: "账号菜单", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: "English", exact: true }).click();
     await expect(
       card.getByRole("button", { name: "Accept and save", exact: true }),
     ).toBeVisible();
@@ -92,23 +92,22 @@ test("research text keeps its original language and a block conflict can be relo
       }
       await route.continue();
     });
-    page.once("dialog", (dialog) => dialog.accept());
     await page
       .getByRole("button", { name: "Delete content block", exact: true })
       .click();
-    await expect(page.getByRole("alert")).toContainText("Research object changed");
-    await page
-      .getByRole("alert").getByRole("button", { name: "Reload", exact: true })
-      .click();
-    await expect(page.getByRole("alert")).toHaveCount(0);
+    const deletion = page.getByRole("dialog", { name: /^Delete block:/ });
+    await deletion.getByRole("button", { name: "Delete block", exact: true }).click();
+    await expect(deletion.getByRole("alert")).toContainText("Research object changed");
+    await deletion.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.reload();
     await expect(
       page.getByRole("heading", { name: "Updated evidence", exact: true }),
     ).toBeVisible();
     expect(commands.store.get("blocks", block.id).lifecycle).toBe("active");
-    page.once("dialog", (dialog) => dialog.accept());
     await page
       .getByRole("button", { name: "Delete content block", exact: true })
       .click();
+    await deletion.getByRole("button", { name: "Delete block", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Updated evidence", exact: true }),
     ).toHaveCount(0);

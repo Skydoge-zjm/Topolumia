@@ -75,8 +75,8 @@ export function codexMcpConfig(binding: ResearchMcpBinding, settings: Record<str
       .filter(key => settings[key] !== undefined)
       .map(key => [key, settings[key]]),
   );
+  // Codex chooses the tool surface; omitting "direct" hides every tool from models without tool search.
   return {
-    omit_tools_from: ["direct"],
     tool_input_schema_max_bytes: 5000,
     ...toolSettings,
     command: binding.command,

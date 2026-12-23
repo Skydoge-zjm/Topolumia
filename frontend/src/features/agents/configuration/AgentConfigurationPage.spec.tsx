@@ -14,6 +14,7 @@ import {
   type AgentConfiguration,
 } from "./AgentConfigurationPage";
 import { useUiStore } from "@/shared/state/ui";
+import { ConfirmHost } from "@/shared/ui/ConfirmHost";
 
 let data: AgentConfiguration;
 let requests: Array<{
@@ -137,6 +138,7 @@ async function open() {
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <AgentConfigurationPage />
+        <ConfirmHost />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -268,6 +270,7 @@ it("shows a retryable error instead of fabricated Agent availability", async () 
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <AgentConfigurationPage />
+        <ConfirmHost />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -284,24 +287,22 @@ it("shows a retryable error instead of fabricated Agent availability", async () 
 
 it("preserves an unsaved draft when the engine switch is canceled", async () => {
   const user = await open();
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
-  try {
+  {
     await user.clear(panel().getByRole("combobox", { name: "默认模型" }));
     await user.type(
       panel().getByRole("combobox", { name: "默认模型" }),
       "unsaved-model",
     );
     await user.click(engineButton("Claude Code"));
-    expect(confirm).toHaveBeenCalledOnce();
+    const prompt = await screen.findByRole("alertdialog", { name: "放弃未保存的修改？" });
+    await user.click(within(prompt).getByRole("button", { name: "继续编辑" }));
     expect(panel().getByRole("combobox", { name: "默认模型" })).toHaveValue(
       "unsaved-model",
     );
-    confirm.mockReturnValue(true);
     await user.click(engineButton("Claude Code"));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "放弃修改" }));
     expect(panel().getByRole("combobox", { name: "默认模型" })).toHaveValue(
       "gpt-6-luna",
     );
-  } finally {
-    confirm.mockRestore();
   }
 });

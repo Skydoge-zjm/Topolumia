@@ -1,8 +1,37 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { RecordEditor } from "./RecordEditor";
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it("locks the submitted record fields until the save has completed", async () => {
+  const user = userEvent.setup();
+  let releaseSave!: (response: Response) => void;
+  const fetcher = vi.fn(async (url: string) => {
+    if (url.startsWith("/api/topology")) return Response.json({ nodes: [] });
+    if (url === "/api/research-records")
+      return new Promise<Response>(resolve => { releaseSave = resolve; });
+    throw new Error(`Unexpected runtime request ${url}`);
+  });
+  vi.stubGlobal("fetch", fetcher);
+  const onSaved = vi.fn();
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RecordEditor en={false} canConfirm onSaved={onSaved} onCancel={() => {}} /></QueryClientProvider>);
+
+  await user.type(screen.getByLabelText("记录标题"), "慢保存的纪要");
+  const body = screen.getByLabelText("记录正文");
+  await user.type(body, "提交时的正文");
+  await user.click(screen.getByRole("button", { name: "保存记录" }));
+
+  expect(await screen.findByRole("button", { name: "保存中…" })).toBeDisabled();
+  expect(body).toBeDisabled();
+  await user.type(body, "保存期间的额外正文");
+  expect(body).toHaveValue("提交时的正文");
+
+  releaseSave(Response.json({ id: "record" }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith("record"));
+});
+
 it("authors actual minutes and multiline content without fetching Agent logs", async () => {
   let saved: any;
   const fetcher = vi.fn(async (url: string, options?: RequestInit) => {

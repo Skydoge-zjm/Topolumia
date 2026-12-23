@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -169,8 +170,9 @@ it("paginates exact points and handles a failed run without metrics", async () =
         request.metrics?.length === 4 && request.pointOffset === 100,
     ),
   ).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Data run" }));
-  fireEvent.click(screen.getByRole("option", { name: "Run 2" }));
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("combobox", { name: "Data run" }));
+  await user.click(screen.getByRole("option", { name: "Run 2" }));
   await screen.findByText("No scalar metrics for this run.");
   expect(screen.queryByRole("table")).toBeNull();
 });
@@ -227,10 +229,10 @@ it("keeps two live record blocks isolated in the latest data view", async () => 
 
   await waitFor(() => expect(screen.getAllByRole("region", { name: "Experiment data" })).toHaveLength(2));
   const regions = screen.getAllByRole("region", { name: "Experiment data" });
-  await within(regions[0]).findByRole("button", { name: "Data run" });
-  await within(regions[1]).findByRole("button", { name: "Data run" });
-  expect(within(regions[0]).getByRole("button", { name: "Data run" })).toHaveTextContent("Block A run");
-  expect(within(regions[1]).getByRole("button", { name: "Data run" })).toHaveTextContent("Block B run");
+  await within(regions[0]).findByRole("combobox", { name: "Data run" });
+  await within(regions[1]).findByRole("combobox", { name: "Data run" });
+  expect(within(regions[0]).getByRole("combobox", { name: "Data run" })).toHaveTextContent("Block A run");
+  expect(within(regions[1]).getByRole("combobox", { name: "Data run" })).toHaveTextContent("Block B run");
   const overviewUrls = fetch.mock.calls.map(([url]) => url).filter((url) => url.includes("/experiment?blockId="));
   expect(overviewUrls).toEqual(expect.arrayContaining([
     "/api/research-nodes/experiment/experiment?blockId=block%3Aa",

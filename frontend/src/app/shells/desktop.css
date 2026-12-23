@@ -73,11 +73,6 @@
   color: var(--color-ink);
 }
 
-.desktop-language-option[data-state="checked"] {
-  font-weight: 650;
-  color: var(--color-ink);
-}
-
 .desktop-connection {
   margin-inline-end: 4px;
   color: var(--color-muted);

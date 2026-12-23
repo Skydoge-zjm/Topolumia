@@ -4,7 +4,8 @@
  * above the sheet (menus, dialogs, the lightbox) carry a border and a shadow.
  */
 .main:has(> .detail-sheet) { background: var(--color-canvas); }
-.research-detail.detail-sheet { max-width: 1360px; padding: 24px 28px 40px; border: 1px solid var(--color-line-soft); border-radius: var(--radius-md); background: var(--color-panel); }
+/* The work area is already the sheet; the detail page sits on it without a second frame. */
+.research-detail.detail-sheet { max-width: 1360px; margin-inline: auto; padding: 4px 4px 40px; border: 0; border-radius: 0; background: transparent; }
 .research-detail.detail-sheet.is-experiment { max-width: 1680px; }
 .research-detail.detail-sheet.is-new { max-width: 860px; }
 
@@ -26,7 +27,7 @@
 .detail-facts dt, .experiment-overview dt { color: var(--color-muted); font-size: 12px; }
 .detail-facts dd, .experiment-overview dd { display: flex; align-items: center; gap: 10px; min-height: 24px; margin: 2px 0 0; font-size: 14px; }
 .detail-facts dd strong, .experiment-overview dd strong { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.detail-facts dd .button { min-height: 26px; padding: 0 8px; font-size: 12px; }
+.detail-facts dd .button { min-height: var(--control-compact); padding: 0 8px; font-size: 12px; }
 
 /* The bibliography belongs to the sheet too. */
 .research-detail .research-bibliography { margin: 0 0 20px; padding: 12px 0; border: 0; border-block: 1px solid var(--color-line-soft); border-radius: 0; background: none; }
@@ -57,7 +58,7 @@
 .research-workspace .detail-rail h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; color: var(--color-muted); font-size: 12px; font-weight: 600; line-height: 1.5; }
 .detail-rail-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .research-workspace .detail-rail-heading h2 { margin: 0; }
-.detail-rail-heading .button { min-height: 28px; padding: 0 8px; font-size: 12px; }
+.detail-rail-heading .button { min-height: var(--control-compact); padding: 0 8px; font-size: 12px; }
 .block-outline, .detail-group-list, .relation-list { margin: 0; padding: 0; list-style: none; }
 .block-outline > li { display: flex; align-items: center; margin-left: -18px; border-radius: 5px; }
 .block-outline > li > button { display: flex; flex: 1; align-items: center; gap: 7px; min-width: 0; padding: 4px 6px; border: 0; border-radius: 5px; background: none; color: var(--color-ink-soft); font-size: 14px; text-align: left; }
@@ -122,12 +123,12 @@
 .content-block-workspace > .research-pagination { justify-content: space-between; align-items: center; margin: 0; padding: 12px 0; border-top: 1px solid var(--color-line-soft); color: var(--color-muted); font-size: 12px; }
 .content-block-empty { padding: 28px 0 8px; }
 .research-workspace .content-block-empty h3 { margin: 0 0 12px; color: var(--color-ink-soft); font-size: 14px; font-weight: 500; }
-.content-block-starters, .block-type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px; }
-.content-block-starters { max-width: 720px; }
+.content-block-starters, .block-type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 208px), 1fr)); gap: 8px; }
+.content-block-starters { max-width: 880px; }
 .block-type-choice { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 1px 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--color-line); border-radius: 7px; background: var(--color-panel); color: var(--color-ink); text-align: left; }
 .block-type-choice > svg { color: var(--color-muted); }
 .block-type-choice > strong { font-size: 14px; font-weight: 600; }
-.block-type-choice > small { grid-column: 2; color: var(--color-muted); font-size: 12px; font-weight: 400; line-height: 1.4; }
+.block-type-choice > small { grid-column: 2; color: var(--color-muted); font-size: 12px; font-weight: 400; line-height: 1.4; text-wrap: pretty; word-break: keep-all; overflow-wrap: anywhere; }
 .block-type-choice:hover { border-color: var(--color-mint); }
 .block-type-choice[aria-pressed=true] { border-color: var(--color-mint); background: var(--color-mint-soft); }
 .block-type-choice[aria-pressed=true] > svg { color: var(--color-mint); }
@@ -340,7 +341,7 @@
   .metric-editor-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
-  .research-detail.detail-sheet { padding: 20px 16px 28px; }
+  .research-detail.detail-sheet { padding: 0 0 28px; }
   .content-block-card > header { margin-left: 0; }
   .content-block-quote.has-translation { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .content-block-editor-head { grid-template-columns: minmax(0, 1fr); }

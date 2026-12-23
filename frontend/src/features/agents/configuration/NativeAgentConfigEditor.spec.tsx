@@ -122,7 +122,7 @@ it("keeps the common form and native text in sync while preserving custom nested
   await openCommon(f.user);
   const model = screen.getByRole("combobox", { name: "默认模型" });
   expect(model).toHaveValue("custom-model");
-  expect(screen.getByRole("button", { name: "推理强度" })).toHaveTextContent(
+  expect(screen.getByRole("combobox", { name: "推理强度" })).toHaveTextContent(
     "高",
   );
   await f.user.clear(model);
@@ -131,7 +131,7 @@ it("keeps the common form and native text in sync while preserving custom nested
     "another-model",
   );
   await openCommon(f.user);
-  await f.user.click(screen.getByRole("button", { name: "推理强度" }));
+  await f.user.click(screen.getByRole("combobox", { name: "推理强度" }));
   await f.user.click(screen.getByRole("option", { name: "中" }));
   await f.user.click(screen.getByRole("button", { name: "保存配置" }));
   await waitFor(() => expect(f.requests).toHaveLength(1));
@@ -178,7 +178,7 @@ it("blocks common form edits and saving until invalid native syntax is repaired"
   await f.user.paste('model = "unfinished');
   expect(screen.getByRole("button", { name: "保存配置" })).toBeDisabled();
   await openCommon(f.user);
-  expect(screen.getByRole("button", { name: "推理强度" })).toBeDisabled();
+  expect(screen.getByRole("combobox", { name: "推理强度" })).toBeDisabled();
   expect(screen.getByRole("alert")).toHaveTextContent("请检查配置语法");
   expect(f.requests).toHaveLength(0);
   const repaired = await openSource(f.user);
@@ -200,7 +200,7 @@ it("preserves detailed Claude permission rules when changing the default mode", 
     '{"model":"gpt-6-luna","permissions":{"allow":["Read"],"deny":["Read(.env)"],"defaultMode":"default"},"env":{"PROVIDER":"lab"}}',
   );
   await openCommon(f.user);
-  await f.user.click(screen.getByRole("button", { name: "权限模式" }));
+  await f.user.click(screen.getByRole("combobox", { name: "权限模式" }));
   await f.user.click(screen.getByRole("option", { name: "自动允许文件编辑" }));
   expect(parseConfig("claude", (await openSource(f.user)).value)).toMatchObject(
     {
@@ -278,7 +278,7 @@ it("edits V2 default permission without deleting ordered exceptions or provider 
   expect(screen.getByRole("combobox", { name: "默认模型" })).toHaveValue(
     "lab/reasoner#high",
   );
-  await f.user.click(screen.getByRole("button", { name: "工具权限" }));
+  await f.user.click(screen.getByRole("combobox", { name: "工具权限" }));
   await f.user.click(screen.getByRole("option", { name: "自动允许" }));
   const parsed = JSON.parse((await openSource(f.user)).value);
   expect(parsed.permissions).toEqual([

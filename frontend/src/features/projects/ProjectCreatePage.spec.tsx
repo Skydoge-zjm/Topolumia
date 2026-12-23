@@ -408,9 +408,9 @@ it("completes SSH login in place without submitting the parent project form", as
   );
   await user.click(screen.getByRole("radio", { name: "SSH directory" }));
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "SSH host" })).toBeEnabled(),
+    expect(screen.getByRole("combobox", { name: "SSH host" })).toBeEnabled(),
   );
-  await user.click(screen.getByRole("button", { name: "SSH host" }));
+  await user.click(screen.getByRole("combobox", { name: "SSH host" }));
   await user.click(
     screen.getByRole("option", { name: "GPU server · Disconnected" }),
   );

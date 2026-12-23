@@ -78,13 +78,14 @@ test("notes, multi-run records, versioned material links and temporary compariso
     ).toHaveLength(1);
     await page.locator(".note-body-workspace").getByRole("button", { name: "编辑", exact: true }).click();
     await page.getByRole("textbox", { name: "笔记正文", exact: true }).fill("尚未保存的研究结论");
-    page.once("dialog", dialog => dialog.dismiss());
-    await page.getByRole("button", { name: "关系与来源", exact: true }).click();
+    await page.getByRole("link", { name: "科研拓扑", exact: true }).first().click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "继续编辑", exact: true }).click();
     await expect(page.getByRole("textbox", { name: "笔记正文", exact: true })).toHaveValue("尚未保存的研究结论");
-    page.once("dialog", dialog => dialog.accept());
-    await page.getByRole("button", { name: "关系与来源", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "科研关系", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "研究材料", exact: true }).click();
+    await page.getByRole("link", { name: "科研拓扑", exact: true }).first().click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "放弃修改", exact: true }).click();
+    await expect(page).toHaveURL(/#\/topology$/);
+    await expect(page.getByRole("button", { name: "新建节点组", exact: true })).toBeVisible();
+    await page.goto(app.url + "/#/topology/nodes/" + encodeURIComponent(note.id));
     await expect(page.getByText("核对不同运行的实际条件和结果。", { exact: true })).toBeVisible();
 
     const experiment = app.researchNodes.createNode(
@@ -99,7 +100,7 @@ test("notes, multi-run records, versioned material links and temporary compariso
     await page
       .getByRole("textbox", { name: "内容块标题", exact: true })
       .fill("训练过程");
-    await page.getByRole("button", { name: "内容类型", exact: true }).click();
+    await page.getByRole("combobox", { name: "内容类型", exact: true }).click();
     await page
       .getByRole("option", { name: "实验记录", exact: true })
       .click();
@@ -157,12 +158,11 @@ test("notes, multi-run records, versioned material links and temporary compariso
       })
       .toBe(true);
     await page.getByRole("button", { name: "数据表", exact: true }).click();
+    const dataTable = page.getByRole("region", { name: "实验数据", exact: true });
+    await expect(dataTable).toBeVisible();
+    await expect(dataTable.getByRole("columnheader")).toHaveCount(5);
     await expect(
-      page.getByRole("region", { name: "实验数据", exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole("columnheader")).toHaveCount(5);
-    await expect(
-      page.getByRole("cell", { name: "1", exact: true }).first(),
+      dataTable.getByRole("cell", { name: "1", exact: true }).first(),
     ).toBeVisible();
     await page.getByRole("button", { name: "曲线", exact: true }).click();
 
@@ -170,7 +170,7 @@ test("notes, multi-run records, versioned material links and temporary compariso
     await page
       .getByRole("textbox", { name: "内容块标题", exact: true })
       .fill("微调配置");
-    await page.getByRole("button", { name: "内容类型", exact: true }).click();
+    await page.getByRole("combobox", { name: "内容类型", exact: true }).click();
     await page.getByRole("option", { name: "文件", exact: true }).click();
     await page.getByLabel("上传文件", { exact: true }).setInputFiles(
       [1, 2, 3].map((run) => ({
@@ -183,14 +183,13 @@ test("notes, multi-run records, versioned material links and temporary compariso
     await expect(page.locator(".asset-text-preview")).toContainText(
       "batch_size: 32",
     );
-    await page.getByRole("button", { name: "运行与材料", exact: true }).click();
     const run1 = page
       .locator(".experiment-run-item")
       .filter({ hasText: "Run 1" });
     await run1.getByRole("button", { name: "关联材料", exact: true }).click();
     let dialog = page.getByRole("dialog");
     await dialog
-      .getByRole("button", { name: "材料中的具体项", exact: true })
+      .getByRole("combobox", { name: "材料中的具体项", exact: true })
       .click();
     await page.getByRole("option", { name: "run-1.yaml", exact: true }).click();
     await dialog.getByRole("button", { name: "关联", exact: true }).click();
@@ -225,17 +224,16 @@ test("notes, multi-run records, versioned material links and temporary compariso
       (block) => block.id === tableView.allocation["block:table"],
     );
     await page.reload();
-    await page.getByRole("button", { name: "运行与材料", exact: true }).click();
     await page
       .locator(".experiment-run-item")
       .filter({ hasText: "Run 2" })
       .getByRole("button", { name: "关联材料", exact: true })
       .click();
     dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "研究材料", exact: true }).click();
+    await dialog.getByRole("combobox", { name: "研究材料", exact: true }).click();
     await page.getByRole("option", { name: "运行配置表", exact: true }).click();
     await dialog
-      .getByRole("button", { name: "材料中的具体项", exact: true })
+      .getByRole("combobox", { name: "材料中的具体项", exact: true })
       .click();
     await page
       .getByRole("option", { name: "表格中的一行", exact: true })
@@ -266,8 +264,8 @@ test("notes, multi-run records, versioned material links and temporary compariso
       actor,
     );
     await page.reload();
-    await page.getByRole("button", { name: "运行与材料", exact: true }).click();
-    await page.getByRole("button", { name: "运行配置表", exact: true }).click();
+    await page.getByRole("button", { name: "查看详情：Run 2", exact: true }).click();
+    await page.locator(".run-detail").getByRole("button", { name: "运行配置表", exact: true }).click();
     await expect(
       page.getByRole("dialog").getByRole("cell", { name: "16", exact: true }),
     ).toBeVisible();
@@ -323,17 +321,16 @@ test("notes, multi-run records, versioned material links and temporary compariso
       actor,
     );
     await page.reload();
-    await page.getByRole("button", { name: "运行与材料", exact: true }).click();
     await page
       .locator(".experiment-run-item")
       .filter({ hasText: "Run 3" })
       .getByRole("button", { name: "关联材料", exact: true })
       .click();
     dialog = page.getByRole("dialog");
-    await dialog.getByRole("button", { name: "研究材料", exact: true }).click();
+    await dialog.getByRole("combobox", { name: "研究材料", exact: true }).click();
     await page.getByRole("option", { name: "上传配置表", exact: true }).click();
     await dialog
-      .getByRole("button", { name: "材料中的具体项", exact: true })
+      .getByRole("combobox", { name: "材料中的具体项", exact: true })
       .click();
     await page
       .getByRole("option", { name: "文件表格行：configs.xlsx", exact: true })
@@ -346,7 +343,8 @@ test("notes, multi-run records, versioned material links and temporary compariso
     ).toBeVisible();
     await dialog.getByRole("button", { name: "关联", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button", { name: "上传配置表", exact: true }).click();
+    await page.getByRole("button", { name: "查看详情：Run 3", exact: true }).click();
+    await page.locator(".run-detail").getByRole("button", { name: "上传配置表", exact: true }).click();
     await expect(
       page.getByRole("dialog").getByRole("cell", { name: "16", exact: true }),
     ).toBeVisible();
@@ -453,8 +451,8 @@ test("notes, multi-run records, versioned material links and temporary compariso
       path: runtimeArtifact("self-review/experiment-record-mobile.png"),
       fullPage: true,
     });
-    page.once("dialog", dialog => dialog.accept());
     await page.locator(".content-block-card").filter({ has: page.getByRole("heading", { name: "训练过程（修订）", exact: true }) }).getByRole("button", { name: "删除内容块", exact: true }).click();
+    await page.getByRole("dialog", { name: "删除内容块：训练过程（修订）" }).getByRole("button", { name: "删除内容块", exact: true }).click();
     await expect(page.getByRole("heading", { name: "训练过程（修订）", exact: true })).toHaveCount(0);
     await expect(page.getByRole("figure")).toHaveCount(0);
     expect(c.records.overview(experiment.id, actor).runs.every(run => run.records.length === 0)).toBe(true);

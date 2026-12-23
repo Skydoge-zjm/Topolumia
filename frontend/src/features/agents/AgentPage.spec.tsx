@@ -387,6 +387,10 @@ describe("Agent workspace interactions", () => {
   });
   it("preserves the reading position on new output and when switching sessions", async () => {
     const user = await open();
+    // Let the initial scroll-to-latest frame settle before starting a user scroll.
+    await act(async () => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
     const scroll = document.querySelector<HTMLDivElement>(
       ".conversation-scroll",
     )!;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useUnsavedChanges } from "@/features/research/useResearch";
+import { useUnsavedChanges } from "@/shared/ui/useUnsavedChanges";
 import { api, projectId } from "@/shared/lib/api";
 import { SettingsRow } from "@/features/settings/SettingsPrimitives";
 import styles from "./AgentConfigurationPage.module.css";

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Monitor, Plus, Server, X } from "lucide-react";
 import { api } from "@/shared/lib/api";
+import { confirmAction } from "@/shared/ui/confirm";
 import { SelectMenu } from "../../../shared/ui/SelectMenu";
 import { settingsPaths } from "@/features/settings/settingsPaths";
 import { SettingsContext, SettingsStatus } from "@/features/settings/SettingsPrimitives";
@@ -389,16 +390,16 @@ export function SshEnvironmentSelector({
                               className="button"
                               disabled={busy === p.id}
                               onClick={() => {
-                                if (
-                                  window.confirm(
-                                    en
-                                      ? `Remove ${p.name}? The remote host will not be changed.`
-                                      : `移除连接“${p.name}”？远程主机不会被修改。`,
-                                  )
-                                ) {
+                                void confirmAction({
+                                  title: en ? `Remove ${p.name}?` : `移除连接“${p.name}”？`,
+                                  body: en ? "The saved connection is removed. The remote host will not be changed." : "只移除保存的连接，远程主机不会被修改。",
+                                  confirmLabel: en ? "Remove" : "移除",
+                                  tone: "danger",
+                                }).then(accepted => {
+                                  if (!accepted) return;
                                   if (selectedId === p.id) onSelect("");
                                   void action(p.id, "");
-                                }
+                                });
                               }}
                             >
                               {en ? "Remove" : "移除"}

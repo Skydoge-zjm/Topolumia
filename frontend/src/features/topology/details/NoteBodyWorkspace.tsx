@@ -3,7 +3,8 @@ import { Eye, Pencil } from "lucide-react";
 import { api } from "@/shared/lib/api";
 import { objectBase } from "@/features/research/model";
 import type { ResearchObjectRef } from "@/features/research/model";
-import { useUnsavedChanges } from "@/features/research/useResearch";
+import { useUnsavedChanges } from "@/shared/ui/useUnsavedChanges";
+import { confirmDiscard } from "@/shared/ui/confirm";
 import { ContentBlockRenderer } from "./ContentBlockRenderer";
 import { ContentBlockProvenance } from "./ContentBlockProvenance";
 import type { ContentBlock } from "./ContentBlockRenderer";
@@ -148,7 +149,8 @@ export function NoteBodyWorkspace({
               type="button"
               className="button"
               disabled={saving}
-              onClick={() => {
+              onClick={async () => {
+                if (dirty && !(await confirmDiscard(en))) return;
                 setDirty(false);
                 setEditing(false);
                 setError("");

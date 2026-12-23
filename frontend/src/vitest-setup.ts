@@ -15,7 +15,17 @@ if (typeof window !== "undefined" && typeof window.matchMedia !== "function")
     dispatchEvent: () => false,
   })) as typeof window.matchMedia;
 
+if (typeof HTMLElement !== "undefined") {
+  HTMLElement.prototype.scrollIntoView ??= () => {};
+  HTMLElement.prototype.hasPointerCapture ??= () => false;
+  HTMLElement.prototype.setPointerCapture ??= () => {};
+  HTMLElement.prototype.releasePointerCapture ??= () => {};
+}
+
 export const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  window.sessionStorage.removeItem("research-workbench-project");
+});
 afterAll(() => server.close());

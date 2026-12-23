@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Plug, RefreshCw } from "lucide-react";
 import { api, projectId } from "@/shared/lib/api";
+import { confirmDiscard } from "@/shared/ui/confirm";
 import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
@@ -331,17 +332,14 @@ export function AgentConfigurationPage() {
   };
   const chooseAgent = (id: string) => {
     if (allBusy || id === agent?.id) return;
-    if (
-      editor.dirty &&
-      !window.confirm(
-        localeText(en, "放弃未保存的配置？", "Discard unsaved configuration?"),
-      )
-    )
-      return;
-    setEditor(idleEditor);
-    setNotice("");
-    configure.reset();
-    setSelection(id);
+    const select = () => {
+      setEditor(idleEditor);
+      setNotice("");
+      configure.reset();
+      setSelection(id);
+    };
+    if (!editor.dirty) return select();
+    void confirmDiscard(en, localeText(en, "当前引擎的配置修改尚未保存。", "Configuration changes for this engine have not been saved.")).then(accepted => { if (accepted) select(); });
   };
   const runtimeStatus = agent && (
     <RuntimeStatus
