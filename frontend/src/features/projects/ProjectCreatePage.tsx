@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, projectId } from "@/shared/lib/api";
+import { api, projectId, setProjectId } from "@/shared/lib/api";
 import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
@@ -69,10 +69,7 @@ export function ProjectCreatePage() {
           workspace: workspaceChoice(workspace),
         }),
       });
-      window.localStorage.setItem(
-        "research-workbench-project",
-        result.project.id,
-      );
+      setProjectId(result.project.id);
       void client.invalidateQueries({
         queryKey: ["collaboration-context", result.project.id],
       });

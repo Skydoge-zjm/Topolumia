@@ -18,3 +18,19 @@ it("renders meaningful review outcomes with separate user and Agent attribution 
   await waitFor(() => expect(requests.some(url => new URL(url, "http://fixture").searchParams.get("q") === "实验")).toBe(true));
   expect(requests.every(url => url.startsWith("/api/research-history"))).toBe(true);
 });
+
+
+it("debounces rapid research-history searches and keeps only the final query", async () => {
+  const searches: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    searches.push(new URL(url, "http://fixture").searchParams.get("q") ?? "");
+    return Response.json({ total: 0, nextOffset: null, items: [] });
+  }));
+  render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ResearchHistoryPanel en={false} /></QueryClientProvider></MemoryRouter>);
+  const input = screen.getByLabelText("搜索科研历程");
+  fireEvent.change(input, { target: { value: "a" } });
+  fireEvent.change(input, { target: { value: "attention" } });
+  await new Promise(resolve => window.setTimeout(resolve, 320));
+  await waitFor(() => expect(searches).toContain("attention"));
+  expect(searches.filter(Boolean)).toEqual(["attention"]);
+});

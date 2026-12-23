@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Copy, Plus, Trash2, Users } from "lucide-react";
 import { copyText } from "@/shared/lib/copyText";
-import { api, projectId } from "@/shared/lib/api";
+import { api, projectId, setProjectId } from "@/shared/lib/api";
 import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
 import { LoadingSkeleton } from "@/shared/ui/LoadingSkeleton";
@@ -29,7 +29,7 @@ export function ProjectsPage() {
   const canCollaborate =
     admin || context.data?.permissions?.includes("project.manageMembers");
   const openProject = (id: string) => {
-    window.localStorage.setItem("research-workbench-project", id);
+    setProjectId(id);
     navigate("/overview");
   };
   const roleLabel = (role?: string) =>
@@ -205,7 +205,7 @@ export function ProjectsPage() {
           onClose={() => setDeleting(null)}
           onDeleted={async (result) => {
             if (projectId() === deleting.id)
-              window.localStorage.removeItem("research-workbench-project");
+              setProjectId();
             await client.cancelQueries({
               predicate: (entry) => entry.queryKey.includes(deleting.id),
             });

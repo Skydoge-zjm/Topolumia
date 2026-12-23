@@ -24,5 +24,8 @@ if (typeof HTMLElement !== "undefined") {
 
 export const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
-afterEach(() => server.resetHandlers());
+afterEach(() => {
+  server.resetHandlers();
+  window.sessionStorage.removeItem("research-workbench-project");
+});
 afterAll(() => server.close());

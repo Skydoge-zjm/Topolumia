@@ -4,7 +4,7 @@
 
 [App.tsx](../../../frontend/src/app/App.tsx) 负责身份、项目上下文与按路由懒加载。领域数据通过查询缓存读取；界面局部展开、草稿和滚动状态留在对应组件或 Hook，不把整份会话塞入全局 UI Store。
 
-[shared/lib/api.ts](../../../frontend/src/shared/lib/api.ts) 统一请求与项目绑定。跨项目查询键必须包含项目身份；项目切换不能复用其他项目的结果。
+[shared/lib/api.ts](../../../frontend/src/shared/lib/api.ts) 统一请求与项目绑定。工作区项目在标签页会话存储中固定，首次打开时从最近选择的项目初始化。同源其他标签页切换项目不会改变本标签页的请求范围；当前标签页主动切换才会更新范围。跨项目查询键必须包含项目身份；项目切换不能复用其他项目的结果。
 
 ## 网页与桌面外壳
 
@@ -23,6 +23,8 @@ Windows x64 版使用 Electron 和 NSIS 安装包。主窗口先加载安装包�
 首次账号建立后，桌面按账号保存引导进度。引导调用本机 Agent 探测，选择跳过后可立即关联工作目录。项目准备复用工作区绑定和 Agent 配置。可选示例通过项目数据库事务写入，使用标准科研对象和待审候选。上手清单读取当前项目的拓扑、会话与审阅状态，关闭和完成状态随桌面偏好保存。 [首次引导](../../../frontend/src/features/onboarding/OnboardingWizard.tsx) · [示例写入](../../../src/services/research/onboarding-examples.ts)
 
 项目目录表单通过平台接口选择目录。Electron 主进程核对请求来自工作台主窗口，且页面地址属于它实际启动的本机项目服务时，打开系统目录对话框。其他服务目录和 SSH 目录使用工作台内的目录浏览器。选中的路径统一交给项目服务验证。 [平台接口](../../../frontend/src/shared/platform/desktop.ts) · [项目工作区表单](../../../frontend/src/features/projects/ProjectWorkspaceFields.tsx)
+
+科研历程与纪要视图、筛选条件及分页位置保存在路由查询参数中，从详情返回时恢复原列表状态。历史和纪要搜索输入即时更新地址栏，查询在短暂静默后才提交，减少连续输入触发的重复请求。 [研究记录页面](../../../frontend/src/features/research/records/ResearchRecordsPage.tsx) · [科研历程面板](../../../frontend/src/features/research/history/ResearchHistoryPanel.tsx)
 
 ## 页面加载
 

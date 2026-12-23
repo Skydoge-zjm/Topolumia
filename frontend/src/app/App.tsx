@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, projectId } from "@/shared/lib/api";
+import { api, projectId, setProjectId } from "@/shared/lib/api";
 import { useLocalizedDom } from "@/shared/lib/i18n";
 import { desktop } from "@/shared/platform/desktop";
 import { useUiStore } from "@/shared/state/ui";
@@ -167,7 +167,7 @@ export function App() {
     if (id) {
       setActorId(id);
       if (desktop && setupMode) {
-        window.localStorage.removeItem("research-workbench-project");
+        setProjectId();
         saveFirstRun(id, state);
       }
       setFirstRun(state);
@@ -197,7 +197,7 @@ export function App() {
           onLoggedIn={loggedIn}
           onChange={updateFirstRun}
           onFinish={(project, examples) => {
-            window.localStorage.setItem("research-workbench-project", project);
+            setProjectId(project);
             updateFirstRun({ stage: "checklist", projectId: project, examples, completed: [] });
             navigate("/overview", { replace: true });
           }}
@@ -255,10 +255,10 @@ function Workbench({ actorId, checklist, onChecklistChange, onSignedOut }: {
   useEffect(() => {
     if (area !== "workspace" || !context.data) return;
     if (!project) {
-      window.localStorage.removeItem("research-workbench-project");
+      setProjectId();
       navigate("/projects", { replace: true });
     } else if (project.id !== projectId()) {
-      window.localStorage.setItem("research-workbench-project", project.id);
+      setProjectId(project.id);
     }
   }, [area, context.data, project, navigate]);
 

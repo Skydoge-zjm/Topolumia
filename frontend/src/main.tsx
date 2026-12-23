@@ -6,6 +6,7 @@ import { App } from "./app/App";
 import { ConfirmHost } from "./shared/ui/ConfirmHost";
 import { UnsavedNavigationGuard } from "./app/UnsavedNavigationGuard";
 import { desktop } from "./shared/platform/desktop";
+import { initializeProjectContext } from "./shared/lib/api";
 import { initializeAppearance } from "./shared/platform/appearance";
 import { restoreDesktopUiPreferences } from "./shared/state/ui";
 import "./app/app.css";
@@ -30,6 +31,7 @@ const router = createHashRouter([{
 }]);
 
 if (desktop) document.documentElement.dataset.desktop = "";
+initializeProjectContext();
 initializeAppearance();
 
 const queryClient = new QueryClient({

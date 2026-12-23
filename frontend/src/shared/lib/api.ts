@@ -14,12 +14,31 @@ export class ApiClientError extends Error {
   }
 }
 
+const projectStorageKey = "research-workbench-project";
+
+/** Freeze the active project for this browser tab before the app starts issuing queries. */
+export function initializeProjectContext() {
+  if (window.sessionStorage.getItem(projectStorageKey) === null)
+    window.sessionStorage.setItem(
+      projectStorageKey,
+      window.localStorage.getItem(projectStorageKey) ?? "",
+    );
+}
+
+export function setProjectId(nextProjectId?: string) {
+  const previousProjectId = projectId();
+  window.sessionStorage.setItem(projectStorageKey, nextProjectId ?? "");
+  if (nextProjectId) window.localStorage.setItem(projectStorageKey, nextProjectId);
+  else if (window.localStorage.getItem(projectStorageKey) === previousProjectId)
+    window.localStorage.removeItem(projectStorageKey);
+}
+
 export async function api<T>(
   path: string,
   options: RequestInit = {},
   cached?: T,
 ): Promise<T> {
-  const projectId = window.localStorage.getItem("research-workbench-project");
+  const projectId = projectIdForRequest();
   const headers = new Headers(options.headers);
   if (options.body && !headers.has("content-type"))
     headers.set("content-type", "application/json");
@@ -44,5 +63,10 @@ export async function api<T>(
 }
 
 export function projectId(): string {
-  return window.localStorage.getItem("research-workbench-project") ?? "";
+  return projectIdForRequest();
+}
+
+function projectIdForRequest() {
+  const tabProjectId = window.sessionStorage.getItem(projectStorageKey);
+  return tabProjectId ?? window.localStorage.getItem(projectStorageKey) ?? "";
 }

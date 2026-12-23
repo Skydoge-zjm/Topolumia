@@ -19,10 +19,22 @@ import "./experiment-records.css";
 export function ExperimentsPage() {
   const [params, setParams] = useSearchParams();
   const recordsView = params.get("view") === "records";
+  const setView = (showRecords: boolean) => {
+    const next = new URLSearchParams(params);
+    if (showRecords) next.set("view", "records");
+    else next.delete("view");
+    setParams(next, { replace: true });
+  };
   const en = useUiStore((state) => state.locale) === "en",
     permissions = useResearchPermissions();
-  const [compare, setCompare] = useState(false),
-    [filter, setFilter] = useState("all");
+  const [compare, setCompare] = useState(false);
+  const filter = params.get("filter") ?? "all";
+  const setFilter = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value === "all") next.delete("filter");
+    else next.set("filter", value);
+    setParams(next, { replace: true });
+  };
   const experiments = useQuery({
     queryKey: ["research-experiments", projectId()],
     queryFn: () => api<ExperimentIndex>("/api/research-experiments"),
@@ -40,10 +52,10 @@ export function ExperimentsPage() {
   return (
     <section translate="no" className="research-workspace wb-page">
       <h1 className="visually-hidden">{en ? "Experiments" : "实验"}</h1>
-      <PageBar left={
+      <PageBar className="experiments-page-bar" left={
         <nav className="research-tabs" aria-label={en ? "Experiment views" : "实验视图"}>
-          <button className={!recordsView ? "is-active" : ""} aria-pressed={!recordsView} onClick={() => setParams({})}>{en ? "Experiments" : "实验"}</button>
-          <button className={recordsView ? "is-active" : ""} aria-pressed={recordsView} onClick={() => setParams({ view: "records" })}>{en ? "Training records" : "训练记录"}</button>
+          <button className={!recordsView ? "is-active" : ""} aria-pressed={!recordsView} onClick={() => setView(false)}>{en ? "Experiments" : "实验"}</button>
+          <button className={recordsView ? "is-active" : ""} aria-pressed={recordsView} onClick={() => setView(true)}>{en ? "Training records" : "训练记录"}</button>
         </nav>
       } right={<div className="research-actions">
           <button className="button" onClick={() => setCompare(true)}>
