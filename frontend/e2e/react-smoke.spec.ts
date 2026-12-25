@@ -92,8 +92,8 @@ test("the desktop shell browses directories through an external service", async 
   await login(page);
   await expect(page.getByRole("button", { name: "后退", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "创建项目", exact: true }).click();
-  await page.getByRole("radio", { name: "本机已有目录", exact: true }).check();
-  await page.getByRole("textbox", { name: "本机目录", exact: true }).fill(app.root);
+  await page.getByRole("radio", { name: "服务主机已有目录", exact: true }).check();
+  await page.getByRole("textbox", { name: "服务主机目录", exact: true }).fill(app.root);
   const listing = page.waitForRequest((request) => {
     const url = new URL(request.url());
     return url.origin === app.app.url &&

@@ -58,10 +58,10 @@ test("project creation links an existing directory and shows the default workspa
       fullPage: true,
     });
     await page
-      .getByRole("radio", { name: "本机已有目录", exact: true })
+      .getByRole("radio", { name: "服务主机已有目录", exact: true })
       .check();
     await page
-      .getByRole("textbox", { name: "本机目录", exact: true })
+      .getByRole("textbox", { name: "服务主机目录", exact: true })
       .fill(path.join(root, "missing"));
     await page.getByRole("button", { name: "创建项目", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("目录不存在");
@@ -69,7 +69,7 @@ test("project creation links an existing directory and shows the default workspa
       page.getByRole("textbox", { name: "项目名称", exact: true }),
     ).toHaveValue("关联已有代码");
     await page
-      .getByRole("textbox", { name: "本机目录", exact: true })
+      .getByRole("textbox", { name: "服务主机目录", exact: true })
       .fill(root);
     await page.getByRole("button", { name: "浏览", exact: true }).click();
     const browser = page.getByRole("dialog", { name: "选择目录", exact: true });
@@ -123,10 +123,10 @@ test("project creation links an existing directory and shows the default workspa
       exact: true,
     });
     await setup
-      .getByRole("radio", { name: "本机已有目录", exact: true })
+      .getByRole("radio", { name: "服务主机已有目录", exact: true })
       .check();
     await setup
-      .getByRole("textbox", { name: "本机目录", exact: true })
+      .getByRole("textbox", { name: "服务主机目录", exact: true })
       .fill(later);
     await setup
       .getByRole("button", { name: "保存工作目录", exact: true })
