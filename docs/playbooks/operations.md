@@ -40,9 +40,9 @@ server {
 
 客户端连接 `https://research.example.org`。浏览器和 Electron 都从该来源读取页面并调用 API，Agent 事件由 SSE 持续推送。Electron 可从登录页、账号菜单或托盘连接服务器，重启后恢复选定的服务器；返回本机模式会启动独立本地服务。
 
-Electron 也支持 SSH 连接。用户只需在本机 OpenSSH 配置中准备一个 `Host` 别名，例如 `xd610`，并让该别名可以通过 SSH Agent 或本机密钥完成非交互认证。Electron 会启动系统 `ssh` 进程，创建 `127.0.0.1` 回环转发，等待服务器的 `/api/health` 就绪后加载工作台，并在切换服务或退出应用时回收该进程。用户不需要手动执行或保持 `ssh -N -L` 终端。SSH 主机密钥仍由系统 `known_hosts` 管理，产品不会保存 SSH 密码或私钥内容。
+Electron 也支持 SSH 连接。可以使用本机 OpenSSH 配置别名，也可以直接填写 SSH 主机、SSH 端口和用户名，并选择 SSH Agent/默认密钥、密码或私钥文件认证。私钥文件可带口令。密码和私钥口令只在本次运行内存中使用，不写入桌面连接配置。Electron 启动系统 `ssh` 进程创建 `127.0.0.1` 回环转发，等待 `/api/health` 就绪后加载工作台，并在切换服务或退出时回收 SSH 进程。用户不需要手动执行或保持 `ssh -N -L` 终端。
 
-SSH 模式只需要填写 OpenSSH 别名和服务器上 Topolumia 的监听端口。服务器上的服务应监听 `127.0.0.1`，并允许 SSH 本地端口转发。远程 HTTPS 模式需使用有效 HTTPS 证书。远程页面不获得本机工作目录选择、登录密码记忆或桌面更新 IPC。桌面连接资料按本机 Electron 用户资料保存。
+本机 SSH 仍使用系统 OpenSSH、SSH Agent 和 `known_hosts`。首次连接的服务器主机密钥必须先经系统 OpenSSH 确认。服务器上的 Topolumia 服务应监听 `127.0.0.1`，并允许 SSH 本地端口转发。远程 HTTPS 模式需使用有效 HTTPS 证书。远程页面不获得本机工作目录选择、登录密码记忆或桌面更新 IPC。桌面连接资料按本机 Electron 用户资料保存。
 
 本机 SSH 配置可以使用类似下面的内容，路径和地址按实际服务器调整。
 
@@ -54,7 +54,7 @@ Host research-server
     IdentitiesOnly yes
 ```
 
-先在系统终端验证 `ssh -o BatchMode=yes research-server true` 可以成功，再在 Electron 的连接页面填写 `research-server` 和服务端口。首次使用的主机应先通过系统 OpenSSH 完成主机密钥确认。服务器部署与故障排查仍通过 `/api/health` 和服务日志进行。
+使用配置别名时，可以先在系统终端验证 `ssh -o BatchMode=yes research-server true`。不使用别名时，在 Electron 里填写主机、SSH 端口和用户名并选择认证方式。首次使用的主机应先通过系统 OpenSSH 完成主机密钥确认。服务器部署与故障排查仍通过 `/api/health` 和服务日志进行。
 
 浏览器和 Electron 分别保存登录会话，但都连接到同一服务。拥有项目权限的成员可从不同客户端访问同一项目数据。单台服务器只启动一个持有相同实例数据目录的服务进程。该部署方式不提供横向多实例写入协调。
 

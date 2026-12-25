@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { isIP } from "node:net";
 import path from "node:path";
-import { normalizeSshTarget } from "./ssh-target.mjs";
+import { normalizeSshTarget, sshTargetIdentity } from "./ssh-target.mjs";
 
 function isLoopback(hostname) {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
@@ -32,7 +32,7 @@ export function serviceTarget(value) {
 // SSH's ephemeral loopback origin is only a transport address, never a user profile.
 export function partitionForTarget(target) {
   if (target.mode === "local") return "default";
-  const key = target.mode === "ssh" ? `ssh:${target.ssh.alias}:${target.ssh.remotePort}` : target.serverOrigin;
+  const key = target.mode === "ssh" ? `ssh:${sshTargetIdentity(target.ssh)}` : target.serverOrigin;
   return "persist:topolumia-remote-" + createHash("sha256").update(key).digest("hex").slice(0, 32);
 }
 
@@ -50,7 +50,7 @@ export function openServiceTarget(file) {
     save(value) {
       const target = serviceTarget(value);
       pending = pending.catch(() => {}).then(async () => {
-        if (partitionForTarget(target) === partitionForTarget(current)) return;
+        if (JSON.stringify(target) === JSON.stringify(current)) return;
         await mkdir(path.dirname(file), { recursive: true });
         const temporary = file + ".tmp";
         try {

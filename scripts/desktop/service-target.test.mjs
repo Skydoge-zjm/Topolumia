@@ -33,12 +33,22 @@ test("persist a validated target without SSH secrets, transient ports or caller-
   assert.deepEqual(store.current(), { mode: "local" });
   await store.save({ mode: "remote", serverOrigin: "https://research.example.test/" });
   assert.deepEqual(openServiceTarget(file).current(), { mode: "remote", serverOrigin: "https://research.example.test" });
-  await store.save({ mode: "ssh", ssh: { alias: "lab", remotePort: "55261", localPort: 3333, password: "ignored", id: "default" } });
-  const expected = { mode: "ssh", ssh: { alias: "lab", remotePort: 55261 } };
+  await store.save({ mode: "ssh", ssh: { kind: "config", alias: "lab", remotePort: "55261", localPort: 3333, password: "ignored", id: "default" } });
+  const expected = { mode: "ssh", ssh: { kind: "config", alias: "lab", remotePort: 55261 } };
   assert.deepEqual(JSON.parse(await readFile(file, "utf8")), expected);
   assert.deepEqual(openServiceTarget(file).current(), expected);
   await store.save({ mode: "local" });
   assert.deepEqual(openServiceTarget(file).current(), { mode: "local" });
+  const manual = { mode: "ssh", ssh: { kind: "direct", host: "lab.example.test", sshPort: 2222, username: "scientist", remotePort: 55261, authMethod: "password", password: "never saved" } };
+  await store.save(manual);
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+    mode: "ssh",
+    ssh: { kind: "direct", host: "lab.example.test", sshPort: 2222, username: "scientist", remotePort: 55261, authMethod: "password" },
+  });
+  assert.equal(partitionForTarget(serviceTarget(manual)), partitionForTarget(serviceTarget({ ...manual, ssh: { ...manual.ssh, authMethod: "agent", password: undefined } })));
+  await store.save({ mode: "ssh", ssh: { kind: "direct", host: "lab.example.test", sshPort: 2222, username: "scientist", remotePort: 55261, authMethod: "private-key", identityFile: "C:\\Keys\\lab" } });
+  assert.equal(openServiceTarget(file).current().ssh.authMethod, "private-key");
+  assert.equal(openServiceTarget(file).current().ssh.identityFile, "C:\\Keys\\lab");
   for (const invalid of [{ mode: "remote", serverOrigin: "http://remote.example.test" }, { mode: "ssh", ssh: { alias: "-bad" } }]) {
     await writeFile(file, JSON.stringify(invalid));
     assert.deepEqual(openServiceTarget(file).current(), { mode: "local" });
@@ -46,10 +56,13 @@ test("persist a validated target without SSH secrets, transient ports or caller-
 });
 
 test("SSH partition follows the logical endpoint across restarts and is isolated from other services", () => {
-  const key = (alias, remotePort, localPort) => partitionForTarget(serviceTarget({ mode: "ssh", ssh: { alias, remotePort, localPort } }));
+  const key = (alias, remotePort, localPort) => partitionForTarget(serviceTarget({ mode: "ssh", ssh: { kind: "config", alias, remotePort, localPort } }));
   assert.equal(key("lab", 5510, 12345), key("lab", 5510, 12346));
+  const direct = (authMethod, identityFile) => partitionForTarget(serviceTarget({ mode: "ssh", ssh: { kind: "direct", host: "Lab.example.test", sshPort: 22, username: "scientist", remotePort: 5510, authMethod, ...(identityFile ? { identityFile } : {}) } }));
+  assert.equal(direct("agent"), direct("password"));
+  assert.equal(direct("private-key", "C:\\Keys\\first"), direct("private-key", "C:\\Keys\\second"));
   assert.equal(new Set([
-    key("lab", 5510), key("lab", 5511), key("other", 5510), key("A@lab", 5510), key("a@lab", 5510),
+    key("lab", 5510), key("lab", 5511), key("other", 5510), key("A@lab", 5510), key("a@lab", 5510), direct("agent"),
     partitionForTarget({ mode: "local" }), partitionForTarget({ mode: "remote", serverOrigin: "http://127.0.0.1:5510" }),
   ]).size, 7);
 });

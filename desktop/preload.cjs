@@ -4,6 +4,7 @@ if (process.isMainFrame && location.protocol === "file:") {
   contextBridge.exposeInMainWorld("topolumiaBoot", {
     retry: () => ipcRenderer.invoke("desktop:retry-boot"),
     connect: (target) => ipcRenderer.invoke("desktop:connect", target),
+    chooseSshIdentity: () => ipcRenderer.invoke("desktop:choose-ssh-identity"),
     returnToWorkbench: () => ipcRenderer.invoke("desktop:return-to-workbench"),
     onState: (listener) => { ipcRenderer.on("desktop:boot-state", (_event, state) => listener(state)); },
   });

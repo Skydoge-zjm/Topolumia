@@ -118,7 +118,7 @@ const desktopTest = test.extend<{ localDesktop: {
   },
 });
 
-desktopTest("desktop connects to a remote service, reopens it, and returns to local mode", async ({ localDesktop }) => {
+desktopTest("desktop connects to a remote service, reopens it, and returns to local mode", async ({ localDesktop }, testInfo) => {
   test.setTimeout(120_000);
   const remoteState = await mkdtemp(path.join(os.tmpdir(), "topolumia-remote-desktop-e2e-"));
   const remote = await startMvpServer({
@@ -139,9 +139,14 @@ desktopTest("desktop connects to a remote service, reopens it, and returns to lo
     await waitForDesktopReady(page);
 
     await page.getByRole("button", { name: "连接其他 Topolumia 服务" }).click();
-    await page.getByLabel("Topolumia 服务地址").fill(remote.url);
+    await expect(page.getByRole("button", { name: "使用本机服务" })).toBeHidden();
+    await expect(page.getByRole("button", { name: "取消" })).toBeVisible();
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.screenshot({ path: testInfo.outputPath("connection-methods.png") });
+    await page.getByRole("tab", { name: "服务地址" }).click();
+    await page.getByRole("textbox", { name: "服务地址" }).fill(remote.url);
     const remotePageOpening = desktop.waitForEvent("window");
-    await page.getByRole("button", { name: "连接", exact: true }).click();
+    await page.getByRole("button", { name: "连接服务器", exact: true }).click();
     const remotePage = await remotePageOpening;
     await remotePage.waitForURL(remote.url + "/#/login", { timeout: desktopStartupTimeout });
     await setupRemoteWorkbench(remotePage);
@@ -215,8 +220,11 @@ async function expectClosed(url: string, pid: number) {
 
 desktopTest("desktop manages system OpenSSH through restart, disconnect, retry and switching", async ({ localDesktop }, testInfo) => {
   const alias = process.env.TOPOLUMIA_E2E_SSH_ALIAS;
+  const host = process.env.TOPOLUMIA_E2E_SSH_DIRECT_HOST;
+  const username = process.env.TOPOLUMIA_E2E_SSH_DIRECT_USER ?? "";
+  const sshPort = Number(process.env.TOPOLUMIA_E2E_SSH_PORT ?? "22");
   const port = Number(process.env.TOPOLUMIA_E2E_SSH_EMPTY_PORT);
-  test.skip(!alias || !port, "Requires a disposable, uninitialized Topolumia server reachable over SSH");
+  test.skip((!alias && !host) || !port, "Requires a disposable, uninitialized Topolumia server reachable over SSH");
   test.setTimeout(120_000);
   let desktop = await localDesktop.launch();
   const login = await desktop.firstWindow();
@@ -224,11 +232,30 @@ desktopTest("desktop manages system OpenSSH through restart, disconnect, retry a
   const preference = "topolumia:agent:v1:desktop-test";
   await login.evaluate(key => window.topolumiaDesktop!.setPreference(key, "local only"), preference);
   await login.getByRole("button", { name: "连接其他 Topolumia 服务" }).click();
-  await login.getByLabel("SSH 配置别名").fill(alias!);
-  await login.getByLabel("Topolumia 服务端口").fill(String(port));
+  await expect(login.getByRole("button", { name: "使用本机服务" })).toBeHidden();
+  await expect(login.getByRole("button", { name: "取消" })).toBeVisible();
+  await login.getByRole("button", { name: "主机和账号" }).click();
+  await expect(login.getByLabel("SSH 主机")).toBeVisible();
+  await expect(login.getByLabel("用户名")).toBeVisible();
+  await login.getByLabel("认证方式").selectOption("password");
+  await expect(login.getByRole("textbox", { name: "SSH 密码" })).toBeVisible();
+  await login.getByLabel("认证方式").selectOption("private-key");
+  await expect(login.getByRole("button", { name: "选择文件" })).toBeVisible();
+  await expect(login.getByRole("textbox", { name: "私钥口令" })).toBeVisible();
+  if (host) {
+    await login.getByLabel("认证方式").selectOption("agent");
+    await login.getByLabel("SSH 主机").fill(host);
+    await login.getByLabel("SSH 端口").fill(String(sshPort));
+    if (username) await login.getByLabel("用户名").fill(username);
+    await login.locator("#ssh-direct-service-port").fill(String(port));
+  } else {
+    await login.getByRole("button", { name: "配置别名" }).click();
+    await login.getByLabel("SSH 配置别名").fill(alias!);
+    await login.locator("#ssh-config-service-port").fill(String(port));
+  }
   await login.screenshot({ path: testInfo.outputPath("connections.png") });
   const opening = desktop.waitForEvent("window", { timeout: 30_000 });
-  await login.getByRole("button", { name: "通过 SSH 连接" }).click();
+  await login.getByRole("button", { name: "连接服务器", exact: true }).click();
   const remote = await opening;
   await setupRemoteWorkbench(remote);
   expect(await remote.evaluate(async key => (await window.topolumiaDesktop!.getPreferences())[key], preference)).toBeUndefined();

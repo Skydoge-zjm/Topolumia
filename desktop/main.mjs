@@ -7,6 +7,7 @@ import { openPreferences } from "./preferences.mjs";
 import { openRememberedLogin } from "./remembered-login.mjs";
 import { openServiceTarget, partitionForTarget, serviceTarget } from "./service-target.mjs";
 import { launchSshForward } from "./ssh-tunnel.mjs";
+import { normalizeSshCredentials } from "./ssh-target.mjs";
 import { createDesktopUpdates, loadWindowsUpdatePublishers } from "./updates.mjs";
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
@@ -41,6 +42,7 @@ let quitting = false;
 let allowQuit = false;
 let connection;
 let attemptedTarget;
+let attemptedCredentials;
 let connecting = false;
 let choosing = false;
 let startupError;
@@ -299,7 +301,7 @@ async function stopConnection() {
   await previous?.handle?.stop();
 }
 
-function launchService(current) {
+function launchService(current, credentials) {
   const { target } = current;
   const onExit = ({ stderr }) => {
     if (connection !== current || quitting) return;
@@ -311,7 +313,7 @@ function launchService(current) {
       : en ? "The local service stopped unexpectedly." : "本机服务意外停止。";
     void showServiceFailure(message);
   };
-  if (target.mode === "ssh") return launchSshForward(target.ssh, { onExit });
+  if (target.mode === "ssh") return launchSshForward(target.ssh, { credentials, onExit });
   if (target.mode === "local") return launchLocalService({
     root: backendRoot, entry: path.join(backendRoot, "dist", "src", "server.js"),
     executable: node, stateDirectory, onExit,
@@ -323,12 +325,16 @@ function launchService(current) {
 async function connect(value) {
   if (quitting || connecting) return;
   let target;
+  let credentials;
   try { target = serviceTarget(value); }
+  catch (error) { return { error: error.message }; }
+  try { credentials = normalizeSshCredentials(value?.ssh, target.ssh); }
   catch (error) { return { error: error.message }; }
   connecting = true;
   choosing = false;
   startupError = undefined;
   attemptedTarget = target;
+  attemptedCredentials = credentials;
   try {
     if (!window || window.isDestroyed()) await showWindow();
     else await loadBoot(window);
@@ -336,7 +342,7 @@ async function connect(value) {
     if (quitting) return;
     const current = { target };
     connection = current;
-    current.handle = launchService(current);
+    current.handle = launchService(current, credentials);
     const address = current.handle ? await current.handle.ready : target.serverOrigin;
     if (quitting || connection !== current) return;
     current.origin = address;
@@ -516,11 +522,19 @@ else {
     });
     ipcMain.handle("desktop:retry-boot", (event) => {
       if (!isFromBootPage(event) || !startupError || quitting) throw new Error("Invalid desktop request.");
-      return connect(attemptedTarget);
+      return connect({ ...attemptedTarget, ...(attemptedCredentials ? { ssh: { ...attemptedTarget.ssh, password: attemptedCredentials.secret, passphrase: attemptedCredentials.secret } } : {}) });
     });
     ipcMain.handle("desktop:connect", (event, target) => {
       if (!isFromBootPage(event) || quitting) throw new Error("Invalid desktop request.");
       return connect(target);
+    });
+    ipcMain.handle("desktop:choose-ssh-identity", async event => {
+      if (!isFromBootPage(event) || quitting) throw new Error("Invalid desktop request.");
+      const result = await dialog.showOpenDialog(window, {
+        title: "选择 SSH 私钥文件",
+        properties: ["openFile"],
+      });
+      return result.canceled ? null : result.filePaths[0] ?? null;
     });
     ipcMain.handle("desktop:return-to-workbench", (event) => {
       if (!isFromBootPage(event) || quitting || connecting || !connection?.origin)
