@@ -1,8 +1,8 @@
 import type { PlatformRouteContext } from "../../route-context.js";
 import { readJsonObject, sendJson, requiredString, headerValue } from "../../../lib/http.js";
 
-export function sessionCookie(token: string, ttlMs: number) {
-  return `rw_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(Math.max(0, ttlMs) / 1_000)}`;
+export function sessionCookie(token: string, ttlMs: number, secure = false) {
+  return `rw_session=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${Math.floor(Math.max(0, ttlMs) / 1_000)}${secure ? "; Secure" : ""}`;
 }
 
 export async function handlePlatformAuthRoutes(context: PlatformRouteContext) {
@@ -30,7 +30,7 @@ export async function handlePlatformAuthRoutes(context: PlatformRouteContext) {
     const login = collaboration.login(requiredString(body.username), requiredString(body.password), {
       ttlMs: config.collaboration.sessionTtlMs,
     });
-    response.setHeader("set-cookie", sessionCookie(login.token, config.collaboration.sessionTtlMs));
+    response.setHeader("set-cookie", sessionCookie(login.token, config.collaboration.sessionTtlMs, config.collaboration.secureCookies));
     sendJson(response, 201, {
       user,
       expiresAt: login.expiresAt,
@@ -51,7 +51,7 @@ export async function handlePlatformAuthRoutes(context: PlatformRouteContext) {
     const login = collaboration.login(requiredString(body.username), requiredString(body.password), {
       ttlMs: config.collaboration.sessionTtlMs,
     });
-    response.setHeader("set-cookie", sessionCookie(login.token, config.collaboration.sessionTtlMs));
+    response.setHeader("set-cookie", sessionCookie(login.token, config.collaboration.sessionTtlMs, config.collaboration.secureCookies));
     sendJson(response, 200, { user: login.user, expiresAt: login.expiresAt });
     return true;
   }
@@ -66,7 +66,7 @@ export async function handlePlatformAuthRoutes(context: PlatformRouteContext) {
     collaboration.logout(token);
     response.setHeader(
       "set-cookie",
-      "rw_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+      sessionCookie("", 0, config.collaboration.secureCookies),
     );
     sendJson(response, 200, { loggedOut: true });
     return true;

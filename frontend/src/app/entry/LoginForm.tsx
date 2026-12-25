@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, ServerCog } from "lucide-react";
 
 import { api } from "@/shared/lib/api";
 import { desktop } from "@/shared/platform/desktop";
@@ -79,7 +79,7 @@ export function LoginForm({ setupMode = false, onboardingStyles, onLoggedIn }: {
       setPending(false);
     }
   };
-  const title = onboardingStyles ? (en ? "Create your local account" : "创建本机账号")
+  const title = onboardingStyles ? (en ? "Create the workbench administrator" : "创建工作台管理员账号")
     : setupMode ? (en ? "Set up the research workbench" : "初始化研究工作台") : (en ? "Sign in to the research workbench" : "登录研究工作台");
   const passwordHint = en ? "At least 12 characters" : "至少 12 个字符";
   const action = (
@@ -160,9 +160,19 @@ export function LoginForm({ setupMode = false, onboardingStyles, onLoggedIn }: {
         </>
       )}
       {error && <p className={styles.error} role="alert">{error}</p>}
+      {desktop && (
+        <button
+          className={entryStyles.serviceSwitch}
+          type="button"
+          onClick={() => void desktop?.openServiceConnections().catch(console.error)}
+        >
+          <ServerCog size={14} aria-hidden="true" />
+          {en ? "Connect to another Topolumia service" : "连接其他 Topolumia 服务"}
+        </button>
+      )}
       {onboardingStyles ? (
         <footer className={styles.footer}>
-          <small>{en ? "Account and research data are stored on this computer." : "账号与科研数据保存在本机。"}</small>
+          <small>{en ? "This account manages this Topolumia service." : "此账号用于管理当前 Topolumia 服务。"}</small>
           {action}
         </footer>
       ) : action}

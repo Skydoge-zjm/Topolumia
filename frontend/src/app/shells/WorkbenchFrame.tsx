@@ -9,6 +9,7 @@ import {
   LogOut,
   MessagesSquare,
   NotebookText,
+  ServerCog,
   PanelLeft,
   Settings,
   Waypoints,
@@ -17,6 +18,7 @@ import {
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { settingsPaths } from "@/features/settings/settingsPaths";
+import { desktop } from "@/shared/platform/desktop";
 import { useUiStore } from "@/shared/state/ui";
 import type { CollaborationContext } from "@/shared/types/api";
 import { BrandMark } from "@/shared/ui/BrandMark";
@@ -105,6 +107,20 @@ export function AccountMenu({
             {(compact ? context?.actor?.displayName : undefined) ?? context?.actor?.username ?? "researcher"}
           </DropdownMenu.Label>
           {children}
+          {desktop && (
+            <>
+              <DropdownMenu.Separator className="topbar-account-separator" />
+              <DropdownMenu.Item
+                className="topbar-account-item"
+                onSelect={() => {
+                  if (desktop) void desktop.openServiceConnections().catch(console.error);
+                }}
+              >
+                <ServerCog size={14} />
+                {en ? "Switch Topolumia service" : "切换 Topolumia 服务"}
+              </DropdownMenu.Item>
+            </>
+          )}
           <LanguageItems />
           <DropdownMenu.Separator className="topbar-account-separator" />
           <DropdownMenu.Item className="topbar-account-item topbar-account-item--danger" onSelect={onSignOut}>

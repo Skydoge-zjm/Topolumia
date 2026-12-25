@@ -123,7 +123,7 @@ for (const damage of [
       await expect(workspacePanel).toContainText(directory);
       await workspacePanel.getByRole("button", { name: "更改目录", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "项目工作目录" });
-      const field = dialog.getByRole("textbox", { name: "本机目录", exact: true });
+      const field = dialog.getByRole("textbox", { name: "服务主机目录", exact: true });
       await field.fill(workspace);
       await field.blur();
       await expect(dialog.getByText("目录可访问", { exact: true })).toBeVisible();

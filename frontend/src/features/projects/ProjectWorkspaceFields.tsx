@@ -222,7 +222,7 @@ export function ProjectWorkspaceFields({
                 "managed",
                 en ? "Topolumia default workspace" : "Topolumia 默认工作区",
               ],
-              ["local", en ? "Existing local directory" : "本机已有目录"],
+              ["local", en ? "Existing service-host directory" : "服务主机已有目录"],
               ["ssh", en ? "SSH directory" : "SSH 目录"],
             ] as const
           ).map(([kind, label]) => {
@@ -356,8 +356,8 @@ export function ProjectWorkspaceFields({
               <label className={styles.pathField}>
                 {value.kind === "local"
                   ? en
-                    ? "Local directory"
-                    : "本机目录"
+                    ? "Service-host directory"
+                    : "服务主机目录"
                   : en
                     ? "Directory on the SSH host"
                     : "SSH 主机上的目录"}

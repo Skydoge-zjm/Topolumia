@@ -6,28 +6,158 @@
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:" />
     <title>Topolumia</title>
     <style>
-      :root { color-scheme: light dark; --background: #f3f5f8; --ink: #0f172a; --muted: #475569; --panel: #fff; --line: #dce0e7; }
+      :root {
+        color-scheme: light dark;
+        --background: #f3f5f8;
+        --ink: #0f172a;
+        --muted: #475569;
+        --panel: #fff;
+        --line: #dce0e7;
+        --input: #f8fafc;
+        --selected: #e7f7f1;
+        --accent: #047857;
+        --accent-hover: #065f46;
+      }
       @media (prefers-color-scheme: dark) {
-        :root { --background: #111620; --ink: #f1f5f9; --muted: #b4c0d2; --panel: #141b26; --line: #354258; }
+        :root {
+          --background: #111620;
+          --ink: #f1f5f9;
+          --muted: #aebbd0;
+          --panel: #151d29;
+          --line: #344155;
+          --input: #101722;
+          --selected: #12372f;
+          --accent: #078565;
+          --accent-hover: #07946f;
+        }
         .logo.light { display: none; }
       }
       @media (prefers-color-scheme: light) { .logo.dark { display: none; } }
       * { box-sizing: border-box; }
-      body { margin: 0; background: var(--background); color: var(--ink); font: 14px "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+      [hidden] { display: none !important; }
+      body {
+        margin: 0;
+        min-width: 340px;
+        min-height: 100vh;
+        background: var(--background);
+        color: var(--ink);
+        font: 14px "Segoe UI", "Microsoft YaHei UI", sans-serif;
+      }
       .drag { position: fixed; inset: 0 0 auto; height: 38px; -webkit-app-region: drag; }
-      main { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 40px 24px 24px; text-align: center; }
-      .logo { width: 56px; height: 56px; filter: drop-shadow(0 2px 9px rgb(16 185 129 / 14%)); animation: arrive 250ms ease-out both; }
-      body[data-waiting] .logo { animation: glow 1800ms ease-in-out infinite alternate; }
-      .name { margin: 0; font-size: 17px; font-weight: 600; animation: arrive 260ms 90ms ease-out both; }
-      #status { margin: 0; min-height: 20px; font-size: 13px; color: var(--muted); visibility: hidden; }
-      #status.visible { visibility: visible; }
-      #failure { max-width: 380px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
-      #error { margin: 0 0 10px; overflow-wrap: anywhere; }
-      button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
-      button:hover { border-color: var(--muted); }
+      main {
+        min-height: 100vh;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 22px;
+        padding: 68px 24px 42px;
+      }
+      .brand { display: flex; align-items: center; gap: 11px; }
+      .logo { width: 36px; height: 36px; flex: none; }
+      .brand-name { font-size: 20px; font-weight: 650; letter-spacing: -.3px; }
+      .panel {
+        width: min(100%, 480px);
+        padding: 26px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+      }
+      .panel-title { margin: 0 0 20px; font-size: 19px; font-weight: 650; letter-spacing: -.2px; }
+      .method-switch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        padding: 4px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--background);
+      }
+      .method-tab {
+        min-height: 36px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--muted);
+        font: inherit;
+        cursor: pointer;
+      }
+      .method-tab[aria-selected="true"] {
+        border-color: var(--line);
+        background: var(--panel);
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .ssh-choice { display: flex; width: max-content; gap: 4px; margin-top: 18px; }
+      .ssh-choice button { min-height: 32px; padding: 5px 10px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
+      .ssh-choice button[aria-pressed="true"] { border-color: var(--line); background: var(--selected); color: var(--ink); font-weight: 600; }
+      .form { display: grid; gap: 17px; margin-top: 21px; }
+      .fields { display: grid; grid-template-columns: minmax(0, 1fr) 136px; gap: 12px; }
+      label { display: grid; gap: 7px; min-width: 0; font-weight: 600; }
+      input {
+        width: 100%;
+        min-width: 0;
+        height: 40px;
+        padding: 8px 11px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--input);
+        color: var(--ink);
+        font: inherit;
+        font-weight: 400;
+      }
+      input::placeholder { color: #8290a4; opacity: 1; }
+      select {
+        width: 100%;
+        height: 40px;
+        padding: 7px 10px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--input);
+        color: var(--ink);
+        font: inherit;
+      }
+      .identity-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+      button { font: inherit; }
+      .primary {
+        min-height: 40px;
+        padding: 8px 14px;
+        border: 1px solid var(--accent);
+        border-radius: 6px;
+        background: var(--accent);
+        color: white;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .primary:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
+      button:disabled { opacity: .6; cursor: wait; }
+      .actions {
+        width: min(100%, 480px);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .secondary {
+        min-height: 36px;
+        padding: 7px 12px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: transparent;
+        color: var(--ink);
+        cursor: pointer;
+      }
+      .secondary:hover { background: var(--panel); }
+      .cancel { margin-left: auto; }
+      #failure { width: min(100%, 480px); }
+      #error { margin: 0 0 10px; color: #dc5a5a; line-height: 1.5; overflow-wrap: anywhere; }
+      #status { min-height: 20px; margin: -8px 0 0; color: var(--muted); }
+      :focus-visible { outline: 2px solid #10b981; outline-offset: 2px; }
       body[data-ready] main { opacity: 0; transition: opacity 220ms ease-out; }
-      @keyframes arrive { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
-      @keyframes glow { to { filter: drop-shadow(0 2px 12px rgb(16 185 129 / 22%)); } }
+      @media (max-width: 500px) {
+        main { padding-inline: 18px; }
+        .panel { padding: 20px; }
+        .fields { grid-template-columns: 1fr; }
+      }
       @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
     </style>
     <script defer src="./boot.js"></script>
@@ -35,14 +165,69 @@
   <body>
     <div class="drag" aria-hidden="true"></div>
     <main>
-      <img class="logo light" alt="" hidden />
-      <img class="logo dark" alt="" hidden />
-      <h1 class="name">Topolumia</h1>
-      <p id="status" role="status"></p>
+      <header class="brand">
+        <img class="logo light" alt="" hidden />
+        <img class="logo dark" alt="" hidden />
+        <span class="brand-name">Topolumia</span>
+      </header>
+      <section id="connection-panel" class="panel" aria-labelledby="panel-title" hidden>
+        <h1 id="panel-title" class="panel-title">连接服务</h1>
+        <div class="method-switch" role="tablist" aria-label="连接方式">
+          <button id="ssh-tab" class="method-tab" type="button" role="tab" aria-controls="ssh-form" aria-selected="true">SSH</button>
+          <button id="remote-tab" class="method-tab" type="button" role="tab" aria-controls="remote-form" aria-selected="false">服务地址</button>
+        </div>
+        <div id="ssh-panel" role="tabpanel" aria-labelledby="ssh-tab">
+        <div class="ssh-choice" role="group" aria-label="SSH 连接信息">
+          <button id="ssh-config-choice" type="button" aria-pressed="false">配置别名</button>
+          <button id="ssh-direct-choice" type="button" aria-pressed="true">主机和账号</button>
+        </div>
+        <form id="ssh-form" class="form" autocomplete="off">
+          <div class="fields">
+            <label for="ssh-alias">SSH 配置别名<input id="ssh-alias" type="text" autocomplete="off" spellcheck="false" maxlength="253" required /></label>
+            <label for="ssh-config-service-port">服务端口<input id="ssh-config-service-port" type="number" min="1" max="65535" value="5510" required /></label>
+          </div>
+          <label for="ssh-config-password">SSH 密码或私钥口令（可留空）<input id="ssh-config-password" type="password" autocomplete="new-password" /></label>
+          <button id="connect-ssh" class="primary" type="submit">连接服务器</button>
+        </form>
+        <form id="ssh-direct-form" class="form" autocomplete="off" hidden>
+          <div class="fields">
+            <label for="ssh-host">SSH 主机<input id="ssh-host" type="text" autocomplete="off" spellcheck="false" required /></label>
+            <label for="ssh-port">SSH 端口<input id="ssh-port" type="number" min="1" max="65535" value="22" required /></label>
+          </div>
+          <div class="fields">
+            <label for="ssh-username">用户名<input id="ssh-username" type="text" autocomplete="off" spellcheck="false" /></label>
+            <label for="ssh-direct-service-port">服务端口<input id="ssh-direct-service-port" type="number" min="1" max="65535" value="5510" required /></label>
+          </div>
+          <label for="ssh-auth-method">认证方式
+            <select id="ssh-auth-method">
+              <option value="agent">SSH Agent / 默认密钥</option>
+              <option value="password">密码</option>
+              <option value="private-key">私钥文件</option>
+            </select>
+          </label>
+          <label id="ssh-password-row" for="ssh-password" hidden>SSH 密码<input id="ssh-password" type="password" autocomplete="new-password" /></label>
+          <div id="ssh-key-row" class="identity-picker" hidden>
+            <label for="ssh-key-path">私钥文件<input id="ssh-key-path" type="text" readonly /></label>
+            <button id="choose-ssh-key" class="secondary" type="button">选择文件</button>
+          </div>
+          <label id="ssh-passphrase-row" for="ssh-passphrase" hidden>私钥口令<input id="ssh-passphrase" type="password" autocomplete="new-password" /></label>
+          <button id="connect-ssh-direct" class="primary" type="submit">连接服务器</button>
+        </form>
+        </div>
+        <form id="remote-form" class="form" role="tabpanel" aria-labelledby="remote-tab" hidden>
+          <label for="server-origin">服务地址<input id="server-origin" type="url" inputmode="url" placeholder="https://research.example.org" autocomplete="url" required /></label>
+          <button id="connect-remote" class="primary" type="submit">连接服务器</button>
+        </form>
+      </section>
+      <div class="actions">
+        <button id="connect-local" class="secondary" type="button">使用本机服务</button>
+        <button id="return-workbench" class="secondary cancel" type="button" hidden>取消</button>
+      </div>
       <div id="failure" hidden>
         <p id="error" role="alert"></p>
-        <button id="retry" type="button"></button>
+        <button id="retry" class="secondary" type="button">重试</button>
       </div>
+      <p id="status" role="status" hidden></p>
     </main>
   </body>
 </html>

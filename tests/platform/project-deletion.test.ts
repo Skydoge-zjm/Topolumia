@@ -139,6 +139,52 @@ test("project deletion requires a human server administrator and the exact proje
   assert.equal(app.collaboration.projectById("delete-me").status, "active");
 });
 
+test("deleting a project releases its local workspace for another project", async (t) => {
+  const { request, root } = await fixture(t);
+  const directory = path.join(root, "agent-rsi");
+  await mkdir(directory);
+  await writeFile(path.join(directory, "keep.py"), "print('keep')\n");
+
+  const original = await request("/api/projects", {
+    method: "POST",
+    body: {
+      name: "AgentRSI",
+      workspace: { kind: "local", directory },
+    },
+  });
+  assert.equal(original.status, 201, JSON.stringify(original.data));
+
+  const duplicate = await request("/api/projects", {
+    method: "POST",
+    body: {
+      name: "Replacement",
+      workspace: { kind: "local", directory },
+    },
+  });
+  assert.equal(duplicate.status, 409);
+  assert.equal(duplicate.data.error.code, "PROJECT_DIRECTORY_REGISTERED");
+
+  const removed = await request(`/api/projects/${original.data.project.id}`, {
+    method: "DELETE",
+    body: { name: "AgentRSI" },
+  });
+  assert.equal(removed.status, 200, JSON.stringify(removed.data));
+
+  const replacement = await request("/api/projects", {
+    method: "POST",
+    body: {
+      name: "Replacement",
+      workspace: { kind: "local", directory },
+    },
+  });
+  assert.equal(replacement.status, 201, JSON.stringify(replacement.data));
+  assert.equal(replacement.data.project.workspace.directory, directory);
+  assert.equal(
+    await readFile(path.join(directory, "keep.py"), "utf8"),
+    "print('keep')\n",
+  );
+});
+
 test("deletion closes idle sessions, revokes project credentials and invitations, and preserves research and original files", async (t) => {
   const { app, request, user, root, token } = await fixture(t);
   const directory = path.join(root, "existing-code");

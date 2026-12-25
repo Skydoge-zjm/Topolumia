@@ -98,7 +98,7 @@ async function packageWindows() {
       await cp(licenseFile, path.join(node, "LICENSE"));
     }
 
-    // Production dependencies, including native modules, run under the bundled Node.js.
+    // Desktop dependencies run under the bundled Node.js. SSH uses the system OpenSSH client.
     const npmCi = [process.env.npm_execpath, "ci", "--omit=dev", "--no-audit", "--no-fund"];
     await Promise.all([
       run(process.execPath, npmCi, { cwd: backend }),

@@ -19,8 +19,8 @@
 
 | 模式 | 项目服务 | Agent 运行器 | 连接方式 |
 | --- | --- | --- | --- |
-| 模式 1 · 个人本机 | 研究者电脑 | 服务内置运行器 | 会话指令在进程内传递，科研 API 使用回环 HTTP |
-| 模式 3 · 服务器执行 | 实验室服务器 | 同机独立运行器 | 运行器通过本机连接接收指令并回传事件 |
+| 模式 1 · 个人本机 | 研究者电脑 | 服务进程内的 LocalAgentRunner | 会话指令在进程内传递，科研 API 使用回环 HTTP |
+| 模式 3 · 服务器执行 | 实验室服务器 | 服务进程内的 LocalAgentRunner | 浏览器使用 HTTPS 同源 API 和 SSE。Electron 可以使用 HTTPS，或由主进程启动系统 OpenSSH 建立本地回环转发后访问同一 API。Runner 使用服务器工作区与 Agent CLI |
 | 模式 2 · 个人电脑执行 | 实验室服务器 | 研究者电脑上的独立运行器 | 运行器主动以 HTTPS 领取指令、回传回执和事件 |
 
 三种模式使用同一套科研工具名、Schema、回执、错误语义和 Agent 指导。服务地址、凭据、工作区和文件交接路径由运行器在启动时绑定。独立运行器以指令 ID 识别重复交付，重连时从服务最后确认的事件位置继续补传。审批与停止决议交给所属运行实例，回执确认后更新用户可见状态。
@@ -29,7 +29,7 @@
 
 Electron 主进程以 `--desktop` 启动 Node 服务。服务打开账号与项目数据前取得独占锁，初始化并绑定回环端口后通过 IPC 发送 `{ type: "ready", url }`，桌面据此加载工作台。主动退出时，主进程先处理窗口的未保存编辑确认，窗口关闭后发送 `{ type: "shutdown" }` 并等待确认。收到指令或 IPC 断开后，服务停止接收请求，停止 Agent，再等待在途请求结束并保存会话。保存和资源关闭成功时发送 `{ type: "stopped" }`，关闭失败时发送 `{ type: "shutdown-error", message }` 并以非零状态退出。 [桌面主进程](../../../desktop/main.mjs) · [服务入口](../../../src/server.ts) · [桌面进程控制](../../../desktop/local-service.mjs) · [子进程回归](../../../tests/platform/service-process.test.ts)
 
-模式 3 将同一运行器实现作为独立进程部署。运行器使用分配的系统身份与工作区，服务和运行器各自负责资源释放。模式 2 复用独立运行器，在个人电脑和服务器之间加入设备配对与连接恢复。 [存储权限](data-and-storage.md#数据布局) · [用户验收](../../product/requirements/agent-workbench.md#客户端与运行端)
+模式 3 的当前执行链路由服务进程内的 AgentSessionGateway 调用 LocalAgentRunner，适用于单服务器单实例。服务进程关闭或重启时会停止其运行中的 Agent。Electron 的 SSH 连接只由桌面主进程管理系统 OpenSSH 进程，认证、SSH Agent、主机密钥和 ProxyJump 继续使用本机 OpenSSH 配置。独立 Runner、独立系统身份隔离与多实例任务交付尚未实现。模式 2 还需在个人电脑与服务之间加入设备配对、回执和连接恢复。 [存储权限](data-and-storage.md#数据布局) · [用户验收](../../product/requirements/agent-workbench.md#客户端与运行端)
 
 ## 唯一合同与精确参考
 

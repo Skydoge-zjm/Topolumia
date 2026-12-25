@@ -20,6 +20,7 @@ type LoginCredentials = { username: string; password: string };
 declare global {
   interface Window {
     topolumiaDesktop?: {
+      openServiceConnections(): Promise<void>;
       selectServiceDirectory(directory: string): Promise<DirectorySelection>;
       getAppearance(): Promise<Appearance>;
       setAppearance(theme: Appearance): Promise<void>;

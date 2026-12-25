@@ -145,14 +145,14 @@ it("keeps directory drafts and prevents creating with an empty directory or an u
   fireEvent.change(name, { target: { value: "LoRA study" } });
   const create = screen.getByRole("button", { name: "Create project" });
   fireEvent.click(
-    screen.getByRole("radio", { name: "Existing local directory" }),
+    screen.getByRole("radio", { name: "Existing service-host directory" }),
   );
   expect(create).toBeDisabled();
   fireEvent.submit(name.closest("form")!);
   expect(fetch.mock.calls.some(([path]) => path === "/api/projects")).toBe(
     false,
   );
-  fireEvent.change(screen.getByRole("textbox", { name: "Local directory" }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "Service-host directory" }), {
     target: { value: "/research/lora" },
   });
   expect(create).toBeEnabled();
@@ -169,9 +169,9 @@ it("keeps directory drafts and prevents creating with an empty directory or an u
     false,
   );
   fireEvent.click(
-    screen.getByRole("radio", { name: "Existing local directory" }),
+    screen.getByRole("radio", { name: "Existing service-host directory" }),
   );
-  expect(screen.getByRole("textbox", { name: "Local directory" })).toHaveValue(
+  expect(screen.getByRole("textbox", { name: "Service-host directory" })).toHaveValue(
     "/research/lora",
   );
   expect(name).toHaveValue("LoRA study");
@@ -198,9 +198,9 @@ it("preserves the form on directory failure and lets the user recover with the d
     { target: { value: "Keep my draft" } },
   );
   fireEvent.click(
-    screen.getByRole("radio", { name: "Existing local directory" }),
+    screen.getByRole("radio", { name: "Existing service-host directory" }),
   );
-  fireEvent.change(screen.getByRole("textbox", { name: "Local directory" }), {
+  fireEvent.change(screen.getByRole("textbox", { name: "Service-host directory" }), {
     target: { value: "/research/missing" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Create project" }));
@@ -210,7 +210,7 @@ it("preserves the form on directory failure and lets the user recover with the d
   expect(screen.getByRole("textbox", { name: "Project name" })).toHaveValue(
     "Keep my draft",
   );
-  expect(screen.getByRole("textbox", { name: "Local directory" })).toHaveValue(
+  expect(screen.getByRole("textbox", { name: "Service-host directory" })).toHaveValue(
     "/research/missing",
   );
   expect(localStorage.getItem("research-workbench-project")).toBe(
@@ -256,7 +256,7 @@ it("browses directories without creating anything and stores the selected canoni
     { target: { value: "LoRA" } },
   );
   fireEvent.click(
-    screen.getByRole("radio", { name: "Existing local directory" }),
+    screen.getByRole("radio", { name: "Existing service-host directory" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Browse" }));
   const dialog = await screen.findByRole("dialog");
@@ -282,7 +282,7 @@ it("browses directories without creating anything and stores the selected canoni
   fireEvent.click(
     within(dialog).getByRole("button", { name: "Use this directory" }),
   );
-  expect(screen.getByRole("textbox", { name: "Local directory" })).toHaveValue(
+  expect(screen.getByRole("textbox", { name: "Service-host directory" })).toHaveValue(
     "/projects/lora-study",
   );
   expect(fetch.mock.calls.some(([path]) => path === "/api/projects")).toBe(
@@ -312,9 +312,9 @@ it("does not reuse a successful directory check after the input changes", async 
   );
   await screen.findByRole("textbox", { name: "Project name" });
   fireEvent.click(
-    screen.getByRole("radio", { name: "Existing local directory" }),
+    screen.getByRole("radio", { name: "Existing service-host directory" }),
   );
-  const field = screen.getByRole("textbox", { name: "Local directory" });
+  const field = screen.getByRole("textbox", { name: "Service-host directory" });
   fireEvent.change(field, { target: { value: "/old" } });
   fireEvent.blur(field);
   expect(await screen.findByText("Checking directory…")).toBeInTheDocument();
@@ -338,9 +338,9 @@ it("links an existing directory while keeping the service data location fixed", 
   const name = await screen.findByRole("textbox", { name: "Project name" });
   fireEvent.change(name, { target: { value: "Existing research" } });
   fireEvent.click(
-    screen.getByRole("radio", { name: "Existing local directory" }),
+    screen.getByRole("radio", { name: "Existing service-host directory" }),
   );
-  const field = screen.getByRole("textbox", { name: "Local directory" });
+  const field = screen.getByRole("textbox", { name: "Service-host directory" });
   fireEvent.change(field, { target: { value: "/research/moved" } });
   fireEvent.blur(field);
   await screen.findByText("Directory is accessible");

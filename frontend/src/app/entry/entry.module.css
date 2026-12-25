@@ -299,6 +299,23 @@
   color: var(--color-alert);
   font-size: 14px;
 }
+.serviceSwitch {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 7px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 13px;
+}
+.serviceSwitch:hover {
+  color: var(--color-green2);
+  text-decoration: underline;
+}
 .submit {
   display: inline-flex;
   align-items: center;

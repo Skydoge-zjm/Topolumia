@@ -275,7 +275,7 @@ async function assembleApplication(config: AppConfig, options: ApplicationOption
         response.setHeader("x-rw-project-id", requestedProjectId);
       const refreshedSession = collaboration.refreshAuthSession(request, config.collaboration.sessionTtlMs);
       if (refreshedSession)
-        response.setHeader("set-cookie", sessionCookie(refreshedSession.token, config.collaboration.sessionTtlMs));
+        response.setHeader("set-cookie", sessionCookie(refreshedSession.token, config.collaboration.sessionTtlMs, config.collaboration.secureCookies));
       return await actorContext.run(requestActor, async () => {
         const platformContext: PlatformRouteContext = { request, response, pathname, requestedProjectId, requestActor, collaboration, projectWorkspaces, config, deleteProject };
         if (await handlePlatformAuthRoutes(platformContext) || await handlePlatformCollaborationRoutes(platformContext) ||
