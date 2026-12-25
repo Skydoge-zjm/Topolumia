@@ -63,6 +63,7 @@ test("desktop parent receives its own listener address and can stop and reopen t
   }
   const created = await authenticate(first.url, "bootstrap");
   assert.equal(created.status, 201);
+  assert.doesNotMatch(created.headers.get("set-cookie") ?? "", /; Secure(?:;|$)/);
   const user = (await created.json()).user;
   const cookie = created.headers.get("set-cookie")!.split(";")[0];
   const location = await (await fetch(first.url + "/api/project-workspaces", {

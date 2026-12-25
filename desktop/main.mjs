@@ -1,10 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, Tray } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell, Tray } from "electron";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { launchLocalService } from "./local-service.mjs";
 import { openPreferences } from "./preferences.mjs";
 import { openRememberedLogin } from "./remembered-login.mjs";
+import { openServiceTarget, partitionForTarget, serviceTarget } from "./service-target.mjs";
+import { launchSshForward } from "./ssh-tunnel.mjs";
 import { createDesktopUpdates, loadWindowsUpdatePublishers } from "./updates.mjs";
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
@@ -29,19 +31,20 @@ if (stateFlag !== -1) {
 }
 
 let window;
+let windowPartition;
 let tray;
-let service;
 let preferences;
 let rememberedLogin;
+let savedTarget;
 let updates;
-let origin;
 let quitting = false;
 let allowQuit = false;
-let localServiceOrigin;
-let lastUrl;
-let bootLoad;
-let serviceStart;
+let connection;
+let attemptedTarget;
+let connecting = false;
+let choosing = false;
 let startupError;
+const preferenceStores = new Map();
 const themeFile = path.join(app.getPath("userData"), "theme");
 const themes = [["system", "跟随系统"], ["light", "浅色"], ["dark", "深色"]];
 
@@ -61,19 +64,49 @@ function openExternal(value) {
 
 function isFromWorkbench(event) {
   const frame = event.senderFrame;
-  return event.sender === window?.webContents && frame === window.webContents.mainFrame &&
-    URL.parse(frame?.url ?? "")?.origin === origin;
+  return Boolean(connection?.origin) && event.sender === window?.webContents &&
+    frame === window.webContents.mainFrame && URL.parse(frame?.url ?? "")?.origin === connection.origin;
 }
 
 function isFromLocalLogin(event) {
-  if (!localServiceOrigin || origin !== localServiceOrigin || quitting || !isFromWorkbench(event)) return false;
+  if (!isFromWorkbench(event) || connection.target.mode !== "local" || quitting) return false;
   const url = new URL(event.senderFrame.url);
   return url.pathname === "/" && /^#\/login\/?(?:\?|$)/.test(url.hash);
+}
+
+function isFromBootPage(event) {
+  return event.sender === window?.webContents &&
+    event.senderFrame === window.webContents.mainFrame &&
+    isBootPage(event.senderFrame.url);
 }
 
 function isBootPage(url) {
   const parsed = URL.parse(url);
   return parsed?.protocol === "file:" && !parsed.hostname && parsed.pathname === bootPathname;
+}
+
+function sessionForTarget(partition) {
+  return partition === "default" ? session.defaultSession : session.fromPartition(partition);
+}
+
+function preferencesForTarget(partition) {
+  if (!preferenceStores.has(partition)) {
+    const suffix = partition === "default" ? "" : "-" + partition.slice("persist:".length);
+    const file = path.join(app.getPath("userData"), `ui-preferences${suffix}.json`);
+    preferenceStores.set(partition, openPreferences(file));
+  }
+  return preferenceStores.get(partition);
+}
+
+async function loadWorkbench() {
+  const current = connection;
+  choosing = false;
+  if (window && windowPartition !== partitionForTarget(current.target)) {
+    // A BrowserWindow cannot change its session. Only replace the trusted connection page.
+    window.destroy();
+  }
+  if (!window || window.isDestroyed()) return showWindow();
+  await window.loadURL(current.url);
 }
 
 function installWindowControls(target) {
@@ -100,17 +133,19 @@ function installWindowControls(target) {
     action();
   });
   contents.on("will-prevent-unload", (event) => {
-    if (!quitting) return;
+    if (!quitting && !choosing) return;
     if (target.isMinimized()) target.restore();
     target.show();
     const en = preferences?.get("topolumia-locale") === "en";
     const answer = dialog.showMessageBoxSync(target, {
       type: "warning",
       title: "Topolumia",
-      message: en ? "Quit with unfinished edits?" : "还有内容在编辑，仍要退出吗？",
+      message: quitting
+        ? en ? "Quit with unfinished edits?" : "还有内容在编辑，仍要退出吗？"
+        : en ? "Leave with unfinished edits?" : "还有内容在编辑，仍要离开工作台吗？",
       detail: en ? "Agent drafts are kept on this device. Other unsaved edits may be lost."
         : "Agent 草稿保留在本机，其他未保存的修改可能丢失。",
-      buttons: en ? ["Keep editing", "Quit"] : ["继续编辑", "退出"],
+      buttons: en ? ["Keep editing", quitting ? "Quit" : "Leave"] : ["继续编辑", quitting ? "退出" : "离开"],
       defaultId: 0,
       cancelId: 0,
       noLink: true,
@@ -148,28 +183,28 @@ function bootImages() {
   }
 }
 
-function loadBoot(target) {
-  const sendState = () => {
-    if (!target.isDestroyed() && isBootPage(target.webContents.getURL()))
-      target.webContents.send("desktop:boot-state", startupError ? { error: startupError } : {});
-  };
-  if (bootLoad?.target === target) return bootLoad.ready;
-  if (isBootPage(target.webContents.getURL())) {
-    sendState();
-    return Promise.resolve();
+async function loadBoot(target) {
+  if (!isBootPage(target.webContents.getURL())) {
+    await target.loadFile(bootFile, {
+      query: { locale: preferences.get("topolumia-locale") === "en" ? "en" : "zh", ...bootImages() },
+    });
   }
-  const ready = target.loadFile(bootFile, {
-    query: { locale: preferences?.get("topolumia-locale") === "en" ? "en" : "zh", ...bootImages() },
-  }).then(sendState).finally(() => {
-    if (bootLoad?.target === target) bootLoad = undefined;
+  if (target.isDestroyed() || !isBootPage(target.webContents.getURL())) return;
+  target.webContents.send("desktop:boot-state", {
+    mode: attemptedTarget.mode,
+    error: startupError,
+    showConnections: choosing,
+    canReturn: Boolean(connection?.origin) && !connecting,
+    serverOrigin: attemptedTarget.serverOrigin,
+    sshProfile: attemptedTarget.ssh,
   });
-  bootLoad = { target, ready };
-  return ready;
 }
 
 function showWindow() {
   if (quitting) return;
   if (!window || window.isDestroyed()) {
+    const partition = partitionForTarget(attemptedTarget);
+    preferences = preferencesForTarget(partition);
     const created = new BrowserWindow({
       title: "Topolumia",
       width: 1280,
@@ -182,6 +217,8 @@ function showWindow() {
       titleBarOverlay: windowControlsColors(),
       backgroundColor: windowBackground(),
       webPreferences: {
+        session: sessionForTarget(partition),
+        additionalArguments: partition === "default" ? ["--topolumia-local-service"] : [],
         preload: path.join(directory, "preload.cjs"),
         contextIsolation: true,
         sandbox: true,
@@ -189,21 +226,22 @@ function showWindow() {
       },
     });
     window = created;
+    windowPartition = partition;
     const contents = created.webContents;
     installWindowControls(created);
     contents.session.setPermissionRequestHandler((requester, permission, callback) => {
       callback(requester === contents && permission === "clipboard-sanitized-write");
     });
     contents.on("will-navigate", (event) => {
-      if (URL.parse(event.url)?.origin === origin) return;
+      if (connection?.origin && URL.parse(event.url)?.origin === connection.origin) return;
       event.preventDefault();
       openExternal(event.url);
     });
     contents.on("will-redirect", (event) => {
-      if (URL.parse(event.url)?.origin !== origin) event.preventDefault();
+      if (!connection?.origin || URL.parse(event.url)?.origin !== connection.origin) event.preventDefault();
     });
     contents.setWindowOpenHandler(({ url }) => {
-      if (URL.parse(url)?.origin === origin) {
+      if (connection?.origin && URL.parse(url)?.origin === connection.origin) {
         return {
           action: "allow",
           overrideBrowserWindowOptions: {
@@ -217,25 +255,26 @@ function showWindow() {
     });
     contents.on("did-create-window", (child) => installWindowControls(child));
     contents.on("did-navigate-in-page", (_event, url, isMainFrame) => {
-      if (isMainFrame && URL.parse(url)?.origin === origin) lastUrl = url;
+      if (isMainFrame && connection?.origin && URL.parse(url)?.origin === connection.origin) connection.url = url;
     });
     contents.on("render-process-gone", () => {
       if (quitting || created.isDestroyed()) return;
       created.destroy();
-      showWindow();
+      void showWindow()?.catch(error => showServiceFailure(error.message));
     });
     created.on("close", (event) => {
       if (quitting) return;
       event.preventDefault();
       created.hide();
     });
-    created.on("closed", () => { if (window === created) window = undefined; });
-    created.once("ready-to-show", () => { if (!quitting) created.show(); });
-    const loading = origin ? created.loadURL(lastUrl ?? origin + "/#/login") : loadBoot(created);
-    void loading.catch((error) => {
-      if (origin && window === created && !quitting) void showServiceFailure(error.message);
+    created.on("closed", () => {
+      if (window === created) {
+        window = undefined;
+        windowPartition = undefined;
+      }
     });
-    return;
+    created.once("ready-to-show", () => { if (!quitting) created.show(); });
+    return connection?.url && !choosing ? created.loadURL(connection.url) : loadBoot(created);
   }
   if (window.isMinimized()) window.restore();
   window.show();
@@ -245,61 +284,93 @@ function showWindow() {
 async function showServiceFailure(detail) {
   if (quitting) return;
   startupError = detail;
-  origin = localServiceOrigin = undefined;
-  if (!window || window.isDestroyed()) showWindow();
-  try { await loadBoot(window); }
-  catch {
-    if (!quitting) dialog.showErrorBox("Topolumia", detail);
+  choosing = true;
+  try {
+    if (window && !window.isDestroyed()) await loadBoot(window);
+    else await showWindow();
+  } catch (error) {
+    if (!quitting && error.code !== "ERR_ABORTED") dialog.showErrorBox("Topolumia", detail);
   }
 }
 
-function startService() {
-  if (quitting || serviceStart) return serviceStart;
-  const previous = service;
+async function stopConnection() {
+  const previous = connection;
+  connection = undefined;
+  await previous?.handle?.stop();
+}
+
+function launchService(current) {
+  const { target } = current;
+  const onExit = ({ stderr }) => {
+    if (connection !== current || quitting) return;
+    if (stderr && target.mode === "local") console.error(stderr);
+    connection = undefined;
+    const en = preferences.get("topolumia-locale") === "en";
+    const message = target.mode === "ssh"
+      ? en ? "SSH disconnected. Check your network and retry." : "SSH 连接已断开。请检查网络后重试。"
+      : en ? "The local service stopped unexpectedly." : "本机服务意外停止。";
+    void showServiceFailure(message);
+  };
+  if (target.mode === "ssh") return launchSshForward(target.ssh, { onExit });
+  if (target.mode === "local") return launchLocalService({
+    root: backendRoot, entry: path.join(backendRoot, "dist", "src", "server.js"),
+    executable: node, stateDirectory, onExit,
+  });
+  // Direct HTTPS connections have no child process to start or stop.
+  return undefined;
+}
+
+async function connect(value) {
+  if (quitting || connecting) return;
+  let target;
+  try { target = serviceTarget(value); }
+  catch (error) { return { error: error.message }; }
+  connecting = true;
+  choosing = false;
   startupError = undefined;
-  origin = localServiceOrigin = lastUrl = undefined;
-  if (!window || window.isDestroyed()) showWindow();
-  const boot = loadBoot(window);
-  serviceStart = (async () => {
-    let stopped = false;
-    await previous?.stop();
+  attemptedTarget = target;
+  try {
+    if (!window || window.isDestroyed()) await showWindow();
+    else await loadBoot(window);
+    await stopConnection();
     if (quitting) return;
-    const current = launchLocalService({
-      root: backendRoot,
-      entry: path.join(backendRoot, "dist", "src", "server.js"),
-      executable: node,
-      stateDirectory,
-      onExit: ({ stderr }) => {
-        stopped = true;
-        if (stderr) console.error(stderr);
-        if (service === current && origin && !quitting) {
-          void showServiceFailure(preferences?.get("topolumia-locale") === "en"
-            ? "The local service stopped unexpectedly."
-            : "本机服务意外停止。");
-        }
-      },
-    });
-    service = current;
-    const [address] = await Promise.all([current.ready, boot]);
-    if (quitting) return;
-    const target = window;
-    await loadBoot(target);
-    if (quitting || target.isDestroyed()) return;
-    if (stopped) throw new Error("本机 Topolumia 服务已退出。");
-    origin = localServiceOrigin = address;
-    target.webContents.send("desktop:boot-state", { ready: true });
-    await target.loadURL(address + "/#/login");
-  })().catch(async (error) => {
+    const current = { target };
+    connection = current;
+    current.handle = launchService(current);
+    const address = current.handle ? await current.handle.ready : target.serverOrigin;
+    if (quitting || connection !== current) return;
+    current.origin = address;
+    current.url = address + "/#/login";
+    window.webContents.send("desktop:boot-state", { ready: true });
+    await loadWorkbench();
+    if (connection === current && !quitting) await savedTarget.save(target);
+  } catch (error) {
+    await stopConnection().catch(stopError => console.error(stopError.message));
     if (!startupError) await showServiceFailure(error.message);
-  }).finally(() => { serviceStart = undefined; });
-  // Observe the local page load even when stopping the previous service fails.
-  void boot.catch(() => {});
-  return serviceStart;
+  } finally {
+    connecting = false;
+  }
+}
+
+async function openServiceConnections() {
+  if (quitting || connecting) return;
+  choosing = true;
+  try {
+    if (!window || window.isDestroyed()) await showWindow();
+    else {
+      showWindow();
+      await loadBoot(window);
+    }
+  } catch (error) {
+    choosing = false;
+    if (error.code !== "ERR_ABORTED") throw error;
+  }
 }
 
 function refreshTrayMenu() {
   tray?.setContextMenu(Menu.buildFromTemplate([
     { label: "打开 Topolumia", id: "show-window", click: showWindow },
+    { label: "连接 Topolumia 服务…", click: () => void openServiceConnections() },
     {
       label: "外观",
       submenu: themes.map(([value, label]) => ({
@@ -346,13 +417,19 @@ else {
     if (allowQuit) return;
     event.preventDefault();
     void (async () => {
-      const results = await Promise.allSettled([service?.stop(), preferences?.flush(), rememberedLogin?.flush()]);
+      const results = await Promise.allSettled([
+        stopConnection(),
+        ...Array.from(preferenceStores.values(), store => store.flush()),
+        ...Array.from(preferenceStores.keys(), partition => sessionForTarget(partition).cookies.flushStore()),
+        rememberedLogin?.flush(),
+        savedTarget?.flush(),
+      ]);
       const errors = results.flatMap((result) => result.status === "rejected" ? [String(result.reason)] : []);
       if (updates?.snapshot().status === "installing") {
         if (errors.length) updates.failInstall("save", errors.join("\n"));
         if (errors.length || !await updates.install()) {
           quitting = false;
-          await startService();
+          await connect(savedTarget.current());
           return;
         }
       } else if (errors.length) {
@@ -364,8 +441,8 @@ else {
     })();
   });
   void app.whenReady().then(async () => {
-    preferences = openPreferences(path.join(app.getPath("userData"), "ui-preferences.json"));
     rememberedLogin = openRememberedLogin(path.join(app.getPath("userData"), "login-credentials.bin"));
+    savedTarget = openServiceTarget(path.join(app.getPath("userData"), "service-target.json"));
     try {
       const theme = readFileSync(themeFile, "utf8").trim();
       if (themes.some(([value]) => value === theme)) nativeTheme.themeSource = theme;
@@ -393,6 +470,10 @@ else {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
       return preferences.set(key, value);
     });
+    ipcMain.handle("desktop:open-service-connections", (event) => {
+      if (!isFromWorkbench(event) || quitting) throw new Error("Invalid desktop request.");
+      return openServiceConnections();
+    });
     ipcMain.handle("desktop:get-remembered-login", (event) => {
       if (!isFromLocalLogin(event)) throw new Error("Invalid desktop request.");
       return rememberedLogin.read();
@@ -416,11 +497,11 @@ else {
       version: app.getVersion(), updater, publishers, profile: app.getPath("userData"),
       directory: path.dirname(process.execPath),
       publish(state) {
-        if (window && !window.isDestroyed()) window.webContents.send("desktop:update-state", state);
+        if (windowPartition === "default" && window && !window.isDestroyed()) window.webContents.send("desktop:update-state", state);
       },
     });
     ipcMain.handle("desktop:updates", (event, action) => {
-      if (!isFromWorkbench(event) || !localServiceOrigin || origin !== localServiceOrigin || quitting) {
+      if (!isFromWorkbench(event) || connection.target.mode !== "local" || quitting) {
         throw new Error("Invalid desktop request.");
       }
       switch (action) {
@@ -434,14 +515,21 @@ else {
       }
     });
     ipcMain.handle("desktop:retry-boot", (event) => {
-      if (!window || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame ||
-          !isBootPage(event.senderFrame.url) || !startupError)
+      if (!isFromBootPage(event) || !startupError || quitting) throw new Error("Invalid desktop request.");
+      return connect(attemptedTarget);
+    });
+    ipcMain.handle("desktop:connect", (event, target) => {
+      if (!isFromBootPage(event) || quitting) throw new Error("Invalid desktop request.");
+      return connect(target);
+    });
+    ipcMain.handle("desktop:return-to-workbench", (event) => {
+      if (!isFromBootPage(event) || quitting || connecting || !connection?.origin)
         throw new Error("Invalid desktop request.");
-      return startService();
+      return loadWorkbench();
     });
     ipcMain.handle("desktop:select-service-directory", async (event, selection) => {
       if (!isFromWorkbench(event)) throw new Error("Invalid desktop request.");
-      if (!localServiceOrigin || origin !== localServiceOrigin || quitting) return { action: "browse" };
+      if (connection.target.mode !== "local" || quitting) return { action: "browse" };
       let defaultPath;
       if (typeof selection === "string" && selection.length <= 4096 && path.isAbsolute(selection))
         defaultPath = selection;
@@ -455,7 +543,7 @@ else {
     });
     installTray();
     updates.start();
-    return startService();
+    return connect(savedTarget.current());
   }).catch((error) => {
     dialog.showErrorBox("Topolumia", error.message);
     app.quit();

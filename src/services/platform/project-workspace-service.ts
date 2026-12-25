@@ -234,7 +234,7 @@ export class ProjectWorkspaceService {
     if (!parsed.success)
       throw new AppError(
         "PROJECT_DIRECTORY_INVALID",
-        "请选择 Topolumia 默认工作区、本机目录或 SSH 目录。",
+        "请选择 Topolumia 默认工作区、服务主机目录或 SSH 目录。",
         { status: 422, detail: { field: "workspace.directory" } },
       );
     const value = parsed.data;

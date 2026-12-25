@@ -13,18 +13,32 @@
       }
       @media (prefers-color-scheme: light) { .logo.dark { display: none; } }
       * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
       body { margin: 0; background: var(--background); color: var(--ink); font: 14px "Segoe UI", "Microsoft YaHei UI", sans-serif; }
       .drag { position: fixed; inset: 0 0 auto; height: 38px; -webkit-app-region: drag; }
       main { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 40px 24px 24px; text-align: center; }
       .logo { width: 56px; height: 56px; filter: drop-shadow(0 2px 9px rgb(16 185 129 / 14%)); animation: arrive 250ms ease-out both; }
       body[data-waiting] .logo { animation: glow 1800ms ease-in-out infinite alternate; }
       .name { margin: 0; font-size: 17px; font-weight: 600; animation: arrive 260ms 90ms ease-out both; }
-      #status { margin: 0; min-height: 20px; font-size: 13px; color: var(--muted); visibility: hidden; }
-      #status.visible { visibility: visible; }
-      #failure { max-width: 380px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+      #status { margin: 0; min-height: 20px; font-size: 13px; color: var(--muted); }
+      #failure { width: min(440px, 100%); line-height: 1.5; }
       #error { margin: 0 0 10px; overflow-wrap: anywhere; }
-      button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
+      #connection-options { width: min(440px, 100%); display: grid; gap: 16px; text-align: left; }
+      .connections { display: grid; gap: 20px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+      form { display: grid; gap: 10px; }
+      form + form { border-top: 1px solid var(--line); padding-top: 18px; }
+      .fields { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; }
+      label { display: grid; gap: 6px; font-weight: 600; }
+      input { width: 100%; min-width: 0; height: 36px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--background); color: var(--ink); font: inherit; font-weight: 400; }
+      small { color: var(--muted); font-size: 12px; line-height: 1.6; }
+      .connection-actions { display: flex; justify-content: space-between; gap: 8px; }
+      button { min-height: 36px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: inherit; font: inherit; cursor: pointer; }
       button:hover { border-color: var(--muted); }
+      button:disabled { opacity: .6; cursor: wait; }
+      :focus-visible { outline: 2px solid #10b981; outline-offset: 2px; }
+      #connect-ssh { background: #047857; border-color: #047857; color: white; font-weight: 600; }
+      #connect-ssh:hover { background: #065f46; }
+      @media (max-width: 500px) { .fields { grid-template-columns: 1fr; } }
       body[data-ready] main { opacity: 0; transition: opacity 220ms ease-out; }
       @keyframes arrive { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
       @keyframes glow { to { filter: drop-shadow(0 2px 12px rgb(16 185 129 / 22%)); } }
@@ -41,8 +55,29 @@
       <p id="status" role="status"></p>
       <div id="failure" hidden>
         <p id="error" role="alert"></p>
-        <button id="retry" type="button"></button>
+        <button id="retry" type="button">重试</button>
       </div>
+      <section id="connection-options" hidden>
+        <div class="connections">
+          <form id="ssh-form">
+            <div class="fields">
+              <label><span id="alias-label">SSH 配置别名</span><input id="ssh-alias" type="text" autocomplete="off" spellcheck="false" placeholder="research-server" maxlength="253" required /></label>
+              <label><span id="port-label">Topolumia 服务端口</span><input id="ssh-remote-port" type="number" min="1" max="65535" value="5510" required /></label>
+            </div>
+            <small>使用本机 OpenSSH 配置和密钥，连接期间无需打开终端。</small>
+            <button id="connect-ssh" type="submit">通过 SSH 连接</button>
+          </form>
+          <form id="remote-form">
+            <label><span id="server-label">Topolumia 服务地址</span><input id="server-origin" type="url" inputmode="url" placeholder="https://research.example.org" autocomplete="url" required /></label>
+            <small>远程地址使用 HTTPS，仅本机回环地址支持 HTTP。</small>
+            <button id="connect-remote" type="submit">连接</button>
+          </form>
+        </div>
+        <div class="connection-actions">
+          <button id="connect-local" type="button">使用本机服务</button>
+          <button id="return-workbench" type="button" hidden>返回工作台</button>
+        </div>
+      </section>
     </main>
   </body>
 </html>

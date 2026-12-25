@@ -127,12 +127,12 @@ export function OnboardingWizard({ state, onLoggedIn, onChange, onFinish }: {
   const title = en ? "Set up Topolumia" : "开始使用 Topolumia";
   const steps = en
     ? [
-        { label: "Local account", detail: "Identify your research and reviews" },
+        { label: "Account", detail: "Identify your research and reviews" },
         { label: "Agent", detail: "Connect an installed CLI, or skip" },
         { label: "Research project", detail: "Use the default or an existing folder" },
       ]
     : [
-        { label: "本机账号", detail: "设置身份与审阅记录" },
+        { label: "账号", detail: "设置身份与审阅记录" },
         { label: "Agent 引擎", detail: "连接已安装的 CLI，可跳过" },
         { label: "科研项目", detail: "默认工作区或已有目录" },
       ];
@@ -144,7 +144,7 @@ export function OnboardingWizard({ state, onLoggedIn, onChange, onFinish }: {
         <aside className={styles.rail} aria-label={en ? "Setup navigation" : "首次设置导航"}>
           <header className={styles.brandBlock}>
             <span className={styles.brand}><BrandMark size={24} /> Topolumia</span>
-            <p>{en ? "A local-first AI research workbench" : "本地优先的 AI 科研工作台"}</p>
+            <p>{en ? "An AI research workbench for local and shared projects" : "支持本机与协作项目的 AI 科研工作台"}</p>
           </header>
           <ol className={styles.steps} aria-label={en ? "Setup progress" : "设置进度"}>
             {steps.map(({ label, detail }, index) => {
@@ -193,20 +193,20 @@ export function OnboardingWizard({ state, onLoggedIn, onChange, onFinish }: {
               <header className={styles.heading}>
                 <div>
                   <h1>{en ? "Connect an Agent" : "连接常用 Agent"}</h1>
-                  <p>{en ? "Use a CLI already installed and signed in on this computer." : "可直接使用本机已安装并登录的 Agent CLI。"}</p>
+                  <p>{en ? "Use an Agent CLI installed and signed in on the current service." : "使用当前 Topolumia 服务主机上已安装并认证的 Agent CLI。"}</p>
                 </div>
                 {!agents.isFetching && <button className={styles.textButton} type="button" onClick={() => void agents.refetch()}>
                   {en ? "Check again" : "重新检查"}
                 </button>}
               </header>
-              {agents.isFetching && <p role="status">{en ? "Checking local Agent installations…" : "正在检查本机 Agent…"}</p>}
+              {agents.isFetching && <p role="status">{en ? "Checking Agent installations on the current service…" : "正在检查当前服务主机上的 Agent…"}</p>}
               {agents.error && <p className={styles.error} role="alert">{agents.error.message}</p>}
               {supported.length > 0 && <ul className={styles.agents}>
                 {supported.map(agent => {
                   const needsAuth = agent.authStatus === "needs-auth";
                   const hint = en
-                    ? needsAuth ? `Sign in to ${agent.label} on this computer, then check again.` : `Check the installation and configuration of ${agent.label}.`
-                    : agent.recovery ?? `请检查 ${agent.label} 的本机配置。`;
+                    ? needsAuth ? `Sign in to ${agent.label} on the service host, then check again.` : `Check the installation and configuration of ${agent.label} on the service host.`
+                    : agent.recovery ?? `请检查服务主机上的 ${agent.label} 配置。`;
                   return (
                     <li key={agent.id}>
                       {agent.status === "ready" ? (
@@ -248,7 +248,7 @@ export function OnboardingWizard({ state, onLoggedIn, onChange, onFinish }: {
                 <label><input type="radio" name="project-mode" checked={mode === "managed"} onChange={() => setMode("managed")} />
                   <span>{en ? "Open the default project" : "打开默认项目"} <strong>{workspace.data?.name ?? "Research Project"}</strong></span></label>
                 <label><input type="radio" name="project-mode" checked={mode === "local"} onChange={() => setMode("local")} />
-                  <span>{en ? "Link an existing local directory" : "关联本机已有科研目录"}</span></label>
+                  <span>{en ? "Link an existing service directory" : "关联当前服务已有科研目录"}</span></label>
               </fieldset>
               {mode === "managed" ? (
                 <>

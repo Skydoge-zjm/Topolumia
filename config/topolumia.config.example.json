@@ -3,6 +3,9 @@
     "host": "127.0.0.1",
     "port": 5510
   },
+  "collaboration": {
+    "secureCookies": false
+  },
   "frontend": {
     "host": "127.0.0.1",
     "port": 5610,

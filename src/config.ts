@@ -27,7 +27,7 @@ export interface AppConfig {
     automation: { enabled: boolean; triggerOnSessionCheckpoint: boolean; triggerOnSourceDelta: boolean; triggerOnExperimentDelta: boolean; triggerOnIdle: boolean; triggerOnContinuityBreak: boolean; triggerOnTopologyChanged: boolean; idleSeconds: number; minPendingEvents: number; cooldownSeconds: number; backgroundMode: string };
   };
   userSettings: { file: string };
-  collaboration: { databaseFile: string; allowDevIdentity: boolean; adminPassword: string; sessionTtlMs: number };
+  collaboration: { databaseFile: string; allowDevIdentity: boolean; adminPassword: string; sessionTtlMs: number; secureCookies: boolean };
   agentSessions: { maxSessions: number; maxEventsPerSession: number; historyFile: string; managedWrappersRoot: string; runnerRoot: string; requestTimeoutMs?: number; profiles: AgentProfile[] };
 }
 export type DeepPartial<T> = T extends readonly (infer Item)[] ? Item[] : T extends object ? { [Key in keyof T]?: DeepPartial<T[Key]> } : T;
@@ -169,6 +169,7 @@ export async function loadConfig(overrides: DeepPartial<AppConfig> = {}, stateDi
       allowDevIdentity: false,
       adminPassword: process.env.MVP_ADMIN_PASSWORD || "",
       sessionTtlMs: 8 * 60 * 60 * 1_000,
+      secureCookies: false,
     },
     agentSessions: {
       maxSessions: 50,

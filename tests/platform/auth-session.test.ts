@@ -17,7 +17,7 @@ test("human sessions slide when active near expiry, stay unchanged while fresh, 
     testMode: false,
     collaborationFile: path.join(root, "accounts.sqlite"),
     config: {
-      collaboration: { allowDevIdentity: false, sessionTtlMs: ttlMs },
+      collaboration: { allowDevIdentity: false, sessionTtlMs: ttlMs, secureCookies: true },
       project: { workspacesRoot: path.join(root, "workspaces") },
       sourceRefresh: { enabled: false },
     },
@@ -30,6 +30,7 @@ test("human sessions slide when active near expiry, stay unchanged while fresh, 
   });
   assert.equal(bootstrap.status, 201);
   const cookie = bootstrap.headers.get("set-cookie")!;
+  assert.match(cookie, /; Secure(?:;|$)/);
   const token = tokenFromCookie(cookie);
   const hash = tokenHash(token);
   const updateExpiry = (value: number) => app.collaboration.db.prepare("UPDATE auth_sessions SET expires_at=? WHERE token_hash=?").run(new Date(value).toISOString(), hash);
@@ -39,6 +40,7 @@ test("human sessions slide when active near expiry, stay unchanged while fresh, 
   const refreshed = await request();
   assert.equal(refreshed.status, 200);
   assert.match(refreshed.headers.get("set-cookie") ?? "", /Max-Age=3600/);
+  assert.match(refreshed.headers.get("set-cookie") ?? "", /; Secure(?:;|$)/);
   assert.ok(Date.parse(String(app.collaboration.db.prepare("SELECT expires_at FROM auth_sessions WHERE token_hash=?").get(hash).expires_at)) > Date.now() + 59 * 60_000);
 
   updateExpiry(Date.now() + 2 * 60 * 60_000);
@@ -50,4 +52,11 @@ test("human sessions slide when active near expiry, stay unchanged while fresh, 
   const expired = await request();
   assert.equal(expired.status, 401);
   assert.equal(expired.headers.get("set-cookie"), null);
+  const logout = await fetch(`${app.url}/api/auth/logout`, {
+    method: "POST",
+    headers: { cookie },
+  });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get("set-cookie") ?? "", /Max-Age=0/);
+  assert.match(logout.headers.get("set-cookie") ?? "", /; Secure(?:;|$)/);
 });
