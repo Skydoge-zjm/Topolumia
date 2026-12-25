@@ -409,7 +409,7 @@ export class CollaborationStore extends EventEmitter {
   }
   assertWorkspaceAvailable(directory: string, projectId: string) {
     const key = workspaceDirectoryKey(directory);
-    const existing = this.query<Pick<ProjectRow, "root">>("SELECT root FROM projects WHERE id != ?").all(projectId);
+    const existing = this.query<Pick<ProjectRow, "root">>("SELECT root FROM projects WHERE id != ? AND status != 'deleted'").all(projectId);
     if (existing.some(project => workspaceDirectoryKey(project.root) === key))
       throw new AppError("PROJECT_DIRECTORY_REGISTERED", "该目录已关联其他项目，请选择另一个目录。", {
         status: 409, detail: { field: "workspace.directory" },
